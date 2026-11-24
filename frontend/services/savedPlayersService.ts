@@ -496,64 +496,6 @@ export async function deleteSavedPlayers(uid: string, names: string[]): Promise<
 }
 
 /**
- * Bulk add. For each entry: blank names are skipped; an existing name (case-insensitive)
- * is merged (payment updated only if the entry supplies one); a new name is added while
- * under `limit`, else counted as `skippedFull`. Returns per-outcome counts.
- */
-export async function addSavedPlayers(
-  uid: string,
-  entries: Omit<SavedPlayer, 'id'>[],
-  opts: { limit: number },
-): Promise<{ added: number; updated: number; skippedFull: number }> {
-  return enqueue(async () => {
-    const result = await readLocal(uid);
-    let tombstones = await readTombstones(uid);
-    let added = 0;
-    let updated = 0;
-    let skippedFull = 0;
-    const now = Date.now();
-    for (const entry of entries) {
-      const name = entry.name.trim();
-      if (!name) continue;
-      const lower = name.toLowerCase();
-      const idx = result.findIndex(p => p.name.toLowerCase() === lower);
-      if (idx !== -1) {
-        // Whole-map replace (spec §4 convention), not a per-key union — but the replacement
-        // must carry the SUPPLIED map forward, not drop it. R-20: this used to rebuild the
-        // entry as {id, name, preferredPayment, updatedAt}, silently destroying an existing
-        // methods/defaultMethod map whenever this branch fired.
-        if (entry.methods) {
-          result[idx] = {
-            id: result[idx].id,
-            name: result[idx].name,
-            methods: entry.methods,
-            defaultMethod: entry.defaultMethod,
-            updatedAt: now,
-          };
-          tombstones = clearTombstone(tombstones, result[idx].id);
-          updated++;
-        }
-        continue;
-      }
-      if (result.length >= opts.limit) {
-        skippedFull++;
-        continue;
-      }
-      const fresh: SavedPlayer = { id: legacyIdFor(name), name, updatedAt: now };
-      if (entry.methods) {
-        fresh.methods = entry.methods;
-        fresh.defaultMethod = entry.defaultMethod;
-      }
-      result.unshift(fresh);
-      tombstones = clearTombstone(tombstones, fresh.id);
-      added++;
-    }
-    await commit(uid, result, tombstones);
-    return { added, updated, skippedFull };
-  });
-}
-
-/**
  * Offline-first load: returns the local (uid-scoped, migrated) list immediately,
  * then background-fetches Firestore, union-merges against the latest local, writes
  * the merged list back to BOTH local and Firestore, and calls onRemoteUpdate(merged).

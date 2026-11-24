@@ -173,6 +173,20 @@ describe('PaymentEditorContent', () => {
     expect(byTestId(tree, 'payment-default-marker-venmo')).toBeUndefined();
   });
 
+  it('default dot has a hitSlop', () => {
+    // The dot is 18x18, under the 44pt minimum. hitSlop widens it to 38x38 without moving
+    // anything; the remove button's own hitSlop={10} sits past the flex spacer on the far
+    // right of the same row, so the two never meet.
+    const tree = renderEditor({
+      player: { methods: { venmo: 'alice', zelle: 'a@x.com' }, defaultMethod: 'venmo' },
+    });
+    const slop = byTestId(tree, 'payment-default-zelle').props.hitSlop;
+    expect(slop).toBeDefined();
+    const sides =
+      typeof slop === 'number' ? [slop, slop, slop, slop] : [slop.top, slop.bottom, slop.left, slop.right];
+    for (const side of sides) expect(side).toBeGreaterThanOrEqual(10);
+  });
+
   it('marks the lone method as default only once it carries a handle', () => {
     // What the inert marker is FOR: hollow while the row would save nothing, filled once the
     // auto-default has something real to attach to. Asserted through the style rather than a

@@ -300,6 +300,7 @@ export const PaymentEditorContent: React.FC<PaymentEditorContentProps> = ({
                     testID={`payment-default-${m.key}`}
                     onPress={() => setDefaultMethod(m.key)}
                     activeOpacity={0.8}
+                    hitSlop={10}
                     accessibilityRole="button"
                     accessibilityLabel={`Make ${m.label} the default`}
                     accessibilityState={{ selected: isDefault }}

@@ -27,7 +27,6 @@ import {
   savePlayer,
   deleteSavedPlayer,
   deleteSavedPlayers,
-  addSavedPlayers,
   loadSavedPlayers,
   unionMerge,
   renameSavedPlayer,
@@ -216,65 +215,27 @@ describe('delete', () => {
   });
 });
 
-describe('addSavedPlayers', () => {
-  it('adds new entries and merges duplicates (updating payment)', async () => {
-    await savePlayer(A, 'Alice', { methods: { venmo: 'alice' }, defaultMethod: 'venmo' });
-    const res = await addSavedPlayers(
-      A,
-      [
-        { name: 'Bob' },
-        { name: 'alice', methods: { cashapp: 'aliceC' }, defaultMethod: 'cashapp' },
-      ],
-      { limit: PRO_SAVED_CAP },
-    );
-    expect(res).toEqual({ added: 1, updated: 1, skippedFull: 0 });
-    expect(resolvePayment(await getSavedPlayer(A, 'Alice'))).toEqual({
-      method: 'cashapp',
-      handle: 'aliceC',
-    });
-    expect(await getSavedPlayer(A, 'Bob')).toBeDefined();
-  });
-
-  it('respects the limit for new entries and reports skippedFull', async () => {
-    await addSavedPlayers(A, [{ name: 'A' }, { name: 'B' }], { limit: 2 });
-    const res = await addSavedPlayers(A, [{ name: 'C' }, { name: 'D' }], { limit: 2 });
-    expect(res).toEqual({ added: 0, updated: 0, skippedFull: 2 });
-    expect((await getSavedPlayers(A)).length).toBe(2);
-  });
-
-  it('a same-name update does not destroy an existing methods map (R-20)', async () => {
-    // R-20: addSavedPlayers used to rebuild the matched entry as
-    // {id, name, preferredPayment, updatedAt} — a shape with no methods field at all — so
-    // any existing methods map (venmo here) was silently destroyed rather than replaced.
-    await savePlayer(A, 'Alice', { methods: { venmo: 'alice-v' }, defaultMethod: 'venmo' });
-    const res = await addSavedPlayers(
-      A,
-      [{ name: 'Alice', methods: { cashapp: 'alice-c' }, defaultMethod: 'cashapp' }],
-      { limit: PRO_SAVED_CAP },
-    );
-    expect(res).toEqual({ added: 0, updated: 1, skippedFull: 0 });
-    const saved = await getSavedPlayer(A, 'Alice');
-    expect(saved?.methods).toEqual({ cashapp: 'alice-c' });
-    expect(resolvePayment(saved)).toEqual({ method: 'cashapp', handle: 'alice-c' });
-  });
-});
+/** Seed saved players one by one through the production write path. */
+async function seed(uid: string, names: string[]): Promise<void> {
+  for (const name of names) await savePlayer(uid, name);
+}
 
 describe('cap semantics', () => {
   it('savePlayer does not add a new entry when at the limit', async () => {
-    await addSavedPlayers(A, [{ name: 'A' }, { name: 'B' }], { limit: 2 });
+    await seed(A, ['A', 'B']);
     await savePlayer(A, 'C', undefined, 2);
     expect(await getSavedPlayerNames(A)).not.toContain('C');
     expect((await getSavedPlayers(A)).length).toBe(2);
   });
 
   it('savePlayer updates an existing entry even at/over the limit', async () => {
-    await addSavedPlayers(A, [{ name: 'A' }, { name: 'B' }], { limit: 2 });
+    await seed(A, ['A', 'B']);
     await savePlayer(A, 'A', { methods: { venmo: 'a' }, defaultMethod: 'venmo' }, 2);
     expect(resolvePayment(await getSavedPlayer(A, 'A'))).toEqual({ method: 'venmo', handle: 'a' });
   });
 
   it('never truncates existing entries above the limit', async () => {
-    await addSavedPlayers(A, [{ name: 'A' }, { name: 'B' }, { name: 'C' }], { limit: PRO_SAVED_CAP });
+    await seed(A, ['A', 'B', 'C']);
     await savePlayer(A, 'A', { methods: { venmo: 'a' }, defaultMethod: 'venmo' }, 2);
     expect((await getSavedPlayers(A)).length).toBe(3);
   });
@@ -299,7 +260,7 @@ describe('savePlayer updateOnly (in-game payment editor path)', () => {
   });
 
   it('still updates an existing entry when the list is at the limit', async () => {
-    await addSavedPlayers(A, [{ name: 'A' }, { name: 'B' }], { limit: 2 });
+    await seed(A, ['A', 'B']);
     await savePlayer(A, 'A', { methods: { cashapp: 'a' }, defaultMethod: 'cashapp' }, 2, { updateOnly: true });
     expect(resolvePayment(await getSavedPlayer(A, 'A'))).toEqual({ method: 'cashapp', handle: 'a' });
     expect((await getSavedPlayers(A)).length).toBe(2);
@@ -309,8 +270,8 @@ describe('savePlayer updateOnly (in-game payment editor path)', () => {
 describe('concurrency', () => {
   it('serializes concurrent writes without dropping one', async () => {
     await Promise.all([
-      addSavedPlayers(A, [{ name: 'A' }], { limit: 200 }),
-      addSavedPlayers(A, [{ name: 'B' }], { limit: 200 }),
+      savePlayer(A, 'A'),
+      savePlayer(A, 'B'),
     ]);
     expect((await getSavedPlayers(A)).length).toBe(2);
   });
@@ -625,8 +586,7 @@ describe('renameSavedPlayer (id-based)', () => {
 
 describe('D1 grandfather: a downgrade never removes saved players', () => {
   it('keeps all 40 entries readable while blocking new adds', async () => {
-    const names = Array.from({ length: 40 }, (_, i) => ({ name: `P${i}` }));
-    await addSavedPlayers(A, names, { limit: PRO_SAVED_CAP });
+    await seed(A, Array.from({ length: 40 }, (_, i) => `P${i}`));
 
     // The tier flips to free. Nothing is trimmed.
     expect(canAddMoreSavedPlayers(40, false)).toBe(false);
@@ -636,8 +596,7 @@ describe('D1 grandfather: a downgrade never removes saved players', () => {
   });
 
   it('survives a save/load round-trip while over the free cap', async () => {
-    const names = Array.from({ length: 40 }, (_, i) => ({ name: `P${i}` }));
-    await addSavedPlayers(A, names, { limit: PRO_SAVED_CAP });
+    await seed(A, Array.from({ length: 40 }, (_, i) => `P${i}`));
 
     // A write performed while over the free cap must not truncate to it.
     await savePlayer(A, 'P0', undefined, FREE_SAVED_CAP);
