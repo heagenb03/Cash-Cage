@@ -5,7 +5,8 @@ import {
   SettlementResult,
   Validation,
 } from '@/types/game';
-import { roundBalancesToUnit, roundToUnit } from '@/utils/roundingUtils';
+import { roundToUnit } from '@/utils/roundingUtils';
+import { roundAndAbsorb, spreadImbalance } from '@/utils/settlementParity';
 
 /**
  * How long the client waits for the server solver before falling back to greedy.
@@ -101,23 +102,36 @@ const LOCAL_BANKER_ALGORITHM_ID = 'client-banker-v1';
  */
 export const SOLVER_TIMEOUT_SENTINEL = 'solver-timeout';
 
+/**
+ * Local greedy fallback. Runs the server's two pre-solve steps first, in the server's
+ * order (spread the imbalance, then round to the unit with the biggest winner
+ * absorbing the leftover), so only the solver differs from `server-milp-v1`. Unlike
+ * the server it spreads an over-tolerance imbalance too: it is the only path that can
+ * settle such a table (bug-357). `warnings` are the server's (if it rejected) followed
+ * by this solve's own; `undefined` when both are empty.
+ */
 function createLocalSettlementResult(
   balances: PlayerBalance[],
   reason?: string,
   cashRoundingUnit?: number,
   warnings?: string[],
 ): SettlementResult {
-  const prepared =
-    typeof cashRoundingUnit === 'number' && cashRoundingUnit > 0
-      ? roundBalancesToUnit(balances, cashRoundingUnit)
-      : balances;
+  const spread = spreadImbalance(balances);
+  const unit = typeof cashRoundingUnit === 'number' && cashRoundingUnit > 0 ? cashRoundingUnit : 0;
+  const rounded = roundAndAbsorb(spread.balances, unit);
+
+  const clientWarnings = [spread.warning, rounded.warning].filter(
+    (w): w is string => typeof w === 'string',
+  );
+  const allWarnings = [...(warnings ?? []), ...clientWarnings];
+
   return {
-    settlements: calculateOptimalSettlements(prepared),
+    settlements: calculateOptimalSettlements(rounded.balances),
     algorithm: LOCAL_ALGORITHM_ID,
     source: 'client',
     generatedAt: new Date().toISOString(),
     error: reason,
-    warnings,
+    warnings: allWarnings.length > 0 ? allWarnings : undefined,
   };
 }
 

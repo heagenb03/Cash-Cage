@@ -648,3 +648,88 @@ describe('validateSettlements banker-mode gate', () => {
     expect(v.isValid).toBe(true);
   });
 });
+
+// ---- local fallback matches the server's pre-solve steps (bug-357) ----
+
+describe('local fallback pre-solve parity with the server', () => {
+  const SPREAD_WARNING =
+    'Balances adjusted by $60.00 to resolve imbalance (distributed proportionally)';
+  const ROUND_WARNING = 'Balances rounded to $5 increments for easier cash payments';
+
+  // Winners total 1000, losers 940: $60 short.
+  const philTable = (): PlayerBalance[] => [
+    makeBalance('Doyle', 100, 500),
+    makeBalance('Maria', 100, 480),
+    makeBalance('Phil', 100, 320),
+    makeBalance('Daniel', 500, 100),
+    makeBalance('Johnny', 400, 100),
+    makeBalance('Wolfgang', 340, 100),
+  ];
+
+  const totals = (settlements: { from: string; to: string; amount: number }[]) => {
+    const received: Record<string, number> = {};
+    const paid: Record<string, number> = {};
+    for (const s of settlements) {
+      received[s.to] = (received[s.to] ?? 0) + s.amount;
+      paid[s.from] = (paid[s.from] ?? 0) + s.amount;
+    }
+    return { received, paid };
+  };
+
+  let originalFetch: typeof global.fetch;
+  beforeEach(() => {
+    originalFetch = global.fetch;
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('bug-357: nobody absorbs the whole shortfall', async () => {
+    const result = await getSettlements(philTable(), {
+      forceLocal: true,
+      settings: { cashRoundingUnit: 5 },
+    });
+    const { received, paid } = totals(result.settlements);
+    expect(received).toEqual({ Doyle: 380, Maria: 370, Phil: 215 });
+    expect(paid).toEqual({ Daniel: 410, Johnny: 310, Wolfgang: 245 });
+    expect(result.warnings).toEqual([SPREAD_WARNING, ROUND_WARNING]);
+  });
+
+  it('rounding leftover no longer strands money on a balanced table', async () => {
+    // 7, 7, -14 rounds to 5, 5, -15 at $5. Without the absorb step C's last $5 has
+    // nobody to go to and the greedy settles only 10 of the 15 C owes.
+    const result = await getSettlements(
+      [makeBalance('A', 0, 7), makeBalance('B', 0, 7), makeBalance('C', 14, 0)],
+      { forceLocal: true, settings: { cashRoundingUnit: 5 } },
+    );
+    const { received, paid } = totals(result.settlements);
+    expect(paid).toEqual({ C: 15 });
+    expect(received).toEqual({ A: 10, B: 5 });
+  });
+
+  it('unchanged for a balanced Exact table', async () => {
+    const table = [makeBalance('A', 0, 30), makeBalance('B', 0, 20), makeBalance('C', 50, 0)];
+    const result = await getSettlements(table, {
+      forceLocal: true,
+      settings: { cashRoundingUnit: 0 },
+    });
+    expect(result.settlements).toEqual(calculateOptimalSettlements(table));
+    expect(result.warnings).toBeUndefined();
+  });
+
+  it('server rejection keeps its message first', async () => {
+    const rejection = 'Game imbalance ($60.00) exceeds tolerance ($2.50)';
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ settlements: [], warnings: [rejection] }),
+    });
+    const result = await getSettlements(philTable(), {
+      endpoint: 'https://api.example.com/settlements/optimal',
+      settings: { cashRoundingUnit: 5 },
+    });
+    expect(result.source).toBe('client');
+    expect(result.error).toBe(rejection);
+    expect(result.warnings?.[0]).toBe(rejection);
+    expect(result.warnings?.slice(1)).toEqual([SPREAD_WARNING, ROUND_WARNING]);
+  });
+});
