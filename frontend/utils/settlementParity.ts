@@ -50,7 +50,9 @@ export function spreadImbalance(balances: PlayerBalance[]): ParityStep {
   return {
     balances: balances.map(b =>
       Math.abs(b.netBalance) > THRESHOLD
-        ? { ...b, netBalance: round2(b.netBalance + (imbalance * Math.abs(b.netBalance)) / sum) }
+        ? // imbalance * (|b| / sum), the C++ order: (imbalance * |b|) / sum can land
+          // on the other side of a half-cent and round to a different cent.
+          { ...b, netBalance: round2(b.netBalance + imbalance * (Math.abs(b.netBalance) / sum)) }
         : { ...b },
     ),
     warning: `Balances adjusted by $${Math.abs(imbalance).toFixed(2)} to resolve imbalance (distributed proportionally)`,

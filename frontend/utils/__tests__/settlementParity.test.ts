@@ -32,6 +32,13 @@ describe('spreadImbalance (port of adjustBalancesForSolver)', () => {
     expect(warning).toBeUndefined();
   });
 
+  it('computes each share in the same operation order as the server', () => {
+    // C++ computes imbalance * (|b| / sum). (imbalance * |b|) / sum lands on the other
+    // side of a half-cent here: 11.15 instead of the server's 11.16.
+    const { balances } = spreadImbalance([bal('A', 133.86), bal('B', -11.63), bal('C', 133.63)]);
+    expect(nets(balances)).toEqual([11.16, -22.29, 11.14]);
+  });
+
   it('does not mutate input', () => {
     const input = phil();
     const spread = spreadImbalance(input).balances;
