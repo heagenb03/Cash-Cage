@@ -1,0 +1,103 @@
+import { PlayerBalance } from '@/types/game';
+import { roundToUnit } from '@/utils/roundingUtils';
+
+/**
+ * Client ports of the server's two pre-solve steps in
+ * `backend/src/solvers/milp_solver.cpp`, so the local fallback starts the greedy
+ * from the same balances the MILP would. Keep these in step with the C++.
+ * Both return new objects and never mutate their input.
+ */
+
+/** Balances within this of zero are treated as zero (server `ROUNDING_THRESHOLD`). */
+const THRESHOLD = 0.01;
+
+export interface ParityStep {
+  balances: PlayerBalance[];
+  warning?: string;
+}
+
+/** Cents, halves away from zero (C++ `std::round(x * 100) / 100`). */
+function round2(value: number): number {
+  const rounded = (Math.sign(value) * Math.round(Math.abs(value) * 100)) / 100;
+  return rounded === 0 ? 0 : rounded;
+}
+
+/**
+ * Port of `adjustBalancesForSolver`, minus its tolerance rejection: the client is the
+ * only thing that can settle an over-tolerance table, so it always spreads. Each
+ * non-zero balance absorbs a share of the imbalance proportional to its size.
+ */
+export function spreadImbalance(balances: PlayerBalance[]): ParityStep {
+  let debts = 0;
+  let credits = 0;
+  for (const b of balances) {
+    if (b.netBalance < -THRESHOLD) debts += -b.netBalance;
+    else if (b.netBalance > THRESHOLD) credits += b.netBalance;
+  }
+  const imbalance = debts - credits;
+  if (Math.abs(imbalance) <= THRESHOLD) {
+    return { balances: balances.map(b => ({ ...b })) };
+  }
+
+  const sum = balances.reduce(
+    (s, b) => (Math.abs(b.netBalance) > THRESHOLD ? s + Math.abs(b.netBalance) : s),
+    0,
+  );
+  if (sum <= THRESHOLD) {
+    return { balances: balances.map(b => ({ ...b })) };
+  }
+
+  return {
+    balances: balances.map(b =>
+      Math.abs(b.netBalance) > THRESHOLD
+        ? { ...b, netBalance: round2(b.netBalance + (imbalance * Math.abs(b.netBalance)) / sum) }
+        : { ...b },
+    ),
+    warning: `Balances adjusted by $${Math.abs(imbalance).toFixed(2)} to resolve imbalance (distributed proportionally)`,
+  };
+}
+
+/**
+ * Port of `roundBalancesToDollars` plus the server's "was rounded" warning. Rounds
+ * every balance to `unit`, then the first player with the strictly largest positive
+ * balance absorbs whatever the rounding left over. With nobody positive, the
+ * leftover stays (same as the server). `unit <= 0` (Exact) changes nothing.
+ */
+export function roundAndAbsorb(balances: PlayerBalance[], unit: number): ParityStep {
+  if (!(unit > 0)) {
+    return { balances: balances.map(b => ({ ...b })) };
+  }
+
+  const rounded = balances.map(b => ({
+    ...b,
+    netBalance: Math.abs(b.netBalance) > THRESHOLD ? roundToUnit(b.netBalance, unit) : 0,
+  }));
+
+  const totalError = rounded.reduce((s, b) => s + b.netBalance, 0);
+  if (Math.abs(totalError) > THRESHOLD) {
+    let winner = -1;
+    let maxWin = 0;
+    rounded.forEach((b, i) => {
+      if (b.netBalance > maxWin) {
+        maxWin = b.netBalance;
+        winner = i;
+      }
+    });
+    if (winner >= 0) {
+      rounded[winner] = {
+        ...rounded[winner],
+        netBalance: roundToUnit(rounded[winner].netBalance - totalError, unit),
+      };
+    }
+  }
+
+  const changed = rounded.some(
+    (b, i) => Math.abs(b.netBalance - balances[i].netBalance) > THRESHOLD,
+  );
+  return {
+    balances: rounded,
+    warning: changed
+      ? `Balances rounded to $${unit} increments for easier cash payments`
+      : undefined,
+  };
+}
