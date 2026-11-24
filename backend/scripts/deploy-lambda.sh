@@ -23,13 +23,22 @@ sam deploy \
   --capabilities CAPABILITY_IAM \
   --no-fail-on-empty-changeset
 
-# Get Function URL
+# Get Function URL. The stack has no URL output (template.yaml exports only the
+# function's ARN and name), so read the name from the stack and ask Lambda for the
+# URL config directly (bug-049).
 echo ""
 echo "Retrieving Function URL..."
-FUNCTION_URL=$(aws cloudformation describe-stacks \
+FUNCTION_NAME=$(aws cloudformation describe-stacks \
   --stack-name dealr-backend-$ENVIRONMENT \
-  --query 'Stacks[0].Outputs[?OutputKey==`SettlementFunctionUrl`].OutputValue' \
+  --query 'Stacks[0].Outputs[?OutputKey==`SettlementFunctionName`].OutputValue' \
   --output text 2>/dev/null || echo "")
+FUNCTION_URL=""
+if [ -n "$FUNCTION_NAME" ] && [ "$FUNCTION_NAME" != "None" ]; then
+  FUNCTION_URL=$(aws lambda get-function-url-config \
+    --function-name "$FUNCTION_NAME" \
+    --query FunctionUrl \
+    --output text 2>/dev/null || echo "")
+fi
 
 if [ -n "$FUNCTION_URL" ]; then
     echo ""
