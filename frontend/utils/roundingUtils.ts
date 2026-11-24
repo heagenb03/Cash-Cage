@@ -25,10 +25,15 @@ export interface RoundingDistortion {
   maxDelta: number;
 }
 
-/** Round to the nearest `unit`. `unit <= 0` means Exact → return the value unchanged. */
+/**
+ * Round to the nearest `unit`, halves away from zero (−12.50 at $5 → −15), matching
+ * C++ `std::round` in the server's `roundBalancesToDollars`. `Math.round` alone would
+ * send negative halves toward +∞. Never returns -0. `unit <= 0` means Exact → unchanged.
+ */
 export function roundToUnit(value: number, unit: number): number {
   if (!unit || unit <= 0) return value;
-  return Math.round(value / unit) * unit;
+  const rounded = Math.sign(value) * Math.round(Math.abs(value) / unit) * unit;
+  return rounded === 0 ? 0 : rounded;
 }
 
 /** Non-mutating copy of `balances` with each `netBalance` rounded to `unit`. */

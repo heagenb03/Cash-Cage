@@ -17,11 +17,28 @@ describe('roundToUnit', () => {
   it('rounds to nearest unit', () => {
     expect(roundToUnit(53, 20)).toBe(60);
     expect(roundToUnit(9, 20)).toBe(0);
-    expect(roundToUnit(-9, 20)).toBe(-0); // -0 acceptable; see toBeCloseTo below
+    expect(roundToUnit(-9, 20)).toBe(0); // never -0 (half-away-from-zero rule normalises it)
   });
   it('is a no-op for Exact (unit <= 0)', () => {
     expect(roundToUnit(53.47, 0)).toBe(53.47);
     expect(roundToUnit(53.47, -1)).toBe(53.47);
+  });
+});
+
+describe('roundToUnit half-way cases', () => {
+  it('rounds a negative half away from zero, like C++ std::round', () => {
+    expect(roundToUnit(-12.5, 5)).toBe(-15);
+    expect(roundToUnit(-2.5, 5)).toBe(-5);
+  });
+  it('rounds a positive half up', () => {
+    expect(roundToUnit(12.5, 5)).toBe(15);
+  });
+  it('never returns -0', () => {
+    expect(roundToUnit(-2.4, 5)).toBe(0);
+    expect(Object.is(roundToUnit(-2.4, 5), -0)).toBe(false);
+  });
+  it('leaves a half unchanged on Exact', () => {
+    expect(roundToUnit(-12.5, 0)).toBe(-12.5);
   });
 });
 

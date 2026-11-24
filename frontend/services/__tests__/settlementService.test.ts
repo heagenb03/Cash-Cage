@@ -551,6 +551,15 @@ describe('calculateBankerSettlements', () => {
     expect(settlements).toEqual([{ from: 'Bank', to: 'Alice', amount: 55 }]);
   });
 
+  it('banker cash-out of 12.50 at unit 5 pays 15', () => {
+    const balances: PlayerBalance[] = [
+      { playerId: 'B', playerName: 'B', totalBuyins: 0, totalCashouts: 0, netBalance: 0 },
+      { playerId: 'P', playerName: 'P', totalBuyins: 20, totalCashouts: 12.5, netBalance: -7.5 },
+    ];
+    const { settlements } = calculateBankerSettlements(balances, { id: 'B', name: 'B' }, 5);
+    expect(settlements).toEqual([{ from: 'B', to: 'P', amount: 15 }]);
+  });
+
   it('returns no settlements when nobody has cashed out', () => {
     const balances = [
       makeBalance('Bank', 0, 0),
