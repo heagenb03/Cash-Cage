@@ -63,7 +63,7 @@ afterAll(async () => {
 beforeEach(async () => {
   const all = await db.collection('sharedGames').get();
   await Promise.all(all.docs.map(d => d.ref.delete()));
-}, 15000);
+}, 60000);
 
 it("deletes the target user's share documents", async () => {
   await db.collection('sharedGames').doc('a').set(sharedGame(OWNER));
@@ -96,3 +96,33 @@ it('is a no-op for a user who never shared', async () => {
   const left = await db.collection('sharedGames').get();
   expect(left.size).toBe(1);
 });
+
+// ---- multi-batch path (BATCH_SIZE = 400) ----
+
+/** Seed `count` share docs for `ownerUid`, at most 400 writes per batch. */
+async function seed(ownerUid, count, prefix) {
+  for (let i = 0; i < count; i += 400) {
+    const batch = db.batch();
+    for (let j = i; j < Math.min(i + 400, count); j++) {
+      batch.set(db.collection('sharedGames').doc(`${prefix}-${j}`), sharedGame(ownerUid));
+    }
+    await batch.commit();
+  }
+}
+
+it('deletes 401 documents, one past a single batch', async () => {
+  await seed(OWNER, 401, 'mine');
+
+  expect(await deleteSharedGamesForOwner(db, OWNER)).toBe(401);
+  const left = await db.collection('sharedGames').get();
+  expect(left.size).toBe(0);
+}, 60000);
+
+it('deletes 850 documents across three batches and spares another owner', async () => {
+  await seed(OWNER, 850, 'mine');
+  await seed(OTHER, 3, 'theirs');
+
+  expect(await deleteSharedGamesForOwner(db, OWNER)).toBe(850);
+  const left = await db.collection('sharedGames').get();
+  expect(left.docs.map(d => d.id).sort()).toEqual(['theirs-0', 'theirs-1', 'theirs-2']);
+}, 60000);
