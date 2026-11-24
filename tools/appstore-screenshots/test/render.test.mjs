@@ -206,20 +206,71 @@ test('chat-slide renders at iPhone size', async () => {
   assert.deepEqual(pngSize(buf), { width: 1290, height: 2796 });
 });
 
-test('chat-slide template wires every SLIDE field it is given', async () => {
-  const html = await readFile(path.join(here, '..', 'templates', 'chat-slide.html'), 'utf8');
-  for (const ref of [
-    'SLIDE.chat.members',
-    'SLIDE.chat.title',
-    'SLIDE.chat.count',
-    'SLIDE.replies',
-    'SLIDE.shareText',
-    'SLIDE.sentStyle',
-    'SLIDE.preface',
-    'SLIDE.timestamp',
-    'SLIDE.reactions',
-  ]) {
-    assert.ok(html.includes(ref), `chat-slide.html must read ${ref}`);
+test('chat-slide renders every SLIDE field it is given', async () => {
+  // Rendered-DOM assertions, not a source search: the old version of this test
+  // checked that chat-slide.html CONTAINED each `SLIDE.x` reference, so deleting
+  // `avatars.appendChild(el)` made every avatar vanish with the test still green.
+  // Each field carries a unique marker so a hit cannot come from another field.
+  const data = {
+    device: 'iphone',
+    kicker: 'KICKER-MARK',
+    headline: ['HEAD-MARK-1', 'HEAD-MARK-2'],
+    sentStyle: 'accent',
+    shareText: 'SHARE-MARK (HANDLE-MARK)',
+    chat: { title: 'TITLE-MARK', members: ['M1', 'M2', 'M3'], count: 7 },
+    preface: { from: 'PREFACE-FROM', text: 'PREFACE-MARK' },
+    timestamp: 'STAMP-MARK',
+    reactions: { emoji: ['R1', 'R2'], count: 9 },
+    replies: [
+      { from: 'REPLY-FROM-1', text: 'REPLY-MARK-1' },
+      { from: 'REPLY-FROM-2', text: 'REPLY-MARK-2', side: 'sent' },
+    ],
+  };
+  const browser = await puppeteer.launch();
+  try {
+    const dom = await probeStyles(browser, {
+      template: 'chat-slide.html',
+      tmpName: 'chat-fields-probe',
+      data,
+      evaluate: () => {
+        const text = sel => document.querySelector(sel)?.textContent ?? null;
+        return {
+          bodyClasses: [...document.body.classList],
+          avatars: [...document.querySelectorAll('.avatars .av')].map(a => a.textContent),
+          title: text('.title'),
+          count: text('.count'),
+          kicker: text('.kicker'),
+          headline: text('.headline'),
+          sent: text('.sent-group .msg.sent'),
+          handle: text('.sent-group .msg.sent .handle'),
+          preface: text('.msg.recv.older'),
+          stamp: text('.stamp'),
+          reacts: text('.reacts'),
+          replies: [...document.querySelectorAll('.msgs > .msg:not(.older)')].map(r => ({
+            cls: r.className,
+            text: r.textContent,
+          })),
+        };
+      },
+    });
+    assert.deepEqual(dom.avatars, ['M1', 'M2', 'M3'], 'one avatar per member, in order');
+    assert.equal(dom.title, 'TITLE-MARK');
+    assert.equal(dom.count, '7 people');
+    assert.equal(dom.kicker, 'KICKER-MARK');
+    assert.equal(dom.headline, 'HEAD-MARK-1HEAD-MARK-2');
+    assert.equal(dom.sent, 'SHARE-MARK (HANDLE-MARK)');
+    assert.equal(dom.handle, 'HANDLE-MARK', 'payment annotation is highlighted');
+    assert.equal(dom.preface, 'PREFACE-FROMPREFACE-MARK');
+    assert.equal(dom.stamp, 'STAMP-MARK');
+    assert.equal(dom.reacts, 'R1R29');
+    assert.deepEqual(dom.replies, [
+      { cls: 'msg recv', text: 'REPLY-FROM-1REPLY-MARK-1' },
+      { cls: 'msg sent reply', text: 'REPLY-FROM-2REPLY-MARK-2' },
+    ]);
+    assert.ok(dom.bodyClasses.includes('iphone'), 'device class applied');
+    assert.ok(dom.bodyClasses.includes('sent-accent'), 'sentStyle selects the sent bubble variant');
+  } finally {
+    await browser.close();
   }
 });
 
@@ -433,8 +484,8 @@ test('avatars are legible and punched out of the surface', async () => {
 // Hydrate the real device template and read the CSSOM. Deliberately no
 // screenshot: this allocates no large buffers, so a failing assertion cannot
 // trigger Node's buffer diff formatter (see the captureZoom test's note above).
-async function probeStyles(browser, { data, tmpName, evaluate }) {
-  const template = path.join(here, '..', 'templates', 'device-slide.html');
+async function probeStyles(browser, { data, tmpName, evaluate, template: templateName = 'device-slide.html' }) {
+  const template = path.join(here, '..', 'templates', templateName);
   const raw = await readFile(template, 'utf8');
   const html = raw.replace('/*__SLIDE_JSON__*/null', JSON.stringify(data));
   const tmp = path.join(path.dirname(template), `.tmp-${tmpName}.html`);
@@ -654,4 +705,55 @@ test('slide 3 selects the grey sent-bubble variant, not the rejected blue defaul
   const slide3 = SLIDES.find((s) => s.n === 3);
   assert.ok(slide3, 'expected a slide with n === 3');
   assert.equal(slide3.sentStyle, 'accent', 'slide 3 must select the grey sent bubble via sentStyle: "accent"');
+});
+
+// ---- slide 3 layout guard ----
+
+// Measures the shipping slide 3 (from slides.config.mjs) in a live page. Returns
+// every .msg's box next to the canvas height and the .msgs list's own box.
+async function measureChat(browser, slide) {
+  return probeStyles(browser, {
+    template: 'chat-slide.html',
+    tmpName: 'chat-clip-probe',
+    data: { ...slide, device: 'iphone' },
+    evaluate: () => {
+      const list = document.querySelector('.msgs').getBoundingClientRect();
+      return {
+        innerHeight: window.innerHeight,
+        list: { top: list.top, bottom: list.bottom },
+        msgs: [...document.querySelectorAll('.msg')].map(el => {
+          const r = el.getBoundingClientRect();
+          return { text: el.textContent.slice(0, 40), top: r.top, bottom: r.bottom };
+        }),
+      };
+    },
+  });
+}
+
+test('chat slide content fits the canvas', async () => {
+  const { SLIDES } = await import('../slides.config.mjs');
+  const slide = SLIDES.find(s => s.template === 'chat-slide.html');
+  const browser = await puppeteer.launch();
+  try {
+    const m = await measureChat(browser, slide);
+    assert.ok(m.msgs.length > 0, 'chat slide rendered no .msg elements');
+    // .msgs is bottom-anchored and clips its own overflow, so surplus content does
+    // NOT run off the bottom: it pushes the oldest bubbles up past the list's top
+    // edge, where they are cut off. Measured 2026-11-24 with two extra long replies:
+    // the last bubble still ended at y=2581, while the preface moved from y=838 to
+    // y=34 and the share bubble's top from 1139 to 335, both above the list top
+    // (795). So the check is both edges of the list, plus the canvas bottom.
+    for (const msg of m.msgs) {
+      assert.ok(
+        msg.top >= m.list.top,
+        `"${msg.text}" starts at y=${msg.top}, above the message list's top edge (${m.list.top}): clipped`,
+      );
+      assert.ok(
+        msg.bottom <= Math.min(m.list.bottom, m.innerHeight),
+        `"${msg.text}" ends at y=${msg.bottom}, past the list (${m.list.bottom}) or canvas (${m.innerHeight})`,
+      );
+    }
+  } finally {
+    await browser.close();
+  }
 });
