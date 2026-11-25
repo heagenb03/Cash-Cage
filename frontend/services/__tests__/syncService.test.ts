@@ -1323,6 +1323,31 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     expect(await savedMarkers()).toEqual([]);
   });
 
+  it('unconfirmedGameCount counts saves and deletes once per game', async () => {
+    const held: (() => void)[] = [];
+    const hold = () => new Promise<void>(res => { held.push(res); });
+    (saveGameToFirestore as jest.Mock).mockImplementation(hold);
+    (deleteGameFromFirestore as jest.Mock).mockImplementation(hold);
+    const game1 = makeGame([{ id: 'A', name: 'Alice' }]);
+    const game2 = { ...game1, id: 'game2' } as Game;
+    await StorageService.saveGames([game1, game2]);
+
+    await SyncService.saveGame(UID, game1);
+    await SyncService.saveGame(UID, game1);
+    await SyncService.deleteGame(UID, 'game2');
+    await settle();
+    expect(SyncService.unconfirmedGameCount()).toBe(2);
+
+    held.forEach(release => release());
+    await settle();
+    expect(SyncService.unconfirmedGameCount()).toBe(0);
+
+    (saveGameToFirestore as jest.Mock).mockRejectedValue(denied());
+    await SyncService.saveGame(UID, game1);
+    await settle();
+    expect(SyncService.unconfirmedGameCount()).toBe(1);
+  });
+
   it('clearPendingMutations cancels a scheduled retry', async () => {
     (saveGameToFirestore as jest.Mock).mockRejectedValue(denied());
     await SyncService.saveGame(UID, makeGame([{ id: 'A', name: 'Alice' }]));

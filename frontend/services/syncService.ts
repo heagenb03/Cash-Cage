@@ -510,6 +510,13 @@ export class SyncService {
    * is exactly what process death looks like, and that case must KEEP its markers — it
    * is the case this whole mechanism exists for.
    */
+  static unconfirmedGameCount(): number {
+    // Games whose latest save or delete the server has not acknowledged — what a
+    // sign-out (StorageService.clearAll) would lose. Share deletes are not counted:
+    // losing one costs nothing the user sees (see deleteGame's residual-leak note).
+    return new Set([...pendingSaves.keys(), ...pendingDeletes.keys()]).size;
+  }
+
   static clearPendingMutations(): void {
     pendingSaves.clear();
     pendingDeletes.clear();

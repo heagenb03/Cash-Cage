@@ -36,6 +36,8 @@ import { resolveTolerance, EXACT_TOLERANCE } from '@/constants/Tolerances';
 import { CurrencyCode } from '@/constants/Currencies';
 import { SUPPORT_EMAIL } from '@/constants/Links';
 import { getTrialLabel } from '@/utils/trialUtils';
+import { signOutBody } from '@/utils/signOutCopy';
+import { SyncService } from '@/services/syncService';
 import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
 import { isValidNumericInput } from '@/utils/validationUtils';
 
@@ -883,7 +885,7 @@ export default function SettingsScreen() {
         />
         <Text style={appModalStyles.title}>Sign Out</Text>
         <Text style={styles.modalBody}>
-          Sign out of {email}?{'\n'}Your games will remain on this device.
+          {signOutBody(email, SyncService.unconfirmedGameCount())}
         </Text>
 
         {modalError ? (
