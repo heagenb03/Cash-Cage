@@ -1348,6 +1348,59 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     expect(SyncService.unconfirmedGameCount()).toBe(1);
   });
 
+  it('two rejects of one game before the retry are both released by its ack', async () => {
+    (saveGameToFirestore as jest.Mock)
+      .mockRejectedValueOnce(denied())
+      .mockRejectedValueOnce(denied())
+      .mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+
+    await SyncService.saveGame(UID, game);
+    await SyncService.saveGame(UID, { ...game, name: 'Edited' } as Game);
+    await settle();
+
+    await advance(30_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(3);
+    expect(await savedMarkers()).toEqual([]);
+    expect(SyncService.unconfirmedGameCount()).toBe(0);
+  });
+
+  it('a reject queued behind a superseded entry keeps its own reference and is re-sent', async () => {
+    (saveGameToFirestore as jest.Mock)
+      .mockRejectedValueOnce(denied())
+      .mockRejectedValueOnce(denied())
+      .mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+
+    await SyncService.saveGame(UID, game);         // rejected, queued
+    await settle();
+    await SyncService.deleteGame(UID, 'game1');    // supersedes it (acks)
+    await settle();
+    await SyncService.saveGame(UID, { ...game, name: 'Back' } as Game);   // rejected too
+    await settle();
+
+    await advance(30_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(3);
+    expect(await savedMarkers()).toEqual([]);
+  });
+
+  it('a share delete rejected after sign-out is not carried into the next account', async () => {
+    let rejectShare!: (e: unknown) => void;
+    (deleteSharedGame as jest.Mock).mockReturnValueOnce(new Promise<void>((_, rej) => { rejectShare = rej; }));
+    await StorageService.saveGames([makeGame([{ id: 'A', name: 'Alice' }])]);
+
+    await SyncService.deleteGame(UID, 'game1', 'share1');
+    await settle();
+    SyncService.clearPendingMutations();   // sign-out while the share delete is in flight
+    await StorageService.clearAll();
+    rejectShare(denied());
+    await settle();
+
+    await SyncService.loadGames('user2', () => {});
+    await advance(600_000);
+    expect(deleteSharedGame).toHaveBeenCalledTimes(1);
+  });
+
   it('clearPendingMutations cancels a scheduled retry', async () => {
     (saveGameToFirestore as jest.Mock).mockRejectedValue(denied());
     await SyncService.saveGame(UID, makeGame([{ id: 'A', name: 'Alice' }]));

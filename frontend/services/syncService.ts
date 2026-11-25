@@ -201,9 +201,27 @@ function requeue(uid: string, kind: 'save' | 'delete' | 'share', id: string, err
   if (offline) console.debug(`SyncService: Firestore ${kind} deferred — device offline`);
   else console.warn(`SyncService: Firestore ${kind} failed, will retry`, err);
 
-  if (kind === 'share') outboxShareIds.add(id);
-  else if ((kind === 'save' ? pendingSaves : pendingDeletes).has(id)) outboxIds.add(id);
-  else return;
+  if (kind === 'share') {
+    // Same ownership gate as the game kinds: a share delete that rejects after a user
+    // switch (clearPendingMutations) belongs to the previous account and must not be
+    // re-sent as the next one.
+    if (!pendingSharedDeletes.has(id)) return;
+    outboxShareIds.add(id);
+  } else {
+    const map = kind === 'save' ? pendingSaves : pendingDeletes;
+    if (!map.has(id)) return;
+    if (outboxIds.has(id) && (map.get(id) ?? 0) > 1) {
+      // A retry is already queued for this id and will send the CURRENT local copy,
+      // which includes this write. outboxIds is a Set, so N rejects fold into one send
+      // and one ack; release this reject's reference now or N-1 of them never release.
+      // Only when another reference remains (count > 1): a queued entry whose own
+      // reference a supersede already dropped holds nothing, and releasing here would
+      // drop the only reference left and the retry would send nothing.
+      void releasePending(map, id);
+    } else {
+      outboxIds.add(id);
+    }
+  }
 
   // Offline sends wait for the reconnect re-sync (GameContext → loadGames → flushOutbox)
   // rather than polling a connection that is known to be down.
