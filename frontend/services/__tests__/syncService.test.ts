@@ -28,6 +28,7 @@ import {
   fetchGamesFromFirestore,
   saveGameToFirestore,
   deleteGameFromFirestore,
+  isFirestoreOfflineError,
 } from '@/services/firebaseService';
 import { deleteSharedGame } from '@/services/sharedGameService';
 import { withSynthesizedMethods } from '@/utils/paymentMethods';
@@ -1118,5 +1119,217 @@ describe('bug-418: the share link dies with the game even when its delete died w
 
     expect(deleteGameFromFirestore).toHaveBeenCalledWith(UID, 'game1');
     expect(deleteSharedGame).not.toHaveBeenCalled();
+  });
+});
+
+describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () => {
+  const denied = () => Object.assign(new Error('denied'), { code: 'permission-denied' });
+  // Fake-timer twin of flush(): drains microtasks and the AsyncStorage work between them.
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await jest.advanceTimersByTimeAsync(0);
+  };
+  const advance = async (ms: number) => {
+    await jest.advanceTimersByTimeAsync(ms);
+    await settle();
+  };
+  const savedMarkers = async () => (await StorageService.loadPendingMutations()).saves;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    SyncService.clearPendingMutations();
+    (isFirestoreOfflineError as jest.Mock).mockImplementation(() => false);
+    jest.useRealTimers();
+  });
+
+  it('rejected save is retried after 30s and the ack clears the marker', async () => {
+    (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+
+    await SyncService.saveGame(UID, game);
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+
+    await advance(29_999);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+
+    await advance(1);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(2);
+    const [stored] = await StorageService.loadGames();
+    expect((saveGameToFirestore as jest.Mock).mock.calls[1][1]).toEqual(stored);
+    expect(await savedMarkers()).toEqual([]);
+  });
+
+  it('marker survives the reject', async () => {
+    (saveGameToFirestore as jest.Mock).mockRejectedValue(denied());
+    const T1 = new Date('2026-07-01T00:00:00Z');
+    const T2 = new Date('2026-07-02T00:00:00Z');
+    const edited = { ...makeGame([{ id: 'A', name: 'Alice' }]), syncedAt: T1 } as Game;
+
+    await SyncService.saveGame(UID, edited);
+    await settle();
+    expect(await savedMarkers()).toEqual(['game1']);
+
+    (fetchGamesFromFirestore as jest.Mock).mockResolvedValue([
+      { ...edited, players: [{ id: 'A', name: 'Alice' }, { id: 'B', name: 'Bob' }], syncedAt: T2 } as Game,
+    ]);
+    await SyncService.loadGames(UID, () => {});
+    await settle();
+
+    const [stored] = await StorageService.loadGames();
+    expect(stored.players.map(p => p.id)).toEqual(['A']);
+    expect(await savedMarkers()).toEqual(['game1']);
+  });
+
+  it('permanent reject keeps retrying at the cap', async () => {
+    (saveGameToFirestore as jest.Mock).mockRejectedValue(denied());
+    await SyncService.saveGame(UID, makeGame([{ id: 'A', name: 'Alice' }]));
+    await settle();
+
+    await advance(30_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(2);
+    await advance(120_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(3);
+    await advance(600_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(4);
+    await advance(600_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(5);
+    expect(await savedMarkers()).toEqual(['game1']);
+
+    await advance(599_999);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(5);
+  });
+
+  it('ack resets the backoff', async () => {
+    (saveGameToFirestore as jest.Mock)
+      .mockRejectedValueOnce(denied())
+      .mockRejectedValueOnce(denied())
+      .mockResolvedValueOnce(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+    await SyncService.saveGame(UID, game);
+    await settle();
+    await advance(30_000);
+    await advance(120_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(3);
+    expect(await savedMarkers()).toEqual([]);
+
+    (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
+    await SyncService.saveGame(UID, game);
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(4);
+    await advance(30_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(5);
+  });
+
+  it('retry ack does not release a later in-flight save', async () => {
+    let resolveHeld!: () => void;
+    (saveGameToFirestore as jest.Mock)
+      .mockRejectedValueOnce(denied())
+      .mockReturnValueOnce(new Promise<void>(res => { resolveHeld = res; }))
+      .mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+
+    await SyncService.saveGame(UID, game);
+    await settle();
+    await SyncService.saveGame(UID, { ...game, name: 'Edited' } as Game);
+    await settle();
+
+    await advance(30_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(3);
+    expect(await savedMarkers()).toEqual(['game1']);
+
+    resolveHeld();
+    await settle();
+    expect(await savedMarkers()).toEqual([]);
+  });
+
+  it('rejected save then delete retries as a delete', async () => {
+    (saveGameToFirestore as jest.Mock).mockRejectedValue(denied());
+    (deleteGameFromFirestore as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
+
+    await SyncService.saveGame(UID, makeGame([{ id: 'A', name: 'Alice' }]));
+    await settle();
+    await SyncService.deleteGame(UID, 'game1');
+    await settle();
+
+    await advance(30_000);
+    expect(deleteGameFromFirestore).toHaveBeenCalledTimes(2);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+    expect((await StorageService.loadPendingMutations()).deletes).toEqual([]);
+  });
+
+  it('a rejected save that a delete superseded is not re-sent alongside the live delete', async () => {
+    let rejectSave!: (e: unknown) => void;
+    let resolveDelete!: () => void;
+    (saveGameToFirestore as jest.Mock).mockReturnValueOnce(new Promise<void>((_, rej) => { rejectSave = rej; }));
+    (deleteGameFromFirestore as jest.Mock).mockReturnValueOnce(new Promise<void>(res => { resolveDelete = res; }));
+
+    await SyncService.saveGame(UID, makeGame([{ id: 'A', name: 'Alice' }]));
+    await SyncService.deleteGame(UID, 'game1');   // supersedes the in-flight save
+    await settle();
+    rejectSave(denied());
+    await settle();
+
+    await advance(600_000);
+    expect(deleteGameFromFirestore).toHaveBeenCalledTimes(1);   // only the live delete
+
+    resolveDelete();
+    await settle();
+    expect((await StorageService.loadPendingMutations()).deletes).toEqual([]);
+  });
+
+  it('rejected share delete is retried', async () => {
+    (deleteSharedGame as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
+    await StorageService.saveGames([makeGame([{ id: 'A', name: 'Alice' }])]);
+
+    await SyncService.deleteGame(UID, 'game1', 'share1');
+    await settle();
+    expect(deleteSharedGame).toHaveBeenCalledTimes(1);
+
+    await advance(30_000);
+    expect(deleteSharedGame).toHaveBeenCalledTimes(2);
+    expect((await StorageService.loadPendingMutations()).sharedDeletes).toEqual([]);
+  });
+
+  it('rejected outbox re-send is retried in the same session', async () => {
+    await StorageService.saveGames([makeGame([{ id: 'A', name: 'Alice' }])]);
+    await StorageService.savePendingMutations({ uid: UID, saves: ['game1'], deletes: [], sharedDeletes: [] });
+    (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
+
+    await SyncService.loadGames(UID, () => {});
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+
+    await advance(30_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(2);
+    expect(await savedMarkers()).toEqual([]);
+  });
+
+  it('offline reject does not start the timer but reconnect re-sends it', async () => {
+    const offline = Object.assign(new Error('offline'), { code: 'unavailable' });
+    (isFirestoreOfflineError as jest.Mock).mockImplementation(err => err === offline);
+    (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(offline).mockResolvedValue(undefined);
+
+    await SyncService.saveGame(UID, makeGame([{ id: 'A', name: 'Alice' }]));
+    await settle();
+    await advance(600_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+
+    await SyncService.loadGames(UID, () => {});   // GameContext's reconnect re-sync
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(2);
+    expect(await savedMarkers()).toEqual([]);
+  });
+
+  it('clearPendingMutations cancels a scheduled retry', async () => {
+    (saveGameToFirestore as jest.Mock).mockRejectedValue(denied());
+    await SyncService.saveGame(UID, makeGame([{ id: 'A', name: 'Alice' }]));
+    await settle();
+
+    SyncService.clearPendingMutations();
+    await advance(600_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
   });
 });

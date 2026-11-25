@@ -21,8 +21,10 @@ import { deleteSharedGame } from '@/services/sharedGameService';
 // Notes:
 //   - saveGame / deleteGame read the current AsyncStorage state, mutate it,
 //     and write it back. This is safe for sequential user-driven operations.
-//   - Firestore writes are fire-and-forget — failures are logged but do not
-//     block the local operation or surface errors to the user.
+//   - Firestore writes are fire-and-forget — they never block the local operation
+//     or surface errors to the user. A rejected write keeps its marker and goes back
+//     into the outbox, which re-sends it with backoff (30s, 2m, then every 10m) and on
+//     reconnect, until it is acknowledged.
 //   - Unconfirmed writes are tracked in AsyncStorage, not just in memory, and are
 //     re-sent on the next launch. syncedAt cannot rank them: the local copy's
 //     syncedAt is always one server-ack stale (the server stamps it and nothing
@@ -67,20 +69,28 @@ const pendingSharedDeletes = new Set<string>();
 // write when the process died" — a boolean. A hydrated marker enters the map at 1 and
 // is cleared by its re-push ack.
 //
-// Ids restored from the durable store, i.e. writes whose process died. ONLY these get
-// re-pushed: a marker created in THIS process still has a live Firestore promise that
-// will settle on its own, and pushing it again would ack twice and release protection
-// while a later edit is still pending.
-const hydratedIds = new Set<string>();
+// Game ids whose last send did not land in this process: restored from the durable store
+// (writes whose process died) OR rejected this session (see requeue). ONLY these get
+// re-pushed: a marker created in THIS process whose Firestore promise is still live will
+// settle on its own, and pushing it again would ack twice and release protection while a
+// later edit is still pending.
+const outboxIds = new Set<string>();
 
-// Share ids restored from the durable store. Kept in their own set, not folded into
-// hydratedIds: that one holds gameIds, and flushOutbox sorts it by membership in
+// Share ids in the same state as outboxIds. Kept in their own set, not folded into
+// outboxIds: that one holds gameIds, and flushOutbox sorts it by membership in
 // pendingSaves / pendingDeletes — a shareId would match neither and be dropped from
-// both lists. Draining it is NOT load-bearing the way the hydratedIds drain is: a
+// both lists. Draining it is NOT load-bearing the way the outboxIds drain is: a
 // shared delete carries no ref count to ack away, and deleteDoc on an absent
 // document resolves cleanly. It just stops a reconnect re-sync firing a second
 // delete while the first is still in flight.
-const hydratedShareIds = new Set<string>();
+const outboxShareIds = new Set<string>();
+
+// In-session retry of rejected sends. A rejected write keeps its marker (bug-384: the
+// remote copy must never win over an unconfirmed edit), so without a retry it would sit
+// protected and unsent until the next launch. 30s, 2m, then every 10m until acknowledged.
+const RETRY_DELAYS_MS = [30_000, 120_000, 600_000] as const;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retryAttempt = 0;
 
 // The uid the durable markers belong to. Stamped on every persist and checked on
 // hydrate: GameContext swallows a failed StorageService.clearAll() on user switch, and
@@ -158,18 +168,63 @@ async function hydratePending(uid: string): Promise<void> {
   for (const id of stored.saves) {
     if (pendingSaves.has(id)) continue;
     pendingSaves.set(id, 1);
-    hydratedIds.add(id);
+    outboxIds.add(id);
   }
   for (const id of stored.deletes) {
     if (pendingDeletes.has(id)) continue;
     pendingDeletes.set(id, 1);
-    hydratedIds.add(id);
+    outboxIds.add(id);
   }
   for (const shareId of stored.sharedDeletes) {
     if (pendingSharedDeletes.has(shareId)) continue;
     pendingSharedDeletes.add(shareId);
-    hydratedShareIds.add(shareId);
+    outboxShareIds.add(shareId);
   }
+}
+
+// Ref-count invariant: each rejected send still holds exactly the one reference it took.
+// Re-queuing does not add one, and the retry's ack releases exactly one. A later live
+// write for the same id holds its own reference and releases its own. Totals always
+// balance, so no ack can clear protection while another send is still outstanding.
+// flushOutbox sends the CURRENT local copy, so a retry never pushes stale content.
+//
+// The marker is never touched here: not in memory, not on disk. Clearing it (bug-384's
+// originally logged fix) would let the next merge replace the unconfirmed edit with the
+// older remote AND drop the durable marker that drives the next-launch re-send.
+//
+// A game send is only re-queued while its kind's map still holds the id. A save that a
+// later delete superseded (or the reverse) lost its reference to that supersede; the
+// superseding write owns the id now and carries its own send, so re-queuing the
+// rejected one would add a second ack against a single reference.
+function requeue(uid: string, kind: 'save' | 'delete' | 'share', id: string, err: unknown): void {
+  const offline = isFirestoreOfflineError(err);
+  if (offline) console.debug(`SyncService: Firestore ${kind} deferred — device offline`);
+  else console.warn(`SyncService: Firestore ${kind} failed, will retry`, err);
+
+  if (kind === 'share') outboxShareIds.add(id);
+  else if ((kind === 'save' ? pendingSaves : pendingDeletes).has(id)) outboxIds.add(id);
+  else return;
+
+  // Offline sends wait for the reconnect re-sync (GameContext → loadGames → flushOutbox)
+  // rather than polling a connection that is known to be down.
+  if (!offline) scheduleRetry(uid);
+}
+
+function scheduleRetry(uid: string): void {
+  if (retryTimer) return;   // keep the earliest pending retry
+  const delay = RETRY_DELAYS_MS[Math.min(retryAttempt, RETRY_DELAYS_MS.length - 1)];
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    retryAttempt++;
+    // A user switch clears the timer, but never push one account's writes into another.
+    if (markerUid !== uid) return;
+    flushOutbox(uid).catch(err => console.warn('SyncService: outbox retry failed', err));
+  }, delay);
+}
+
+/** An outbox send landed: the next failure starts the backoff from the first delay. */
+function resetBackoff(): void {
+  retryAttempt = 0;
 }
 
 /** Release one reference and update the durable store, serialised against hydration. */
@@ -193,7 +248,9 @@ function releaseSharedDelete(shareId: string): Promise<void> {
 }
 
 /**
- * Re-send every write the last process died holding. This is what makes the durable
+ * Re-send every write the last process died holding, and every send rejected in this
+ * one (requeue puts it back; the backoff timer and the reconnect re-sync call this).
+ * This is what makes the durable
  * markers an OUTBOX rather than just a merge guard: without it, a marker whose write was
  * lost with the process would never be acked, and its game would stay protected against
  * remote updates forever — the permanent lock the clearPendingMutations tests exist to
@@ -203,21 +260,22 @@ function releaseSharedDelete(shareId: string): Promise<void> {
  * restart, which on React Native it does NOT: firebaseService.ts configures
  * memoryLocalCache, so nothing Firestore is holding survives the process.
  *
- * Each id is pushed at most once per hydration — hydratedIds is drained up front, so a
- * reconnect-triggered loadGames cannot double-push and ack away live protection.
+ * Each queued id is pushed once per queuing — outboxIds is drained up front, so a
+ * reconnect-triggered loadGames or a retry timer cannot double-push and ack away live
+ * protection. An id only re-enters the set when that push itself is rejected.
  *
- * The share-delete half is gated on its OWN set. Reading only hydratedIds here would
+ * The share-delete half is gated on its OWN set. Reading only outboxIds here would
  * make this fix die one launch after the failure it exists to fix: the game delete acks
  * on that launch and clears its marker while the share delete hangs again, leaving
  * deletes: [] with sharedDeletes still set — and the next launch would return early and
  * strand the share document for good.
  */
 async function flushOutbox(uid: string): Promise<void> {
-  if (hydratedIds.size === 0 && hydratedShareIds.size === 0) return;
-  const ids = Array.from(hydratedIds);
-  hydratedIds.clear();
-  const shareIds = Array.from(hydratedShareIds);
-  hydratedShareIds.clear();
+  if (outboxIds.size === 0 && outboxShareIds.size === 0) return;
+  const ids = Array.from(outboxIds);
+  outboxIds.clear();
+  const shareIds = Array.from(outboxShareIds);
+  outboxShareIds.clear();
 
   // A pending delete supersedes a pending save for the same id, exactly as the supersede
   // lines in saveGame/deleteGame below do.
@@ -226,27 +284,15 @@ async function flushOutbox(uid: string): Promise<void> {
 
   for (const id of deletes) {
     deleteGameFromFirestore(uid, id).then(
-      () => releasePending(pendingDeletes, id),
-      err => {
-        if (isFirestoreOfflineError(err)) {
-          console.debug('SyncService: outbox delete deferred — device offline');
-          return;
-        }
-        console.warn('SyncService: outbox delete failed', err);
-      },
+      () => { resetBackoff(); return releasePending(pendingDeletes, id); },
+      err => requeue(uid, 'delete', id, err),
     );
   }
 
   for (const shareId of shareIds) {
     deleteSharedGame(shareId).then(
-      () => releaseSharedDelete(shareId),
-      err => {
-        if (isFirestoreOfflineError(err)) {
-          console.debug('SyncService: outbox share delete deferred — device offline');
-          return;
-        }
-        console.warn('SyncService: outbox share delete failed', err);
-      },
+      () => { resetBackoff(); return releaseSharedDelete(shareId); },
+      err => requeue(uid, 'share', shareId, err),
     );
   }
 
@@ -261,14 +307,8 @@ async function flushOutbox(uid: string): Promise<void> {
       continue;
     }
     saveGameToFirestore(uid, game).then(
-      () => releasePending(pendingSaves, id),
-      err => {
-        if (isFirestoreOfflineError(err)) {
-          console.debug('SyncService: outbox save deferred — device offline');
-          return;
-        }
-        console.warn('SyncService: outbox save failed', err);
-      },
+      () => { resetBackoff(); return releasePending(pendingSaves, id); },
+      err => requeue(uid, 'save', id, err),
     );
   }
 }
@@ -301,8 +341,9 @@ export class SyncService {
       // Fire background Firestore sync — non-blocking
       (async () => {
         try {
-          // Re-send anything hydrated above. Fire-and-forget: the merge must not wait on
-          // it, and a marker whose push fails stays marked on purpose.
+          // Re-send anything hydrated above or rejected earlier this session. Fire-and-
+          // forget: the merge must not wait on it, and a marker whose push fails stays
+          // marked on purpose.
           flushOutbox(uid).catch(err => console.warn('SyncService: outbox flush failed', err));
 
           const remote = await fetchGamesFromFirestore(uid);
@@ -377,14 +418,10 @@ export class SyncService {
     // Fire-and-forget Firestore write
     if (uid) {
       saveGameToFirestore(uid, game)
-        .then(() => releasePending(pendingSaves, game.id))
-        .catch(err => {
-          if (isFirestoreOfflineError(err)) {
-            console.debug('SyncService: skipping Firestore save — device offline');
-            return;
-          }
-          console.warn('SyncService: Firestore save failed', err);
-        });
+        .then(
+          () => releasePending(pendingSaves, game.id),
+          err => requeue(uid, 'save', game.id, err),
+        );
     }
   }
 
@@ -445,14 +482,10 @@ export class SyncService {
 
     if (uid) {
       deleteGameFromFirestore(uid, gameId)
-        .then(() => releasePending(pendingDeletes, gameId))
-        .catch(err => {
-          if (isFirestoreOfflineError(err)) {
-            console.debug('SyncService: skipping Firestore delete — device offline');
-            return;
-          }
-          console.warn('SyncService: Firestore delete failed', err);
-        });
+        .then(
+          () => releasePending(pendingDeletes, gameId),
+          err => requeue(uid, 'delete', gameId, err),
+        );
     }
 
     if (uid && shareId) {
@@ -461,14 +494,10 @@ export class SyncService {
       // and no merge path ever reads /sharedGames. The share marker needs neither —
       // what it needs is to reach the outbox.
       deleteSharedGame(shareId)
-        .then(() => releaseSharedDelete(shareId))
-        .catch(err => {
-          if (isFirestoreOfflineError(err)) {
-            console.debug('SyncService: skipping shared-game delete — device offline');
-            return;
-          }
-          console.warn('SyncService: shared-game delete failed', err);
-        });
+        .then(
+          () => releaseSharedDelete(shareId),
+          err => requeue(uid, 'share', shareId, err),
+        );
     }
   }
 
@@ -485,8 +514,11 @@ export class SyncService {
     pendingSaves.clear();
     pendingDeletes.clear();
     pendingSharedDeletes.clear();
-    hydratedIds.clear();
-    hydratedShareIds.clear();
+    outboxIds.clear();
+    outboxShareIds.clear();
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
+    retryAttempt = 0;
     markerUid = null;
     hydratedForUid = null;
   }
