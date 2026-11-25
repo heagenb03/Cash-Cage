@@ -1449,4 +1449,28 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     await settle();
     expect(await savedMarkers()).toEqual([]);
   });
+
+  it('a timer that fires after a reconnect drained the outbox does not bump the backoff', async () => {
+    (saveGameToFirestore as jest.Mock)
+      .mockRejectedValueOnce(denied())     // 1: live save rejected → timer armed at 30s
+      .mockResolvedValueOnce(undefined)    // 2: reconnect flush acks → backoff reset
+      .mockRejectedValueOnce(denied())     // 3: next live save rejected
+      .mockResolvedValue(undefined);       // 4: its retry
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+
+    await SyncService.saveGame(UID, game);
+    await settle();
+    await SyncService.loadGames(UID, () => {});   // GameContext reconnect re-sync
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(2);
+
+    await advance(30_000);                         // stale timer fires on an empty outbox
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(2);
+
+    await SyncService.saveGame(UID, game);
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(3);
+    await advance(30_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(4);   // 30s, not 2m
+  });
 });

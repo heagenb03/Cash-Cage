@@ -233,7 +233,8 @@ function scheduleRetry(uid: string): void {
   const delay = RETRY_DELAYS_MS[Math.min(retryAttempt, RETRY_DELAYS_MS.length - 1)];
   retryTimer = setTimeout(() => {
     retryTimer = null;
-    retryAttempt++;
+    // A fire on an outbox a reconnect re-sync already drained is not a failed attempt.
+    if (outboxIds.size + outboxShareIds.size > 0) retryAttempt++;
     // A user switch clears the timer, but never push one account's writes into another.
     if (markerUid !== uid) return;
     flushOutbox(uid).catch(err => console.warn('SyncService: outbox retry failed', err));
