@@ -1410,4 +1410,43 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     await advance(600_000);
     expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
   });
+
+  it('a delete that supersedes a queued rejected save sends one delete while it is in flight', async () => {
+    let resolveDelete!: () => void;
+    (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(denied());
+    (deleteGameFromFirestore as jest.Mock).mockReturnValueOnce(new Promise<void>(res => { resolveDelete = res; }));
+
+    await SyncService.saveGame(UID, makeGame([{ id: 'A', name: 'Alice' }]));
+    await settle();                                // save rejected → queued, timer armed
+    await SyncService.deleteGame(UID, 'game1');    // live delete held in flight
+    await settle();
+
+    await advance(30_000);
+    expect(deleteGameFromFirestore).toHaveBeenCalledTimes(1);
+
+    resolveDelete();
+    await settle();
+    expect((await StorageService.loadPendingMutations()).deletes).toEqual([]);
+  });
+
+  it('a save that supersedes a queued rejected delete keeps protection until its own ack', async () => {
+    let resolveSave!: () => void;
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+    await StorageService.saveGames([game]);
+    (deleteGameFromFirestore as jest.Mock).mockRejectedValueOnce(denied());
+    (saveGameToFirestore as jest.Mock).mockReturnValueOnce(new Promise<void>(res => { resolveSave = res; }));
+
+    await SyncService.deleteGame(UID, 'game1');    // rejected → queued, timer armed
+    await settle();
+    await SyncService.saveGame(UID, game);         // live save held in flight
+    await settle();
+
+    await advance(30_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+    expect(await savedMarkers()).toEqual(['game1']);
+
+    resolveSave();
+    await settle();
+    expect(await savedMarkers()).toEqual([]);
+  });
 });

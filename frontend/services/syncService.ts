@@ -409,7 +409,12 @@ export class SyncService {
     if (uid) {
       markerUid = uid;
       markPending(pendingSaves, game.id);
-      pendingDeletes.delete(game.id);   // a save fully supersedes any pending delete for this id
+      // A save fully supersedes any pending delete for this id. When it does, this save
+      // carries its own send: a queued retry of the superseded delete would otherwise be
+      // re-classified as a save by flushOutbox, and its ack would release this save's
+      // only reference while it is still in flight. Only on a supersede — a queued
+      // retry of an earlier SAVE still holds its own reference and must stay queued.
+      if (pendingDeletes.delete(game.id)) outboxIds.delete(game.id);
     }
 
     // Read current local state, patch the target game, write back
@@ -476,7 +481,10 @@ export class SyncService {
     if (uid) {
       markerUid = uid;
       markPending(pendingDeletes, gameId);
-      pendingSaves.delete(gameId);   // a delete fully supersedes any pending save for this id
+      // A delete fully supersedes any pending save for this id. When it does, this delete
+      // carries its own send, so a queued retry of the superseded save must not fire a
+      // second delete alongside it. Only on a supersede, as in saveGame.
+      if (pendingSaves.delete(gameId)) outboxIds.delete(gameId);
       // Marked BEFORE the local write so the persistPending() inside the lock below
       // carries it to disk in the same pass as the game marker.
       if (shareId) pendingSharedDeletes.add(shareId);
@@ -519,6 +527,13 @@ export class SyncService {
     }
   }
 
+  static unconfirmedGameCount(): number {
+    // Games whose latest save or delete the server has not acknowledged — what a
+    // sign-out (StorageService.clearAll) would lose. Share deletes are not counted:
+    // losing one costs nothing the user sees (see deleteGame's residual-leak note).
+    return new Set([...pendingSaves.keys(), ...pendingDeletes.keys()]).size;
+  }
+
   /**
    * Drop the IN-MEMORY pending-mutation tracking. Call on user switch / sign-out so
    * stale gameIds can't protect or exclude a same-id game belonging to the next user.
@@ -528,13 +543,6 @@ export class SyncService {
    * is exactly what process death looks like, and that case must KEEP its markers — it
    * is the case this whole mechanism exists for.
    */
-  static unconfirmedGameCount(): number {
-    // Games whose latest save or delete the server has not acknowledged — what a
-    // sign-out (StorageService.clearAll) would lose. Share deletes are not counted:
-    // losing one costs nothing the user sees (see deleteGame's residual-leak note).
-    return new Set([...pendingSaves.keys(), ...pendingDeletes.keys()]).size;
-  }
-
   static clearPendingMutations(): void {
     pendingSaves.clear();
     pendingDeletes.clear();
