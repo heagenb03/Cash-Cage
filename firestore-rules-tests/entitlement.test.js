@@ -1,0 +1,61 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { isEntitlementActive, lookupProEntitlement } = require('../functions/lib/entitlement.js');
+
+const NOW = new Date('2026-11-27T12:00:00Z');
+const pro = (p) => ({ entitlements: { pro: p } });
+
+test('isEntitlementActive', async (t) => {
+  const cases = [
+    ['expires_date null', pro({ expires_date: null }), true],
+    ['expires_date absent', pro({ purchase_date: '2026-01-01T00:00:00Z' }), true],
+    ['future expiry', pro({ expires_date: '2026-12-01T00:00:00Z' }), true],
+    ['past expiry, null grace', pro({ expires_date: '2026-11-01T00:00:00Z', grace_period_expires_date: null }), false],
+    ['past expiry, future grace', pro({ expires_date: '2026-11-01T00:00:00Z', grace_period_expires_date: '2026-11-30T00:00:00Z' }), true],
+    ['unparseable expiry', pro({ expires_date: 'not-a-date' }), false],
+    ['other entitlement only', { entitlements: { other: { expires_date: null } } }, false],
+    ['empty entitlements', { entitlements: {} }, false],
+    ['empty object', {}, false],
+    ['null', null, false],
+    ['string', 'x', false],
+  ];
+  for (const [name, sub, expected] of cases) {
+    await t.test(name, () => assert.equal(isEntitlementActive(sub, 'pro', NOW), expected));
+  }
+});
+
+const respond = (status, body) => async () => ({
+  ok: status >= 200 && status < 300,
+  status,
+  json: async () => body,
+});
+
+test('lookupProEntitlement', async (t) => {
+  await t.test('active, with correct URL and header', async () => {
+    const fetchFn = async (url, init) => {
+      assert.ok(url.endsWith('/v1/subscribers/abc%24RC'));
+      assert.equal(init.headers.Authorization, 'Bearer k');
+      return { ok: true, status: 200, json: async () => ({ subscriber: { entitlements: { pro: { expires_date: null } } } }) };
+    };
+    assert.equal(await lookupProEntitlement('abc$RC', 'k', NOW, fetchFn), true);
+  });
+  await t.test('no pro entitlement', async () => {
+    assert.equal(await lookupProEntitlement('u', 'k', NOW, respond(200, { subscriber: { entitlements: {} } })), false);
+  });
+  await t.test('no subscriber', async () => {
+    assert.equal(await lookupProEntitlement('u', 'k', NOW, respond(200, {})), null);
+  });
+  await t.test('unparseable JSON', async () => {
+    const f = async () => ({ ok: true, status: 200, json: async () => { throw new Error('bad'); } });
+    assert.equal(await lookupProEntitlement('u', 'k', NOW, f), null);
+  });
+  for (const status of [429, 503]) {
+    await t.test(`status ${status}`, async () => {
+      assert.equal(await lookupProEntitlement('u', 'k', NOW, respond(status, {})), null);
+    });
+  }
+  await t.test('fetch throws', async () => {
+    const f = async () => { throw new Error('net'); };
+    assert.equal(await lookupProEntitlement('u', 'k', NOW, f), null);
+  });
+});
