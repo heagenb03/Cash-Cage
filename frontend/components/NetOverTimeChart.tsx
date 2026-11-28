@@ -36,7 +36,7 @@ export default function NetOverTimeChart({ points, width, height, selectedIndex 
 
   return (
     <Svg width={width} height={height}>
-      <Line x1={0} y1={zeroY} x2={width} y2={zeroY} stroke={BASELINE} strokeWidth={1} />
+      <Line x1={0} y1={zeroY} x2={innerWidth} y2={zeroY} stroke={BASELINE} strokeWidth={1} />
       <Path d={d} stroke={color} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
       {n === 1 && <Circle cx={gameX(0, innerWidth, 1)} cy={yOf(points[0])} r={4} fill={color} />}
       {selected && (

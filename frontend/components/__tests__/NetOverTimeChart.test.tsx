@@ -64,6 +64,12 @@ describe('NetOverTimeChart', () => {
     expect(r.root.findAllByType('Circle' as any)).toHaveLength(0);
   });
 
+  it('the $0 baseline ends at the inner width, where the last game sits', () => {
+    const base = render([1, 2, 3]).root.findAllByType('Line' as any)[0];
+    expect(base.props.x1).toBe(0);
+    expect(base.props.x2).toBe(300 - X_INSET_RIGHT);
+  });
+
   it('250 points render exactly one data Path without throwing', () => {
     const pts = Array.from({ length: 250 }, (_, i) => Math.sin(i / 7) * 50);
     const r = render(pts);
