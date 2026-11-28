@@ -2,6 +2,7 @@ import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { deleteSharedGamesForOwner } from './sharedGamesCleanup';
+import { lookupProEntitlement } from './entitlement';
 
 admin.initializeApp();
 
@@ -111,17 +112,14 @@ export const revenuecatWebhook = onRequest(
       let isProFromRC = false;
 
       if (rcSecretKey) {
-        const rcResponse = await fetch(
-          `https://api.revenuecat.com/v1/subscribers/${appUserId}`,
-          { headers: { Authorization: `Bearer ${rcSecretKey}` } }
-        );
-
-        if (rcResponse.ok) {
-          const data = await rcResponse.json() as any;
-          isProFromRC = !!(data?.subscriber?.entitlements?.active?.pro);
-        } else {
-          logger.warn(`revenuecatWebhook: RC API returned ${rcResponse.status} for ${appUserId}`);
+        const lookup = await lookupProEntitlement(appUserId, rcSecretKey, new Date());
+        if (lookup === null) {
+          // Never write a tier from a failed lookup; RevenueCat retries a 5xx.
+          logger.warn('revenuecatWebhook: RC lookup failed, not writing tier');
+          res.status(500).json({ error: 'Entitlement lookup failed' });
+          return;
         }
+        isProFromRC = lookup;
       } else {
         // Secret not configured — determine from event type as a fallback
         const proEvents = [
@@ -130,6 +128,7 @@ export const revenuecatWebhook = onRequest(
           'PRODUCT_CHANGE',
           'BILLING_ISSUE_RESOLVED',
           'UNCANCELLATION',
+          'NON_RENEWING_PURCHASE',
         ];
         isProFromRC = proEvents.includes(eventType);
       }
