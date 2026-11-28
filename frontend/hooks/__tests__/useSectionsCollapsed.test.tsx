@@ -4,6 +4,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSectionsCollapsed } from '@/hooks/useSectionsCollapsed';
 import { SECTIONS_OPEN, type SectionsCollapsed } from '@/utils/accountSections';
 
+// AsyncStorage.getItem is a jest.fn in the mapped mock. Keep its implementation
+// so a test can override it and still pass other keys through.
+const getItemMock = AsyncStorage.getItem as jest.Mock;
+const realGetItem = getItemMock.getMockImplementation()!;
+
 type HookResult = ReturnType<typeof useSectionsCollapsed>;
 
 let latest: HookResult;
@@ -24,7 +29,7 @@ const flush = async () => {
 beforeEach(async () => {
   await AsyncStorage.clear();
   seen.length = 0;
-  jest.restoreAllMocks();
+  getItemMock.mockImplementation(realGetItem);
 });
 
 describe('useSectionsCollapsed', () => {
@@ -104,14 +109,13 @@ describe('useSectionsCollapsed', () => {
 
   it('a stale load for an old uid is ignored', async () => {
     let releaseU1!: (v: string | null) => void;
-    const realGet = AsyncStorage.getItem.bind(AsyncStorage);
-    jest.spyOn(AsyncStorage, 'getItem').mockImplementation((key: string) => {
+    getItemMock.mockImplementation((key: string) => {
       if (key === 'cc.accountSectionsCollapsed:u1') {
         return new Promise<string | null>((res) => {
           releaseU1 = res;
         });
       }
-      return realGet(key);
+      return realGetItem(key);
     });
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => {
