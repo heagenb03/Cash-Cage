@@ -16,7 +16,7 @@ import { formatStatNumber, formatMonthYear } from '@/utils/formatUtils';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { getTrialLabel } from '@/utils/trialUtils';
 import { useGame } from '@/contexts/GameContext';
-import { getSavedPlayers, type SavedPlayer } from '@/services/savedPlayersService';
+import { loadSavedPlayers, type SavedPlayer } from '@/services/savedPlayersService';
 import { hostStats, skippedByCurrency, tableView } from '@/utils/tableStats';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@/constants/Currencies';
 import { createCurrencyFormatters } from '@/utils/currencyFormat';
@@ -33,7 +33,7 @@ const DASH = '—';
 export default function AccountScreen() {
   const router = useRouter();
   const { user, userDoc, isPro, isTrialing, trialDaysRemaining } = useAuth();
-  const { formatAmountCompact, meta, currency, currencyReady } = useCurrency();
+  const { formatAmountCompact, meta, currency, currencySettled } = useCurrency();
   const { games, loading: gamesLoading } = useGame();
   const uid = user?.uid;
 
@@ -42,12 +42,22 @@ export default function AccountScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Reload the saved pool whenever the tab regains focus, so a delete made in
-  // Settings is reflected. A rejection (offline, permission) is an empty list.
+  // Settings is reflected. loadSavedPlayers returns the local list, then pulls
+  // Firestore in the background (a fresh install has nothing local until then).
+  // Loading ends on the LOCAL result; a rejection (offline, permission) is an
+  // empty list, so it can never spin forever.
   useFocusEffect(
     useCallback(() => {
       if (!uid) return undefined;
       let cancelled = false;
-      getSavedPlayers(uid)
+      const controller = new AbortController();
+      loadSavedPlayers(
+        uid,
+        (list) => {
+          if (!cancelled) setSavedPlayers(list);
+        },
+        controller.signal,
+      )
         .catch((): SavedPlayer[] => [])
         .then((list) => {
           if (cancelled) return;
@@ -56,11 +66,14 @@ export default function AccountScreen() {
         });
       return () => {
         cancelled = true;
+        controller.abort();
       };
     }, [uid]),
   );
 
-  const ready = !gamesLoading && currencyReady && savedLoaded;
+  // currencySettled, not currencyReady: on an offline new device the currency can
+  // stay unresolved; the table then classifies with the default (display only).
+  const ready = !gamesLoading && currencySettled && savedLoaded;
 
   const host = useMemo(() => hostStats(games, currency), [games, currency]);
   const skipped = useMemo(() => skippedByCurrency(games, currency), [games, currency]);
@@ -87,12 +100,14 @@ export default function AccountScreen() {
         : `${total} ${code}`,
     );
   const trackedSub = ready && otherTracked.length ? `+ ${otherTracked.join(' + ')}` : null;
+  // Key presence, not truthiness: a real total of 0 still shows as 0.
+  const hasAccountGames = currency in host.trackedByCurrency;
 
   const stats: { label: string; value: string; sub?: string | null }[] = [
     { label: 'GAMES', value: ready ? formatStatNumber(host.games) : DASH },
     {
       label: 'TRACKED',
-      value: ready ? formatAmountCompact(host.trackedByCurrency[currency] ?? 0) : DASH,
+      value: ready && hasAccountGames ? formatAmountCompact(host.trackedByCurrency[currency]) : DASH,
       sub: trackedSub,
     },
     { label: 'PLAYERS', value: ready ? formatStatNumber(host.players) : DASH },
@@ -193,7 +208,9 @@ export default function AccountScreen() {
           <Text style={styles.tableNote}>Loading your table…</Text>
         ) : view.leaderboard.length === 0 ? (
           <Text style={styles.tableNote}>
-            Save players when you add them to a game to start their records.
+            {!hasAccountGames && skippedLines.length > 0
+              ? `No games in ${currency} yet.`
+              : 'Save players when you add them to a game to start their records.'}
           </Text>
         ) : (
           <>
@@ -201,11 +218,12 @@ export default function AccountScreen() {
             <TableRecordsBoard records={view.records} onPressPlayer={setSelectedId} />
             <HudSectionHeader label="Leaderboard" centered={true} />
             <TableLeaderboard rows={view.leaderboard} onPressPlayer={setSelectedId} />
-            {skippedLines.map((line) => (
-              <Text key={line} style={styles.tableNote}>{line}</Text>
-            ))}
           </>
         )}
+        {ready &&
+          skippedLines.map((line) => (
+            <Text key={line} style={styles.tableNote}>{line}</Text>
+          ))}
 
       </ScrollView>
 
