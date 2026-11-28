@@ -105,7 +105,6 @@ export interface PlayerGameRow {
   date: Date;
   net: number;
   buyIn: number;
-  rebuys: number;
 }
 
 export type Outcome = 'up' | 'down' | 'even';
@@ -131,7 +130,6 @@ export interface PlayerStats {
   biggestLoss: PlayerGameRow | null;
   avgNet: number | null;
   avgBuyIn: number | null;
-  avgRebuys: number | null;
   currentStreak: Streak | null;
   longestWinStreak: Streak | null;
   longestLossStreak: Streak | null;
@@ -159,16 +157,12 @@ export function playerRows(
       net += b.netBalance;
       buyIn += b.totalBuyins;
     }
-    const buyins = g.transactions.filter(
-      (t) => t.type === 'buyin' && bound.has(t.playerId),
-    ).length;
     rows.push({
       gameId: g.id,
       gameName: g.name,
       date: g.date,
       net: round2(net),
       buyIn: round2(buyIn),
-      rebuys: Math.max(0, buyins - 1),
     });
   }
   return rows;
@@ -186,7 +180,6 @@ export function playerStats(
   const runningNet: number[] = [];
   let ups = 0;
   let buyIns = 0;
-  let rebuys = 0;
   let biggestWin: PlayerGameRow | null = null;
   let biggestLoss: PlayerGameRow | null = null;
   let longestWin: Streak | null = null;
@@ -197,7 +190,6 @@ export function playerStats(
     total = round2(total + row.net);
     runningNet.push(total);
     buyIns += row.buyIn;
-    rebuys += row.rebuys;
     const o = outcomeOf(row.net);
     if (o === 'up') {
       ups += 1;
@@ -231,7 +223,6 @@ export function playerStats(
     biggestLoss,
     avgNet: n ? round2(total / n) : null,
     avgBuyIn: n ? round2(buyIns / n) : null,
-    avgRebuys: n ? round2(rebuys / n) : null,
     currentStreak,
     longestWinStreak: longestWin,
     longestLossStreak: longestLoss,

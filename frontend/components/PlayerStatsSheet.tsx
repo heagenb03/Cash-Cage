@@ -137,10 +137,6 @@ export default function PlayerStatsSheet({
                 <LedgerRow label="Avg net" value={money(stats?.avgNet)} />
                 <LedgerRow label="Avg buy-in" value={money(stats?.avgBuyIn)} />
                 <LedgerRow
-                  label="Avg re-buys"
-                  value={stats?.avgRebuys != null ? String(stats.avgRebuys) : DASH}
-                />
-                <LedgerRow
                   label="Biggest loss"
                   value={money(stats?.biggestLoss?.net)}
                   color={stats?.biggestLoss ? Colors.dark.danger : undefined}

@@ -93,26 +93,6 @@ describe('tableStats player', () => {
     expect(stats.games).toBe(1);
     expect(stats.rows[0].net).toBe(6);
     expect(stats.rows[0].buyIn).toBe(20);
-    expect(stats.rows[0].rebuys).toBe(1);
-  });
-
-  it('rebuys', () => {
-    const g = makeGame({
-      id: 'a',
-      players: [{ id: 'p', name: 'A', savedPlayerId: SP }],
-      transactions: [
-        tx('1', 'p', 'buyin', 5),
-        tx('2', 'p', 'buyin', 5),
-        tx('3', 'p', 'buyin', 5),
-      ],
-    });
-    expect(playerRows([g], SP, 'USD')[0].rebuys).toBe(2);
-    const h = makeGame({
-      id: 'b',
-      players: [{ id: 'p', name: 'A', savedPlayerId: SP }],
-      transactions: [tx('1', 'p', 'cashout', 5)],
-    });
-    expect(playerRows([h], SP, 'USD')[0].rebuys).toBe(0);
   });
 
   it('only counted games', () => {
@@ -163,7 +143,6 @@ describe('tableStats player', () => {
     expect(s.net).toBe(25);
     expect(s.avgNet).toBe(8.33);
     expect(s.avgBuyIn).toBe(20);
-    expect(s.avgRebuys).toBe(0);
     expect(s.winRate).toBeCloseTo(2 / 3);
     expect(s.lastPlayed).toEqual(new Date(Date.UTC(2026, 0, 3)));
   });
@@ -178,7 +157,6 @@ describe('tableStats player', () => {
       biggestLoss: null,
       avgNet: null,
       avgBuyIn: null,
-      avgRebuys: null,
       currentStreak: null,
       longestWinStreak: null,
       longestLossStreak: null,

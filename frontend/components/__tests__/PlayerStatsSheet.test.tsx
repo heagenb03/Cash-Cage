@@ -27,7 +27,6 @@ const row = (gameId: string, gameName: string, date: Date, net: number) => ({
   date,
   net,
   buyIn: 50,
-  rebuys: 0,
 });
 
 const texts = (node: any, out: string[] = []): string[] => {
@@ -63,7 +62,6 @@ const base: PlayerStats = {
   biggestLoss: null,
   avgNet: null,
   avgBuyIn: null,
-  avgRebuys: null,
   currentStreak: null,
   longestWinStreak: null,
   longestLossStreak: null,
@@ -106,5 +104,10 @@ describe('PlayerStatsSheet', () => {
     const all = texts((await render(null)).toJSON());
     expect(all[all.indexOf('GAMES') + 1]).toBe('—');
     expect(all).not.toContain('0');
+  });
+
+  it('has no re-buys row', async () => {
+    const r = await render(base);
+    expect(texts(r.toJSON())).not.toContain('Avg re-buys');
   });
 });
