@@ -170,6 +170,7 @@ export default function PlayerStatsSheet({
                   points={stats.runningNet}
                   width={Math.max(0, width - H_PAD * 2)}
                   height={CHART_HEIGHT}
+                  selectedIndex={null}
                 />
               </>
             )}

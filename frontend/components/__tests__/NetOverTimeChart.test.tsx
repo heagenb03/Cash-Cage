@@ -17,11 +17,12 @@ jest.mock('react-native-svg', () => {
 });
 
 import NetOverTimeChart from '@/components/NetOverTimeChart';
+import { gameX, PAD, X_INSET_RIGHT, yScale } from '@/utils/netChart';
 
-const render = (points: number[]) => {
+const render = (points: number[], selectedIndex: number | null = null) => {
   let r: TestRenderer.ReactTestRenderer;
   act(() => {
-    r = TestRenderer.create(<NetOverTimeChart points={points} width={300} height={120} />);
+    r = TestRenderer.create(<NetOverTimeChart points={points} width={300} height={120} selectedIndex={selectedIndex} />);
   });
   return r!;
 };
@@ -31,10 +32,36 @@ describe('NetOverTimeChart', () => {
     expect(render([]).toJSON()).toBeNull();
   });
 
-  it('1 point renders one Circle and no Path', () => {
+  it('n points draw a path with n + 1 vertices starting at the $0 line', () => {
+    const pts = [5, -3, 8, 2];
+    const d: string = render(pts).root.findAllByType('Path' as any)[0].props.d;
+    expect(d.match(/[ML]/g)).toHaveLength(pts.length + 1);
+    const first = d.split(' ');
+    expect(first[0]).toBe('M0');
+    expect(Number(first[1])).toBeCloseTo(yScale(pts, 120, PAD).yOf(0), 1);
+  });
+
+  it('1 point draws one Path (anchor segment) and one Circle', () => {
     const r = render([5]);
     expect(r.root.findAllByType('Circle' as any)).toHaveLength(1);
-    expect(r.root.findAllByType('Path' as any)).toHaveLength(0);
+    expect(r.root.findAllByType('Path' as any)).toHaveLength(1);
+  });
+
+  it('selectedIndex 2 draws a cursor Line at gameX(2) and a second Circle', () => {
+    const pts = [1, 2, 3, 4];
+    const r = render(pts, 2);
+    const x = gameX(2, 300 - X_INSET_RIGHT, 4);
+    const lines = r.root.findAllByType('Line' as any);
+    expect(lines).toHaveLength(2);
+    expect(lines[1].props.x1).toBeCloseTo(x, 5);
+    expect(r.root.findAllByType('Circle' as any)).toHaveLength(1);
+    expect(r.root.findAllByType('Circle' as any)[0].props.cx).toBeCloseTo(x, 5);
+  });
+
+  it('selectedIndex null draws no cursor', () => {
+    const r = render([1, 2, 3, 4]);
+    expect(r.root.findAllByType('Line' as any)).toHaveLength(1);
+    expect(r.root.findAllByType('Circle' as any)).toHaveLength(0);
   });
 
   it('250 points render exactly one data Path without throwing', () => {

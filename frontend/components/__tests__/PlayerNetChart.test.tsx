@@ -1,0 +1,247 @@
+import React from 'react';
+import { Pressable } from 'react-native';
+import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
+
+(global as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock('react-native-svg', () => {
+  const R = require('react');
+  const mk = (n: string) => (p: any) => R.createElement(n, p, p.children);
+  return {
+    __esModule: true,
+    default: mk('Svg'),
+    Svg: mk('Svg'),
+    Path: mk('Path'),
+    Line: mk('Line'),
+    Circle: mk('Circle'),
+  };
+});
+
+const mockRec: { pan: any; tap: any } = { pan: null, tap: null };
+jest.mock('react-native-gesture-handler', () => {
+  const R = require('react');
+  const chain = (kind: 'pan' | 'tap') => {
+    const g: any = { config: {}, cb: {} };
+    const cfg = (name: string) => (...args: any[]) => {
+      g.config[name] = args;
+      return g;
+    };
+    const cb = (name: string) => (fn: any) => {
+      g.cb[name] = fn;
+      return g;
+    };
+    for (const k of ['runOnJS', 'activeOffsetX', 'failOffsetY']) g[k] = cfg(k);
+    for (const k of ['onBegin', 'onStart', 'onUpdate', 'onFinalize', 'onEnd']) g[k] = cb(k);
+    mockRec[kind] = g;
+    return g;
+  };
+  return {
+    Gesture: {
+      Pan: () => chain('pan'),
+      Tap: () => chain('tap'),
+      Race: (...g: any[]) => ({ race: g }),
+    },
+    GestureDetector: ({ children }: any) => R.createElement(R.Fragment, null, children),
+    GestureHandlerRootView: 'View',
+  };
+});
+
+jest.mock('@/contexts/CurrencyContext', () => ({
+  useCurrency: () => ({
+    formatAmount: (n: number) => '$' + n,
+    formatAmountCompactScaled: (n: number) => 'c' + n,
+    meta: { locale: 'en-US' },
+  }),
+}));
+
+import PlayerNetChart from '@/components/PlayerNetChart';
+import { gameIndexAtX, gameX } from '@/utils/netChart';
+
+const NETS = [10, -20, 30, -5, 15, -8, 12, 40, -30, 20, 5, -10];
+// Oct 14 2024 ... Sep 14 2025, one game a month
+const rows12 = NETS.map((net, i) => ({
+  gameId: `g${i}`,
+  gameName: `Game ${i + 1}`,
+  date: new Date(2024, 9 + i, 14),
+  net,
+  buyIn: 50,
+}));
+const NOW = new Date(2025, 9, 1);
+
+const WIDTH = 348; // plot 300, inner 294
+const INNER = WIDTH - 48 - 6;
+
+const render = (rows = rows12, now = NOW): ReactTestRenderer => {
+  let r!: ReactTestRenderer;
+  act(() => {
+    r = TestRenderer.create(<PlayerNetChart rows={rows} width={WIDTH} now={now} />);
+  });
+  return r;
+};
+
+const texts = (node: any, out: string[] = []): string[] => {
+  if (node == null) return out;
+  if (typeof node === 'string') {
+    out.push(node);
+    return out;
+  }
+  if (Array.isArray(node)) {
+    node.forEach((c) => texts(c, out));
+    return out;
+  }
+  if (node.children) node.children.forEach((c: any) => texts(c, out));
+  return out;
+};
+const all = (r: ReactTestRenderer): string[] => texts(r.toJSON());
+const has = (r: ReactTestRenderer, s: string): boolean => all(r).some((t) => t === s);
+
+const pan = (name: 'onStart' | 'onUpdate' | 'onFinalize', x = 0) =>
+  act(() => {
+    mockRec.pan.cb[name]({ x });
+  });
+const tapAt = (x: number) =>
+  act(() => {
+    mockRec.tap.cb.onEnd({ x });
+  });
+const a11yNode = (r: ReactTestRenderer) =>
+  r.root.findAll(
+    (n: any) =>
+      typeof n.props.accessibilityLabel === 'string' &&
+      n.props.accessibilityLabel.startsWith('Net over time'),
+  )[0];
+const buttons = (r: ReactTestRenderer) => r.root.findAllByType(Pressable);
+
+describe('PlayerNetChart', () => {
+  it('headline shows the all-games total and caption "All games"', () => {
+    const r = render();
+    expect(has(r, '+$59')).toBe(true);
+    expect(has(r, 'All games')).toBe(true);
+  });
+
+  it('pan onUpdate at gameX(4) shows game 5 running net, its date, name and signed night net', () => {
+    const r = render();
+    pan('onStart', 0);
+    pan('onUpdate', gameX(4, INNER, 12));
+    expect(has(r, '+$30')).toBe(true); // running net after game 5
+    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
+  });
+
+  it('onFinalize clears the readout and restores the total', () => {
+    const r = render();
+    pan('onStart', gameX(4, INNER, 12));
+    pan('onUpdate', gameX(4, INNER, 12));
+    pan('onFinalize');
+    expect(all(r).some((t) => t.includes('Game 5'))).toBe(false);
+    expect(has(r, '+$59')).toBe(true);
+  });
+
+  it('a pan finalize with no prior onStart (a plain tap) keeps the tapped selection', () => {
+    const r = render();
+    tapAt(gameX(4, INNER, 12));
+    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
+    pan('onFinalize');
+    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
+  });
+
+  it('pan is built with activeOffsetX([-8, 8]) and failOffsetY([-12, 12]) and runOnJS(true)', () => {
+    render();
+    expect(mockRec.pan.config.activeOffsetX).toEqual([[-8, 8]]);
+    expect(mockRec.pan.config.failOffsetY).toEqual([[-12, 12]]);
+    expect(mockRec.pan.config.runOnJS).toEqual([true]);
+  });
+
+  it('pan has no onBegin callback', () => {
+    render();
+    expect(mockRec.pan.cb.onBegin).toBeUndefined();
+  });
+
+  it('tap selects a game; tapping the same game again clears it', () => {
+    const r = render();
+    tapAt(gameX(4, INNER, 12));
+    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
+    tapAt(gameX(4, INNER, 12));
+    expect(all(r).some((t) => t.includes('Game 5'))).toBe(false);
+    expect(has(r, '+$59')).toBe(true);
+  });
+
+  it('Last 10 rebases: headline equals the sum of the last 10 nets, caption "Last 10 games"', () => {
+    const r = render();
+    act(() => {
+      buttons(r)[0].props.onPress();
+    });
+    expect(has(r, '+$69')).toBe(true);
+    expect(has(r, 'Last 10 games')).toBe(true);
+  });
+
+  it('1 year is disabled when no game is within 365 days', () => {
+    const r = render(rows12, new Date(2030, 0, 1));
+    const btns = buttons(r);
+    expect(btns[1].props.accessibilityState).toEqual({ selected: false, disabled: true });
+    expect(btns[2].props.accessibilityState).toEqual({ selected: true, disabled: false });
+  });
+
+  it('changing range clears the selection', () => {
+    const r = render();
+    tapAt(gameX(4, INNER, 12));
+    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
+    act(() => {
+      buttons(r)[0].props.onPress();
+    });
+    expect(all(r).some((t) => t.includes('·'))).toBe(false);
+  });
+
+  it('range buttons are hidden for a 1-game player', () => {
+    const r = render([rows12[0]]);
+    expect(buttons(r)).toHaveLength(0);
+    expect(has(r, '+$10')).toBe(true);
+  });
+
+  it('y labels render formatAmountCompactScaled ticks with numberOfLines 1 and adjustsFontSizeToFit', () => {
+    const r = render();
+    const labels = r.root.findAll(
+      (n) => typeof n.props.children === 'string' && /^c-?\d/.test(n.props.children) && n.props.adjustsFontSizeToFit,
+    );
+    expect(labels.length).toBeGreaterThanOrEqual(2);
+    for (const l of labels) {
+      expect(l.props.numberOfLines).toBe(1);
+      expect(l.props.minimumFontScale).toBe(0.6);
+    }
+    expect(has(r, 'c0')).toBe(true);
+  });
+
+  it('x labels use "Jan \'25" across years and "Jan 14" within one year', () => {
+    const across = render();
+    expect(has(across, "Oct '24")).toBe(true);
+    expect(has(across, "Sep '25")).toBe(true);
+    const oneYear = rows12.slice(3, 6).map((row, i) => ({ ...row, date: new Date(2025, i, 14) }));
+    const within = render(oneYear);
+    expect(has(within, 'Jan 14')).toBe(true);
+    expect(has(within, 'Mar 14')).toBe(true);
+  });
+
+  it('chart accessibilityLabel names the game count, date range and total', () => {
+    const r = render();
+    const node = a11yNode(r);
+    expect(node.props.accessibilityLabel).toBe(
+      'Net over time, 12 games, from Oct 2024 to Sep 2025, ending +$59',
+    );
+    const one = render([rows12[0]]);
+    const n1 = a11yNode(one);
+    expect(n1.props.accessibilityLabel).toBe('Net over time, 1 game, Oct 2024, +$10');
+  });
+
+  it('cursor Line x equals gameX(i, innerWidth, n) and feeding that x back selects i', () => {
+    const r = render();
+    const i = 7;
+    const x = gameX(i, INNER, 12);
+    expect(gameIndexAtX(x, INNER, 12)).toBe(i);
+    pan('onStart', x);
+    const cursor = r.root
+      .findAllByType('Line' as any)
+      .find((l: any) => l.props.stroke === 'rgba(255,255,255,0.35)')!;
+    expect(cursor.props.x1).toBeCloseTo(x, 5);
+    // running net after game 8: 10-20+30-5+15-8+12+40 = 74
+    expect(has(r, '+$74')).toBe(true);
+    expect(has(r, 'May 14, 2025 · Game 8 · +$40')).toBe(true);
+  });
+});
