@@ -30,7 +30,7 @@ jest.mock('react-native-gesture-handler', () => {
       g.cb[name] = fn;
       return g;
     };
-    for (const k of ['runOnJS', 'activeOffsetX', 'failOffsetY']) g[k] = cfg(k);
+    for (const k of ['runOnJS', 'activeOffsetX', 'failOffsetY', 'maxDistance']) g[k] = cfg(k);
     for (const k of ['onBegin', 'onStart', 'onUpdate', 'onFinalize', 'onEnd']) g[k] = cb(k);
     mockRec[kind] = g;
     return g;
@@ -143,11 +143,36 @@ describe('PlayerNetChart', () => {
     expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
   });
 
+  it('an emptied range window falls back to All games instead of throwing', () => {
+    let r!: ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(<PlayerNetChart rows={rows12} width={WIDTH} now={NOW} />);
+    });
+    act(() => {
+      buttons(r)[1].props.onPress();
+    });
+    expect(has(r, 'Past year')).toBe(true);
+    const old = rows12.map((row, i) => ({ ...row, date: new Date(2015, i, 14) }));
+    expect(() => {
+      act(() => {
+        r.update(<PlayerNetChart rows={old} width={WIDTH} now={NOW} />);
+      });
+    }).not.toThrow();
+    expect(has(r, 'All games')).toBe(true);
+    expect(has(r, '+$59')).toBe(true);
+  });
+
   it('pan is built with activeOffsetX([-8, 8]) and failOffsetY([-12, 12]) and runOnJS(true)', () => {
     render();
     expect(mockRec.pan.config.activeOffsetX).toEqual([[-8, 8]]);
     expect(mockRec.pan.config.failOffsetY).toEqual([[-12, 12]]);
     expect(mockRec.pan.config.runOnJS).toEqual([true]);
+  });
+
+  it('tap is built with maxDistance(10) and runOnJS(true)', () => {
+    render();
+    expect(mockRec.tap.config.maxDistance).toEqual([10]);
+    expect(mockRec.tap.config.runOnJS).toEqual([true]);
   });
 
   it('pan has no onBegin callback', () => {
@@ -228,6 +253,35 @@ describe('PlayerNetChart', () => {
     const one = render([rows12[0]]);
     const n1 = a11yNode(one);
     expect(n1.props.accessibilityLabel).toBe('Net over time, 1 game, Oct 2024, +$10');
+  });
+
+  it('a drag across the half-step boundary (inner width) switches games at the inner-width boundary', () => {
+    // 4 games, narrow chart: step is 36px, the 6px inset is a real fraction of it.
+    const four = rows12.slice(0, 4);
+    const w = 48 + 6 + 144; // inner 144
+    let r!: ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(<PlayerNetChart rows={four} width={w} now={NOW} />);
+    });
+    const inner = 144;
+    // Boundary between games 2 and 3 over the INNER width is (1 + 1.5) * step. One px above it must
+    // select game 3; a gesture using the wider plot width would still pick game 2.
+    const boundary = ((1 + 1.5) * inner) / 4;
+    pan('onStart', boundary - 1);
+    expect(all(r).some((t) => t.includes('Game 2'))).toBe(true);
+    pan('onUpdate', boundary + 1);
+    expect(all(r).some((t) => t.includes('Game 3'))).toBe(true);
+    expect(all(r).some((t) => t.includes('Game 2'))).toBe(false);
+  });
+
+  it('the pan-active flag resets: drag, then tap select, then a bare pan finalize keeps the tap', () => {
+    const r = render();
+    pan('onStart', 0);
+    pan('onUpdate', gameX(2, INNER, 12));
+    pan('onFinalize');
+    tapAt(gameX(4, INNER, 12));
+    pan('onFinalize');
+    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
   });
 
   it('cursor Line x equals gameX(i, innerWidth, n) and feeding that x back selects i', () => {

@@ -48,7 +48,10 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
   const nowRef = useRef<Date>(now ?? new Date());
   const clock = now ?? nowRef.current;
 
-  const win = useMemo(() => windowRows(rows, range, clock), [rows, range, clock]);
+  // If the chosen range has no games (rows changed under it), show all games.
+  const effectiveRange: ChartRange =
+    range !== 'all' && windowRows(rows, range, clock).length === 0 ? 'all' : range;
+  const win = useMemo(() => windowRows(rows, effectiveRange, clock), [rows, effectiveRange, clock]);
   const points = useMemo(() => windowRunningNet(win), [win]);
   const n = win.length;
 
@@ -84,6 +87,7 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
       });
     const tap = Gesture.Tap()
       .runOnJS(true)
+      .maxDistance(10)
       .onEnd((e) => {
         if (n === 0) return;
         const i = gameIndexAtX(e.x, innerWidth, n);
@@ -122,7 +126,7 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
     <View style={styles.block}>
       <View style={styles.headRow}>
         <Text style={[styles.headline, { color: outcomeColor(shown) }]}>{signed(shown)}</Text>
-        <Text style={styles.caption}>{RANGE_CAPTION[range]}</Text>
+        <Text style={styles.caption}>{RANGE_CAPTION[effectiveRange]}</Text>
       </View>
       {row && (
         <Text style={styles.readout} numberOfLines={1}>
@@ -175,7 +179,7 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
         <View style={styles.rangeRow}>
           {CHART_RANGES.map((r) => {
             const disabled = windowRows(rows, r, clock).length === 0;
-            const active = r === range;
+            const active = r === effectiveRange;
             return (
               <Pressable
                 key={r}
