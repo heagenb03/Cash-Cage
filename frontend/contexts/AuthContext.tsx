@@ -81,8 +81,6 @@ interface AuthContextType {
   /** Had a paid subscription that is no longer active (distinct from an expired trial). */
   lapsed: boolean;
   signOut: () => Promise<void>;
-  /** Re-fetch the Firestore user document (e.g., after tier changes) */
-  refreshUserDoc: () => Promise<void>;
   /** Re-fetch RevenueCat entitlements (e.g., after a purchase or restore) */
   refreshEntitlements: () => Promise<void>;
 }
@@ -260,12 +258,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // State is cleared by the onAuthStateChanged listener above
   };
 
-  const refreshUserDoc = async (): Promise<void> => {
-    if (user) {
-      await fetchUserDoc(user.uid);
-    }
-  };
-
   const refreshEntitlements = async (): Promise<void> => {
     await fetchRcEntitlements();
     // Also refresh the Firestore doc in case the webhook has already updated the tier
@@ -368,7 +360,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         trialExpired,
         lapsed,
         signOut: handleSignOut,
-        refreshUserDoc,
         refreshEntitlements,
       }}
     >

@@ -104,6 +104,19 @@ jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => mockAuth }));
 const mockGame: any = { games: [], loading: false };
 jest.mock('@/contexts/GameContext', () => ({ useGame: () => mockGame }));
 
+// Lets one test hand the page its records out of RECORD_ORDER.
+let mockReverseRecords = false;
+jest.mock('@/utils/tableStats', () => {
+  const actual = jest.requireActual('@/utils/tableStats');
+  return {
+    ...actual,
+    tableView: (...a: any[]) => {
+      const v = actual.tableView(...a);
+      return mockReverseRecords ? { ...v, records: [...v.records].reverse() } : v;
+    },
+  };
+});
+
 const mockCurrency: any = { currencyReady: true, currencySettled: true, currency: 'USD' };
 jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => {
@@ -210,6 +223,7 @@ beforeEach(async () => {
   mockCurrency.currencySettled = true;
   mockCurrency.currency = 'USD';
   mockRemote = {};
+  mockReverseRecords = false;
   mockGetSaved.mockReset();
   mockGetSaved.mockResolvedValue(SAVED);
 });
@@ -654,6 +668,41 @@ describe('section previews', () => {
     expect(recordCardLabels(r)).toHaveLength(3);
     expect(findLink(r, 'table records')).toBeUndefined();
     expect(texts(r.toJSON())).not.toContain('Show all 3');
+  });
+
+  it('records arrive out of RECORD_ORDER and the preview still shows the first 3 in RECORD_ORDER', async () => {
+    mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)];
+    mockReverseRecords = true;
+    const r = await render();
+    expect(recordCardLabels(r)).toEqual(['BIGGEST NIGHT', 'WORST NIGHT', 'UP THE MOST']);
+  });
+
+  it('leaderboard shrinking from 6 to 4 entries while expanded shows all 4 and no Show all / Show fewer link', async () => {
+    const six = nPlayers(6);
+    mockGetSaved.mockResolvedValue(six.saved);
+    mockGame.games = [six.game];
+    await AsyncStorage.setItem(KEY, '{"records":false,"leaderboard":true}');
+    const r = await render();
+    expect(leaderboardRowCount(r)).toBe(6);
+    expect(findLink(r, 'leaderboard players')?.props.accessibilityLabel).toBe(
+      'Show fewer leaderboard players',
+    );
+    mockGame.games = [
+      mkGame(
+        'g2',
+        2,
+        six.saved
+          .slice(0, 4)
+          .map((sp, i) => ({ pid: sp.id, saved: sp.id, buyin: 100, cashout: 100 + (4 - i) * 10 })),
+      ),
+    ];
+    await act(async () => {
+      r.update(<AccountScreen />);
+    });
+    expect(leaderboardRowCount(r)).toBe(4);
+    expect(findLink(r, 'leaderboard players')).toBeUndefined();
+    const t = texts(r.toJSON());
+    expect(t).not.toContain('Show fewer');
   });
 
   it('no emoji on records', async () => {

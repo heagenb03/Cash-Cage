@@ -78,7 +78,7 @@ const savedBadge = (p: SavedPlayer): string | null => {
   return handle ? `${label} · ${formatHandleForDisplay(method, handle)}` : label;
 };
 
-function HudSectionHeader({ label, onAction, actionIcon, accessibilityLabel = 'Add player', accessibilityHint = 'Opens the add player dialog' }: { label: string; onAction?: () => void; actionIcon?: string; accessibilityLabel?: string; accessibilityHint?: string }) {
+export function HudSectionHeader({ label, onAction, actionIcon, accessibilityLabel, accessibilityHint }: { label: string; onAction?: () => void; actionIcon?: string; accessibilityLabel?: string; accessibilityHint?: string }) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const reduceMotion = useReduceMotion();
 
