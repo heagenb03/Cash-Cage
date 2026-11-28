@@ -117,11 +117,13 @@ export const revenuecatWebhook = onRequest(
         const lookup = await lookupProEntitlementDetailed(check.id, rcSecretKey, new Date());
         if (lookup.active === null) {
           // Never write a tier from a failed lookup; RevenueCat retries a 5xx.
-          logger.warn('revenuecatWebhook: RC lookup failed, not writing tier', {
-            status: 500,
-            rcStatus: lookup.status,
-            error: lookup.error,
-          });
+          // The Error goes in its own argument: the logger copies only own enumerable
+          // props, so inside the object it serializes as `{}`.
+          logger.warn(
+            'revenuecatWebhook: RC lookup failed, not writing tier',
+            ...(lookup.error ? [lookup.error] : []),
+            { status: 500, rcStatus: lookup.status },
+          );
           res.status(500).json({ error: 'Entitlement lookup failed' });
           return;
         }
