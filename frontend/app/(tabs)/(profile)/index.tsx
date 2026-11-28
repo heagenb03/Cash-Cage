@@ -217,7 +217,16 @@ export default function AccountScreen() {
               >
                 {s.value}
               </Text>
-              {s.sub ? <Text style={styles.statSub} numberOfLines={2}>{s.sub}</Text> : null}
+              {s.sub ? (
+                <Text
+                  style={styles.statSub}
+                  numberOfLines={2}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
+                  {s.sub}
+                </Text>
+              ) : null}
             </View>
           ))}
         </View>

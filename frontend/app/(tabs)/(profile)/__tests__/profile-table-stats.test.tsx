@@ -412,6 +412,22 @@ describe('account layout', () => {
     );
   });
 
+  it('tile text shrinks to fit instead of truncating, including the TRACKED sub-line', async () => {
+    mockGame.games = [alexGame('g1', 1), alexGame('e1', 2, 'EUR'), alexGame('b1', 3, 'BRL'), alexGame('m1', 4, 'MXN')];
+    const r = await render();
+    const { Text } = require('react-native');
+    const sub = r.root.findAll(
+      (n: any) => n.type === Text && typeof n.props.children === 'string' && n.props.children.startsWith('+ '),
+    )[0];
+    expect(sub).toBeDefined();
+    expect(sub.props.adjustsFontSizeToFit).toBe(true);
+    expect(sub.props.numberOfLines).toBe(2);
+    ['GAMES', 'HOSTING SINCE'].forEach((label) => {
+      const node = r.root.findAll((n: any) => n.type === Text && n.props.children === label)[0];
+      expect(node.props.adjustsFontSizeToFit).toBe(true);
+    });
+  });
+
   it('free still shows the upgrade card', async () => {
     mockAuth.isPro = false;
     mockAuth.isTrialing = false;
