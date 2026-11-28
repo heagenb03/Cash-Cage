@@ -1,7 +1,9 @@
 import { GameService } from '@/services/gameService';
+import type { SavedPlayer } from '@/services/savedPlayersService';
 import { Game } from '@/types/game';
 
-export const round2 = (x: number): number => Math.round(x * 100) / 100;
+/** Rounds to 2 dp. `|| 0` keeps float noise from returning -0 (renders "-$0"). */
+export const round2 = (x: number): number => Math.round(x * 100) / 100 || 0;
 
 export function resolveGameCurrency(game: Game, accountCurrency: string): string {
   return game.currency ?? accountCurrency;
@@ -233,4 +235,176 @@ export function playerStats(
     runningNet,
     lastPlayed: last ? last.date : null,
   };
+}
+
+export type RecordId =
+  | 'biggestNight'
+  | 'worstNight'
+  | 'upMost'
+  | 'downMost'
+  | 'mostGames'
+  | 'hotStreak'
+  | 'coldStreak'
+  | 'biggestBuyIn'
+  | 'sharpest';
+
+export const RECORD_ORDER: readonly RecordId[] = [
+  'biggestNight',
+  'worstNight',
+  'upMost',
+  'downMost',
+  'mostGames',
+  'hotStreak',
+  'coldStreak',
+  'biggestBuyIn',
+  'sharpest',
+];
+
+export interface TableRecord {
+  id: RecordId;
+  savedPlayerId: string;
+  name: string;
+  /** Money for nights/totals/buy-in, a count for games/streaks, 0-1 for sharpest. */
+  value: number;
+  date?: Date;
+  active?: boolean;
+}
+
+export interface LeaderboardRow {
+  rank: number;
+  savedPlayerId: string;
+  name: string;
+  games: number;
+  net: number;
+}
+
+export interface TableView {
+  records: TableRecord[];
+  leaderboard: LeaderboardRow[];
+  statsById: Record<string, PlayerStats>;
+}
+
+interface Candidate {
+  record: TableRecord;
+  /** The game that breaks ties: earlier wins. */
+  tieGame: Game;
+}
+
+/** Highest value (dir 1) or lowest (dir -1); ties go to the earlier tieGame. */
+function pickBest(cands: Candidate[], dir: 1 | -1): TableRecord | null {
+  let best: Candidate | null = null;
+  for (const c of cands) {
+    if (
+      !best ||
+      c.record.value * dir > best.record.value * dir ||
+      (c.record.value === best.record.value &&
+        compareGames(c.tieGame, best.tieGame) < 0)
+    ) {
+      best = c;
+    }
+  }
+  return best ? best.record : null;
+}
+
+export function tableView(
+  games: Game[],
+  savedPlayers: SavedPlayer[],
+  accountCurrency: string,
+): TableView {
+  const gameById = new Map<string, Game>();
+  for (const g of countedGames(games, accountCurrency)) gameById.set(g.id, g);
+
+  const statsById: Record<string, PlayerStats> = {};
+  const people: { sp: SavedPlayer; stats: PlayerStats }[] = [];
+  for (const sp of savedPlayers) {
+    const stats = playerStats(games, sp.id, accountCurrency);
+    if (stats.games < 1) continue;
+    statsById[sp.id] = stats;
+    people.push({ sp, stats });
+  }
+
+  const gameOf = (row: PlayerGameRow): Game => gameById.get(row.gameId) as Game;
+  const lastGame = (stats: PlayerStats): Game => gameOf(stats.rows[stats.rows.length - 1]);
+
+  const rowCands = (
+    pick: (row: PlayerGameRow) => number | null,
+  ): Candidate[] => {
+    const out: Candidate[] = [];
+    for (const { sp, stats } of people) {
+      for (const row of stats.rows) {
+        const value = pick(row);
+        if (value === null) continue;
+        out.push({
+          record: { id: 'biggestNight', savedPlayerId: sp.id, name: sp.name, value, date: row.date },
+          tieGame: gameOf(row),
+        });
+      }
+    }
+    return out;
+  };
+
+  const playerCands = (pick: (stats: PlayerStats) => number | null): Candidate[] => {
+    const out: Candidate[] = [];
+    for (const { sp, stats } of people) {
+      const value = pick(stats);
+      if (value === null) continue;
+      out.push({
+        record: { id: 'mostGames', savedPlayerId: sp.id, name: sp.name, value },
+        tieGame: lastGame(stats),
+      });
+    }
+    return out;
+  };
+
+  const streakCands = (kind: 'up' | 'down'): Candidate[] => {
+    const out: Candidate[] = [];
+    for (const { sp, stats } of people) {
+      const streak = kind === 'up' ? stats.longestWinStreak : stats.longestLossStreak;
+      if (!streak || streak.length < 2) continue;
+      const cur = stats.currentStreak;
+      out.push({
+        record: {
+          id: 'hotStreak',
+          savedPlayerId: sp.id,
+          name: sp.name,
+          value: streak.length,
+          active: !!cur && cur.kind === kind && cur.endIndex === streak.endIndex,
+        },
+        tieGame: gameOf(stats.rows[streak.endIndex]),
+      });
+    }
+    return out;
+  };
+
+  const records: TableRecord[] = [];
+  const add = (id: RecordId, rec: TableRecord | null): void => {
+    if (rec) records.push({ ...rec, id });
+  };
+
+  add('biggestNight', pickBest(rowCands((r) => (r.net > 0 ? r.net : null)), 1));
+  add('worstNight', pickBest(rowCands((r) => (r.net < 0 ? r.net : null)), -1));
+  add('upMost', pickBest(playerCands((s) => (s.net > 0 ? s.net : null)), 1));
+  add('downMost', pickBest(playerCands((s) => (s.net < 0 ? s.net : null)), -1));
+  add('mostGames', pickBest(playerCands((s) => s.games), 1));
+  add('hotStreak', pickBest(streakCands('up'), 1));
+  add('coldStreak', pickBest(streakCands('down'), 1));
+  add('biggestBuyIn', pickBest(rowCands((r) => (r.buyIn > 0 ? r.buyIn : null)), 1));
+  add('sharpest', pickBest(playerCands((s) => (s.games >= 5 ? s.winRate : null)), 1));
+
+  const leaderboard = people
+    .map(({ sp, stats }) => ({
+      savedPlayerId: sp.id,
+      name: sp.name,
+      games: stats.games,
+      net: stats.net,
+    }))
+    .sort(
+      (a, b) =>
+        b.net - a.net ||
+        b.games - a.games ||
+        (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+    )
+    .map((row, i) => ({ rank: i + 1, ...row }));
+
+  return { records, leaderboard, statsById };
 }
