@@ -134,7 +134,6 @@ export interface PlayerStats {
   longestWinStreak: Streak | null;
   longestLossStreak: Streak | null;
   rows: PlayerGameRow[];
-  runningNet: number[];
   lastPlayed: Date | null;
 }
 
@@ -177,7 +176,6 @@ export function playerStats(
   const n = rows.length;
 
   let total = 0;
-  const runningNet: number[] = [];
   let ups = 0;
   let buyIns = 0;
   let biggestWin: PlayerGameRow | null = null;
@@ -188,7 +186,6 @@ export function playerStats(
 
   rows.forEach((row, i) => {
     total = round2(total + row.net);
-    runningNet.push(total);
     buyIns += row.buyIn;
     const o = outcomeOf(row.net);
     if (o === 'up') {
@@ -227,7 +224,6 @@ export function playerStats(
     longestWinStreak: longestWin,
     longestLossStreak: longestLoss,
     rows,
-    runningNet,
     lastPlayed: last ? last.date : null,
   };
 }
@@ -384,7 +380,7 @@ export function tableView(
   add('hotStreak', pickBest(streakCands('up'), 1));
   add('coldStreak', pickBest(streakCands('down'), 1));
   add('biggestBuyIn', pickBest(rowCands((r) => (r.buyIn > 0 ? r.buyIn : null)), 1));
-  add('sharpest', pickBest(playerCands((s) => (s.games >= 5 ? s.winRate : null)), 1));
+  add('sharpest', pickBest(playerCands((s) => (s.games >= 5 && s.winRate != null && s.winRate > 0 ? s.winRate : null)), 1));
 
   const leaderboard = people
     .map(({ sp, stats }) => ({

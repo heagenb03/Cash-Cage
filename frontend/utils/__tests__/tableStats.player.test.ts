@@ -137,9 +137,8 @@ describe('tableStats player', () => {
     expect(rows.map((r) => r.gameId)).toEqual(['b', 'a']);
   });
 
-  it('runningNet', () => {
+  it('player totals', () => {
     const s = playerStats(series([10, -5, 20]), SP, 'USD');
-    expect(s.runningNet).toEqual([10, 5, 25]);
     expect(s.net).toBe(25);
     expect(s.avgNet).toBe(8.33);
     expect(s.avgBuyIn).toBe(20);
@@ -161,7 +160,6 @@ describe('tableStats player', () => {
       longestWinStreak: null,
       longestLossStreak: null,
       rows: [],
-      runningNet: [],
       lastPlayed: null,
     });
   });

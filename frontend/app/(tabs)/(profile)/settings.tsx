@@ -40,7 +40,10 @@ import { signOutBody } from '@/utils/signOutCopy';
 import { SyncService } from '@/services/syncService';
 import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
 import { isValidNumericInput } from '@/utils/validationUtils';
-import { canChangeCurrency } from '@/utils/currencyChangeGate';
+import { applyCurrencySelection, canChangeCurrency } from '@/utils/currencyChangeGate';
+
+/** Currency picker fade-out; a refusal alert raised sooner can be dropped by iOS. */
+const PICKER_CLOSE_DELAY_MS = 350;
 
 // ---------------------------------------------------------------------------
 // Error message helper
@@ -209,19 +212,18 @@ export default function SettingsScreen() {
   // Before switching: unstamped finished games get the OLD currency so their
   // amounts keep their meaning, and active games move to the NEW one. A failed
   // stamp must not block the change.
-  // No-op until games have loaded and the currency is real (the row is disabled
-  // then too; this covers a picker opened just before readiness dropped).
-  const handleCurrencySelect = useCallback(async (code: CurrencyCode) => {
-    if (!currencyChangeReady) return;
-    if (code !== currency) {
-      try {
-        await stampCurrencyForChange(currency, code);
-      } catch (e) {
-        console.warn('stampCurrencyForChange failed; continuing with currency change', e);
-      }
-    }
-    await setCurrency(code);
-  }, [currencyChangeReady, currency, stampCurrencyForChange, setCurrency]);
+  // Until games have loaded and the currency is real the pick is refused with an
+  // alert (the row is disabled then too; this covers a picker opened just before
+  // readiness dropped). The alert waits for the picker's fade-out so iOS doesn't
+  // drop it while the Modal is dismissing.
+  const handleCurrencySelect = useCallback((code: CurrencyCode) => applyCurrencySelection(code, {
+    ready: currencyChangeReady,
+    current: currency as CurrencyCode,
+    stamp: stampCurrencyForChange,
+    setCurrency,
+    alert: (title, message) => { setTimeout(() => Alert.alert(title, message), PICKER_CLOSE_DELAY_MS); },
+    warn: console.warn,
+  }), [currencyChangeReady, currency, stampCurrencyForChange, setCurrency]);
 
   const handleSaveDefaultBuyIn = useCallback(() => {
     const raw = buyInInput.trim();

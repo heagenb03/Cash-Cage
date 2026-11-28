@@ -71,7 +71,6 @@ const base: PlayerStats = {
   longestWinStreak: null,
   longestLossStreak: null,
   rows: [],
-  runningNet: [],
   lastPlayed: null,
 };
 
@@ -89,7 +88,7 @@ describe('PlayerStatsSheet', () => {
       row('a', 'EarlyGame', new Date(2026, 9, 1), 10),
       row('b', 'LateGame', new Date(2026, 9, 8), -5),
     ];
-    const tree = await render({ ...base, games: 2, rows, runningNet: [10, 5] });
+    const tree = await render({ ...base, games: 2, rows });
     const chart = tree.root.findAllByType('PlayerNetChart' as any)[0];
     expect(chart.props.rows).toEqual(rows);
     const all = texts(tree.toJSON());
@@ -128,7 +127,6 @@ describe('PlayerStatsSheet', () => {
         row('a', 'EarlyGame', new Date(2026, 9, 1), 10),
         row('b', 'LateGame', new Date(2026, 9, 8), -5),
       ],
-      runningNet: [10, 5],
     };
     const all = texts((await render(stats)).toJSON());
     expect(all.indexOf('LateGame')).toBeGreaterThan(-1);

@@ -187,6 +187,25 @@ describe('tableView', () => {
     expect(r?.value).toBeCloseTo(0.6);
   });
 
+  it('sharpest skips a 0% win rate', () => {
+    const five = [-5, -5, -5, -5, -5].map((n, i) =>
+      game(`s${i}`, i + 10, [{ sp: 'sam', net: n }]),
+    );
+    expect(rec(tableView(five, saved('sam'), 'USD').records, 'sharpest')).toBeUndefined();
+  });
+
+  it('sharpest skips 0% but keeps a positive rival', () => {
+    const sam = [-5, -5, -5, -5, -5].map((n, i) =>
+      game(`s${i}`, i + 10, [{ sp: 'sam', net: n }]),
+    );
+    const alex = [5, -5, -5, -5, -5].map((n, i) =>
+      game(`a${i}`, i + 20, [{ sp: 'alex', net: n }]),
+    );
+    const r = rec(tableView([...sam, ...alex], saved('alex', 'sam'), 'USD').records, 'sharpest');
+    expect(r?.savedPlayerId).toBe('alex');
+    expect(r?.value).toBeCloseTo(0.2);
+  });
+
   it('sharpest is hidden when nobody has 5 games', () => {
     const four = [1, 2, 3, 4].map((d) => game(`a${d}`, d, [{ sp: 'alex', net: 5 }]));
     expect(rec(tableView(four, saved('alex'), 'USD').records, 'sharpest')).toBeUndefined();

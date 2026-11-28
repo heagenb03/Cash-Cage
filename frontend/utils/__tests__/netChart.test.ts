@@ -1,4 +1,3 @@
-import { Game } from '@/types/game';
 import {
   axisSameYear,
   formatAxisDate,
@@ -10,7 +9,7 @@ import {
   yScale,
   yTicks,
 } from '../netChart';
-import { PlayerGameRow, playerStats } from '../tableStats';
+import { PlayerGameRow } from '../tableStats';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date('2026-06-15T12:00:00Z');
@@ -48,26 +47,6 @@ describe('windowRows', () => {
 describe('windowRunningNet', () => {
   it('rebases to the window: [10,-5,20] → [10,5,25]', () => {
     expect(windowRunningNet([row(10), row(-5), row(20)])).toEqual([10, 5, 25]);
-  });
-  it('all equals playerStats(...).runningNet for the same games', () => {
-    const nets = [0.1, 0.2, -0.3, 7.15, -2.05];
-    const games = nets.map(
-      (n, i) =>
-        ({
-          id: `g${i}`,
-          name: `g${i}`,
-          date: new Date(Date.UTC(2026, 0, i + 1)),
-          createdAt: new Date(Date.UTC(2026, 0, i + 1)),
-          status: 'completed',
-          players: [{ id: `p${i}`, name: 'A', savedPlayerId: 'sp' }],
-          transactions: [
-            { id: `b${i}`, playerId: `p${i}`, type: 'buyin', amount: 20, timestamp: new Date() },
-            { id: `c${i}`, playerId: `p${i}`, type: 'cashout', amount: 20 + n, timestamp: new Date() },
-          ],
-        }) as unknown as Game,
-    );
-    const stats = playerStats(games, 'sp', 'USD');
-    expect(windowRunningNet(windowRows(stats.rows, 'all', NOW))).toEqual(stats.runningNet);
   });
   it('[] → []', () => {
     expect(windowRunningNet([])).toEqual([]);
