@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -55,6 +55,7 @@ jest.mock('@/contexts/CurrencyContext', () => ({
 }));
 
 import PlayerNetChart from '@/components/PlayerNetChart';
+import { Text } from '@/components/Themed';
 import { gameIndexAtX, gameX } from '@/utils/netChart';
 
 const NETS = [10, -20, 30, -5, 15, -8, 12, 40, -30, 20, 5, -10];
@@ -109,6 +110,13 @@ const a11yNode = (r: ReactTestRenderer) =>
       typeof n.props.accessibilityLabel === 'string' &&
       n.props.accessibilityLabel.startsWith('Net over time'),
   )[0];
+const readout = (r: ReactTestRenderer): string =>
+  readoutBox(r)
+    .findAllByType(Text)
+    .map((t) => t.props.children)
+    .join('');
+const readoutBox = (r: ReactTestRenderer) =>
+  r.root.findAll((n: any) => n.props.testID === 'net-readout')[0];
 const buttons = (r: ReactTestRenderer) => r.root.findAllByType(Pressable);
 
 describe('PlayerNetChart', () => {
@@ -123,7 +131,7 @@ describe('PlayerNetChart', () => {
     pan('onStart', 0);
     pan('onUpdate', gameX(4, INNER, 12));
     expect(has(r, '+$30')).toBe(true); // running net after game 5
-    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
   });
 
   it('onFinalize clears the readout and restores the total', () => {
@@ -138,9 +146,9 @@ describe('PlayerNetChart', () => {
   it('a pan finalize with no prior onStart (a plain tap) keeps the tapped selection', () => {
     const r = render();
     tapAt(gameX(4, INNER, 12));
-    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
     pan('onFinalize');
-    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
   });
 
   it('an emptied range window falls back to All games instead of throwing', () => {
@@ -180,13 +188,37 @@ describe('PlayerNetChart', () => {
     expect(mockRec.pan.cb.onBegin).toBeUndefined();
   });
 
-  it('tap selects a game; tapping the same game again clears it', () => {
+  it('a tap selects a game; the next tap, on a different game, clears it', () => {
     const r = render();
     tapAt(gameX(4, INNER, 12));
-    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
-    tapAt(gameX(4, INNER, 12));
-    expect(all(r).some((t) => t.includes('Game 5'))).toBe(false);
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
+    tapAt(gameX(9, INNER, 12));
+    expect(readout(r)).toBe('');
     expect(has(r, '+$59')).toBe(true);
+  });
+
+  it('the readout row is mounted with the same height whether or not a game is selected', () => {
+    const r = render();
+    const h = () => StyleSheet.flatten(readoutBox(r).props.style).height;
+    const before = h();
+    tapAt(gameX(4, INNER, 12));
+    expect(readout(r)).not.toBe('');
+    expect(h()).toBe(before);
+    expect(before).toBeGreaterThan(0);
+  });
+
+  it('a 50-char game name keeps the night net in its own Text, outside the flexing name', () => {
+    const name = 'N'.repeat(50);
+    const long = rows12.map((row, i) => (i === 4 ? { ...row, gameName: name } : row));
+    const r = render(long);
+    tapAt(gameX(4, INNER, 12));
+    const parts = readoutBox(r).findAllByType(Text);
+    expect(parts).toHaveLength(3);
+    expect(parts[1].props.children).toBe(name);
+    expect(parts[1].props.numberOfLines).toBe(1);
+    expect(StyleSheet.flatten(parts[1].props.style).flex).toBe(1);
+    expect(parts[2].props.children).toBe(' · +$15');
+    expect(StyleSheet.flatten(parts[2].props.style).flexShrink).toBe(0);
   });
 
   it('Last 10 rebases: headline equals the sum of the last 10 nets, caption "Last 10 games"', () => {
@@ -208,7 +240,7 @@ describe('PlayerNetChart', () => {
   it('changing range clears the selection', () => {
     const r = render();
     tapAt(gameX(4, INNER, 12));
-    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
     act(() => {
       buttons(r)[0].props.onPress();
     });
@@ -281,7 +313,7 @@ describe('PlayerNetChart', () => {
     pan('onFinalize');
     tapAt(gameX(4, INNER, 12));
     pan('onFinalize');
-    expect(has(r, 'Feb 14, 2025 · Game 5 · +$15')).toBe(true);
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
   });
 
   it('cursor Line x equals gameX(i, innerWidth, n) and feeding that x back selects i', () => {
@@ -296,6 +328,6 @@ describe('PlayerNetChart', () => {
     expect(cursor.props.x1).toBeCloseTo(x, 5);
     // running net after game 8: 10-20+30-5+15-8+12+40 = 74
     expect(has(r, '+$74')).toBe(true);
-    expect(has(r, 'May 14, 2025 · Game 8 · +$40')).toBe(true);
+    expect(readout(r)).toBe('May 14, 2025 · Game 8 · +$40');
   });
 });

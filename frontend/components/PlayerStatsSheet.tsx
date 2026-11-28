@@ -93,103 +93,103 @@ export default function PlayerStatsSheet({
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <GestureHandlerRootView style={{ flex: 1 }}>
-      <View style={styles.overlay}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onClose}
-          accessibilityLabel="Close player stats"
-        />
-        <View style={styles.sheet}>
-          <View style={styles.sheetAccent} />
-          <TouchableOpacity
-            style={styles.closeButton}
+        <View style={styles.overlay}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
             onPress={onClose}
             accessibilityLabel="Close player stats"
-          >
-            <Ionicons name="close" size={22} color={MUTED} />
-          </TouchableOpacity>
+          />
+          <View style={styles.sheet}>
+            <View style={styles.sheetAccent} />
+            <TouchableOpacity
+              style={styles.closeButton}
+              onPress={onClose}
+              accessibilityLabel="Close player stats"
+            >
+              <Ionicons name="close" size={22} color={MUTED} />
+            </TouchableOpacity>
 
-          <ScrollView
-            style={{ flexShrink: 1 }}
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.content}
-          >
-            <Text style={styles.name} numberOfLines={1}>
-              {name}
-            </Text>
+            <ScrollView
+              style={{ flexShrink: 1 }}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.content}
+            >
+              <Text style={styles.name} numberOfLines={1}>
+                {name}
+              </Text>
 
-            {!played || !stats ? (
-              <Text style={styles.empty}>No completed games yet</Text>
-            ) : (
-              <>
-                {show('sheet.chart') && (
-                  <PlayerNetChart rows={stats.rows} width={Math.max(0, width - H_PAD * 2)} />
-                )}
+              {!played || !stats ? (
+                <Text style={styles.empty}>No completed games yet</Text>
+              ) : (
+                <>
+                  {show('sheet.chart') && (
+                    <PlayerNetChart rows={stats.rows} width={Math.max(0, width - H_PAD * 2)} />
+                  )}
 
-                {show('sheet.summary') && (
-                  <View style={styles.grid}>
-                    <Tile label="GAMES" value={String(stats.games)} />
-                    <Tile
-                      label="WIN RATE"
-                      value={stats.winRate != null ? `${Math.round(stats.winRate * 100)}%` : DASH}
-                    />
-                    <Tile label="STREAK" value={formatStreak(streak)} color={streakColor} />
-                  </View>
-                )}
+                  {show('sheet.summary') && (
+                    <View style={styles.grid}>
+                      <Tile label="GAMES" value={String(stats.games)} />
+                      <Tile
+                        label="WIN RATE"
+                        value={stats.winRate != null ? `${Math.round(stats.winRate * 100)}%` : DASH}
+                      />
+                      <Tile label="STREAK" value={formatStreak(streak)} color={streakColor} />
+                    </View>
+                  )}
 
-                {show('sheet.averages') && (
-                  <>
-                    <SectionLabel label="Averages" />
-                    <LedgerRow label="Avg net" value={money(stats.avgNet)} />
-                    <LedgerRow label="Avg buy-in" value={money(stats.avgBuyIn)} />
-                    <LedgerRow
-                      label="Biggest win"
-                      value={money(stats.biggestWin?.net)}
-                      color={stats.biggestWin ? Colors.dark.success : undefined}
-                    />
-                    <LedgerRow
-                      label="Biggest loss"
-                      value={money(stats.biggestLoss?.net)}
-                      color={stats.biggestLoss ? Colors.dark.danger : undefined}
-                    />
-                  </>
-                )}
+                  {show('sheet.averages') && (
+                    <>
+                      <SectionLabel label="Averages" />
+                      <LedgerRow label="Avg net" value={money(stats.avgNet)} />
+                      <LedgerRow label="Avg buy-in" value={money(stats.avgBuyIn)} />
+                      <LedgerRow
+                        label="Biggest win"
+                        value={money(stats.biggestWin?.net)}
+                        color={stats.biggestWin ? Colors.dark.success : undefined}
+                      />
+                      <LedgerRow
+                        label="Biggest loss"
+                        value={money(stats.biggestLoss?.net)}
+                        color={stats.biggestLoss ? Colors.dark.danger : undefined}
+                      />
+                    </>
+                  )}
 
-                {show('sheet.streaks') && (
-                  <>
-                    <SectionLabel label="Streaks" />
-                    <LedgerRow label="Longest win" value={formatStreak(stats.longestWinStreak)} />
-                    <LedgerRow label="Longest loss" value={formatStreak(stats.longestLossStreak)} />
-                  </>
-                )}
+                  {show('sheet.streaks') && (
+                    <>
+                      <SectionLabel label="Streaks" />
+                      <LedgerRow label="Longest win" value={formatStreak(stats.longestWinStreak)} />
+                      <LedgerRow label="Longest loss" value={formatStreak(stats.longestLossStreak)} />
+                    </>
+                  )}
 
-                {show('sheet.history') && (
-                  <>
-                    <SectionLabel label="Game history" />
-                    {rowsNewestFirst.map((r) => (
-                      <View key={r.gameId} style={styles.historyRow}>
-                        <View style={styles.historyLeft}>
-                          <Text style={styles.historyName} numberOfLines={1}>
-                            {r.gameName}
+                  {show('sheet.history') && (
+                    <>
+                      <SectionLabel label="Game history" />
+                      {rowsNewestFirst.map((r) => (
+                        <View key={r.gameId} style={styles.historyRow}>
+                          <View style={styles.historyLeft}>
+                            <Text style={styles.historyName} numberOfLines={1}>
+                              {r.gameName}
+                            </Text>
+                            <Text style={styles.historyDate}>{formatDate(r.date)}</Text>
+                          </View>
+                          <Text style={[styles.historyNet, { color: outcomeColor(r.net) }]}>
+                            {formatAmount(r.net)}
                           </Text>
-                          <Text style={styles.historyDate}>{formatDate(r.date)}</Text>
                         </View>
-                        <Text style={[styles.historyNet, { color: outcomeColor(r.net) }]}>
-                          {formatAmount(r.net)}
-                        </Text>
-                      </View>
-                    ))}
-                  </>
-                )}
+                      ))}
+                    </>
+                  )}
 
-                <Text style={styles.lastPlayed}>
-                  {`Last played ${stats.lastPlayed ? formatDate(stats.lastPlayed) : DASH}`}
-                </Text>
-              </>
-            )}
-          </ScrollView>
+                  <Text style={styles.lastPlayed}>
+                    {`Last played ${stats.lastPlayed ? formatDate(stats.lastPlayed) : DASH}`}
+                  </Text>
+                </>
+              )}
+            </ScrollView>
+          </View>
         </View>
-      </View>
       </GestureHandlerRootView>
     </Modal>
   );

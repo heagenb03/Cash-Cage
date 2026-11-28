@@ -91,7 +91,8 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
       .onEnd((e) => {
         if (n === 0) return;
         const i = gameIndexAtX(e.x, innerWidth, n);
-        apply(i === selectedRef.current ? null : i);
+        // Any tap while a selection exists clears it; re-tapping the same game is impractical at 100 games.
+        apply(selectedRef.current != null ? null : i);
       });
     return Gesture.Race(pan, tap);
   }, [n, innerWidth, apply]);
@@ -128,11 +129,17 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
         <Text style={[styles.headline, { color: outcomeColor(shown) }]}>{signed(shown)}</Text>
         <Text style={styles.caption}>{RANGE_CAPTION[effectiveRange]}</Text>
       </View>
-      {row && (
-        <Text style={styles.readout} numberOfLines={1}>
-          {`${formatShortDate(row.date)} · ${row.gameName} · ${signed(row.net)}`}
-        </Text>
-      )}
+      <View style={styles.readoutRow} testID="net-readout">
+        {row && (
+          <>
+            <Text style={styles.readoutFixed}>{`${formatShortDate(row.date)} · `}</Text>
+            <Text style={styles.readoutName} numberOfLines={1}>
+              {row.gameName}
+            </Text>
+            <Text style={styles.readoutFixed}>{` · ${signed(row.net)}`}</Text>
+          </>
+        )}
+      </View>
       <View style={styles.chartRow}>
         <View style={{ width: Y_LABEL_W, height: CHART_HEIGHT }}>
           {ticks.map((t) => (
@@ -206,13 +213,18 @@ const styles = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: 'transparent' },
   headline: { fontSize: 24, fontWeight: 'bold' },
   caption: { fontSize: 13, color: MUTED },
-  readout: { fontSize: 13, color: 'rgba(255,255,255,0.8)', marginTop: 2 },
+  // Always mounted at a fixed height so the plot never shifts when a game is selected.
+  readoutRow: { flexDirection: 'row', alignItems: 'center', height: 18, marginTop: 2, backgroundColor: 'transparent' },
+  readoutFixed: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flexShrink: 0 },
+  readoutName: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flex: 1 },
   chartRow: { flexDirection: 'row', marginTop: 8, backgroundColor: 'transparent' },
   yLabel: {
     position: 'absolute',
     left: 0,
     width: Y_LABEL_W - 6,
     height: 12,
+    lineHeight: 12,
+    includeFontPadding: false,
     fontSize: 10,
     textAlign: 'right',
     color: MUTED,
