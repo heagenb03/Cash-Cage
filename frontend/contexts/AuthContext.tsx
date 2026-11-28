@@ -196,7 +196,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // New users can briefly get permission-denied while Firebase propagates
         // the auth token to Firestore — retry the subscription with backoff.
         if (err?.code === 'permission-denied' && attempt < 4) {
-          setTimeout(() => subscribeUserDoc(firebaseUser, attempt + 1), 1000 * (attempt + 1));
+          setTimeout(() => {
+            // A different user may have signed in during the backoff; resubscribing
+            // would tear down their listener.
+            if (auth.currentUser?.uid !== firebaseUser.uid) return;
+            subscribeUserDoc(firebaseUser, attempt + 1);
+          }, 1000 * (attempt + 1));
           return;
         }
         // Offline — keep any previously loaded doc; the listener resumes on

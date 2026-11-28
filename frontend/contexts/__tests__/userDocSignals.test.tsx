@@ -41,6 +41,7 @@ jest.mock('@/services/revenueCatService', () => ({
   getIsPro: jest.fn(() => Promise.resolve(false)),
 }));
 
+import { onSnapshot as mockOnSnapshotFn, doc as mockDocFn } from 'firebase/firestore';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 
 let seen: ReturnType<typeof useAuth> | null = null;
@@ -135,5 +136,33 @@ describe('AuthContext user-doc signals', () => {
     });
     expect(seen!.userDocUid).toBeNull();
     expect(seen!.userDocSettledUid).toBeNull();
+  });
+
+  it('a permission-denied retry is dropped when another user signed in during the backoff', async () => {
+    jest.useFakeTimers();
+    try {
+      await mount();
+      mockGetDoc.mockResolvedValue(existing({}));
+      await act(async () => {
+        await mockAuthCb!(user('A'));
+      });
+      // The error callback the live listener was given for A.
+      const errCb = (mockOnSnapshotFn as jest.Mock).mock.calls.at(-1)![2];
+      await act(async () => {
+        await mockAuthCb!(user('B'));
+      });
+      const docCallsFor = (uid: string) =>
+        (mockDocFn as jest.Mock).mock.calls.filter((c) => c[2] === uid).length;
+      const aBefore = docCallsFor('A');
+      act(() => {
+        errCb({ code: 'permission-denied' });
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(1500);
+      });
+      expect(docCallsFor('A')).toBe(aBefore);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
