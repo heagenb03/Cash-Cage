@@ -19,7 +19,6 @@ export default function SignupScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -30,10 +29,6 @@ export default function SignupScreen() {
 
   const handleSignUp = async () => {
     if (signingUp.current) return;
-    if (!name.trim()) {
-      Alert.alert('Missing name', 'Please enter your display name.');
-      return;
-    }
     if (!email.trim()) {
       Alert.alert('Missing email', 'Please enter your email address.');
       return;
@@ -54,7 +49,7 @@ export default function SignupScreen() {
     signingUp.current = true;
     setLoading(true);
     try {
-      await signUpWithEmail(name.trim(), email.trim().toLowerCase(), password);
+      await signUpWithEmail(email.trim().toLowerCase(), password);
       // Don't reset loading — AuthNavigator will unmount this screen
     } catch (err: any) {
       const message = friendlyAuthError(err.code);
@@ -89,23 +84,6 @@ export default function SignupScreen() {
         </View>
 
         <View style={styles.form}>
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>Display Name</Text>
-            <View style={styles.inputWrapper}>
-              <TextInput
-                style={styles.input}
-                value={name}
-                onChangeText={setName}
-                placeholder="Your name"
-                placeholderTextColor="#555"
-                autoCapitalize="words"
-                autoCorrect={false}
-                autoComplete="name"
-                textContentType="name"
-              />
-            </View>
-          </View>
-
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Email</Text>
             <View style={styles.inputWrapper}>

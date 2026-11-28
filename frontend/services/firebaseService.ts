@@ -9,7 +9,6 @@ import {
   signOut,
   sendPasswordResetEmail,
   sendEmailVerification,
-  updateProfile,
   updatePassword,
   reauthenticateWithCredential,
   EmailAuthProvider,
@@ -137,18 +136,13 @@ console.warn = (...args: any[]) => {
 /** Create the /users/{uid} document on first sign-in.
  *  Retries on permission-denied to handle the token propagation delay that
  *  occurs immediately after createUserWithEmailAndPassword. */
-export async function createUserDocument(
-  user: User,
-  displayName?: string,
-  attempt = 0,
-): Promise<void> {
+export async function createUserDocument(user: User, attempt = 0): Promise<void> {
   try {
     const userRef = doc(db, 'users', user.uid);
     const snapshot = await getDoc(userRef);
     if (snapshot.exists()) return;
 
     await setDoc(userRef, {
-      displayName: displayName ?? user.displayName ?? '',
       email: user.email ?? '',
       photoURL: user.photoURL ?? null,
       createdAt: serverTimestamp(),
@@ -164,7 +158,7 @@ export async function createUserDocument(
   } catch (err: any) {
     if (err?.code === 'permission-denied' && attempt < 4) {
       await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
-      return createUserDocument(user, displayName, attempt + 1);
+      return createUserDocument(user, attempt + 1);
     }
     throw err;
   }
@@ -174,17 +168,12 @@ export async function createUserDocument(
 // Email / Password
 // ---------------------------------------------------------------------------
 
-export async function signUpWithEmail(
-  name: string,
-  email: string,
-  password: string,
-): Promise<User> {
+export async function signUpWithEmail(email: string, password: string): Promise<User> {
   const { user } = await createUserWithEmailAndPassword(auth, email, password);
-  await updateProfile(user, { displayName: name });
   // Force a token refresh so Firestore security rules recognise the new uid
   // before we attempt to write the user document.
   await user.getIdToken(true);
-  await createUserDocument(user, name);
+  await createUserDocument(user);
   return user;
 }
 
@@ -226,26 +215,19 @@ export async function signInWithGoogleCredential(idToken: string): Promise<User>
 
 // ---------------------------------------------------------------------------
 // Apple Sign-In
-// Pass the identityToken returned by expo-apple-authentication.
-// The optional fullName is only available on the first Apple sign-in.
+// Pass the identityToken returned by expo-apple-authentication. The app asks
+// Apple for the email scope only; it never collects or stores a name.
 // ---------------------------------------------------------------------------
 
-export async function signInWithAppleCredential(
-  identityToken: string,
-  fullName?: string | null,
-): Promise<User> {
+export async function signInWithAppleCredential(identityToken: string): Promise<User> {
   const provider = new OAuthProvider('apple.com');
   const credential = provider.credential({ idToken: identityToken });
   const result = await signInWithCredential(auth, credential);
 
-  // Apple only returns the full name on the first sign-in — store it if present.
-  if (fullName) {
-    await updateProfile(result.user, { displayName: fullName });
-  }
   // Ensure the Firestore user doc exists. NOT gated on isNewUser: the modular
   // SDK's UserCredential has no `additionalUserInfo` property, so the old gate
   // never fired and Apple accounts never got a doc. No-op if it already exists.
-  await createUserDocument(result.user, fullName ?? undefined);
+  await createUserDocument(result.user);
 
   return result.user;
 }
@@ -256,8 +238,7 @@ export async function signInWithAppleCredential(
 // one-account-per-email + email-enumeration-protection config this is the only
 // reliable linking primitive (see firebase-auth-linking-constraints memory).
 // Email/password linking is intentionally unsupported (no add-password flow).
-// linkAppleCredential does NOT set displayName — linking must not overwrite the
-// existing account's name.
+// Linking sets no profile name; the app does not use one.
 // ---------------------------------------------------------------------------
 
 export async function linkGoogleCredential(idToken: string): Promise<User> {
@@ -288,17 +269,6 @@ export async function firebaseSignOut(): Promise<void> {
 // ---------------------------------------------------------------------------
 // Profile management
 // ---------------------------------------------------------------------------
-
-/**
- * Update display name in Firebase Auth profile and Firestore user document.
- */
-export async function updateDisplayName(name: string): Promise<void> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) throw new Error('No authenticated user');
-
-  await updateProfile(currentUser, { displayName: name });
-  await updateDoc(doc(db, 'users', currentUser.uid), { displayName: name });
-}
 
 /**
  * Change the current user's password.

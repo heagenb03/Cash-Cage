@@ -16,7 +16,6 @@ import ModalButton from '@/components/ModalButton';
 import PaywallModal from '@/components/PaywallModal';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import {
-  updateDisplayName,
   updateUserPassword,
   reauthenticateUser,
   callDeleteUserData,
@@ -84,7 +83,6 @@ function friendlyFirebaseError(err: any): string {
 
 type ActiveModal =
   | 'none'
-  | 'editName'
   | 'editDefaultBuyIn'
   | 'changePassword'
   | 'signOutConfirm'
@@ -97,7 +95,7 @@ type ActiveModal =
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { user, userDoc, isPro, isTrialing, trialDaysRemaining, signOut, refreshUserDoc, reloadUser } = useAuth();
+  const { user, userDoc, isPro, isTrialing, trialDaysRemaining, signOut, reloadUser } = useAuth();
 
   // Derive auth providers from the full list. Reading only `providerData[0]` is
   // unreliable: linking a provider (e.g. Google) appends an entry and Firebase
@@ -141,7 +139,6 @@ export default function SettingsScreen() {
     }
   }, [linkingProvider, promptApple, reloadUser]);
 
-  const displayName = userDoc?.displayName || user?.displayName || '';
   const email = userDoc?.email || user?.email || '';
 
   // ---------------------------------------------------------------------------
@@ -163,9 +160,6 @@ export default function SettingsScreen() {
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState('');
 
-  // Edit name
-  const [nameInput, setNameInput] = useState('');
-
   // Edit default buy-in
   const [buyInInput, setBuyInInput] = useState('');
 
@@ -185,7 +179,6 @@ export default function SettingsScreen() {
     setModalLoading(false);
 
     // Pre-fill inputs
-    if (modal === 'editName') setNameInput(displayName);
     if (modal === 'editDefaultBuyIn') setBuyInInput(defaultBuyIn && defaultBuyIn > 0 ? String(defaultBuyIn) : '');
     if (modal === 'changePassword') {
       setCurrentPassword('');
@@ -196,7 +189,7 @@ export default function SettingsScreen() {
     if (modal === 'deleteAccountReauth') setReauthPassword('');
 
     setActiveModal(modal);
-  }, [displayName, defaultBuyIn]);
+  }, [defaultBuyIn]);
 
   const closeModal = useCallback(() => {
     setActiveModal('none');
@@ -229,25 +222,6 @@ export default function SettingsScreen() {
     }
     await setCurrency(code);
   }, [currencyChangeReady, currency, stampCurrencyForChange, setCurrency]);
-
-  const handleSaveName = useCallback(async () => {
-    const trimmed = nameInput.trim();
-    if (!trimmed) {
-      setModalError('Display name cannot be empty.');
-      return;
-    }
-    setModalLoading(true);
-    setModalError('');
-    try {
-      await updateDisplayName(trimmed);
-      await refreshUserDoc();
-      closeModal();
-    } catch (err: any) {
-      setModalError(friendlyFirebaseError(err));
-    } finally {
-      setModalLoading(false);
-    }
-  }, [nameInput, refreshUserDoc, closeModal]);
 
   const handleSaveDefaultBuyIn = useCallback(() => {
     const raw = buyInInput.trim();
@@ -388,26 +362,6 @@ export default function SettingsScreen() {
         <View style={styles.section}>
           <HudSectionHeader label="Profile" centered={true} />
           <View style={styles.menuCard}>
-            {/* Display Name */}
-            <TouchableOpacity
-              style={styles.menuItem}
-              onPress={() => openModal('editName')}
-              activeOpacity={0.7}
-            >
-              <View style={styles.menuItemLeft}>
-                <Ionicons name="person-outline" size={24} color="#B072BB" />
-                <Text style={styles.menuItemLabel}>Display Name</Text>
-              </View>
-              <View style={styles.menuItemRight}>
-                <Text style={styles.menuItemValue} numberOfLines={1}>
-                  {displayName}
-                </Text>
-                <Ionicons name="chevron-forward" size={20} color="#666" />
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.menuDivider} />
-
             {/* Email (read-only) */}
             <View style={styles.menuItem}>
               <View style={styles.menuItemLeft}>
@@ -764,46 +718,6 @@ export default function SettingsScreen() {
         </View>
 
       </ScrollView>
-
-      {/* ------------------------------------------------------------------- */}
-      {/* Modal: Edit Display Name                                             */}
-      {/* ------------------------------------------------------------------- */}
-      <AppModal visible={activeModal === 'editName'} onClose={closeModal}>
-        <Ionicons name="person-outline" size={32} color="#B072BB" style={styles.modalIcon} />
-        <Text style={appModalStyles.title}>Display Name</Text>
-        <Text style={styles.modalSubtitle}>Enter your new display name.</Text>
-
-        <TextInput
-          style={styles.textInput}
-          value={nameInput}
-          onChangeText={setNameInput}
-          placeholder="Display name"
-          placeholderTextColor="rgba(255,255,255,0.3)"
-          autoCapitalize="words"
-          autoCorrect={false}
-          maxLength={50}
-          editable={!modalLoading}
-        />
-
-        {modalError ? (
-          <Text style={styles.modalError}>{modalError}</Text>
-        ) : null}
-
-        <View style={styles.modalButtons}>
-          <ModalButton
-            title="Cancel"
-            variant="cancel"
-            onPress={closeModal}
-            disabled={modalLoading}
-          />
-          <ModalButton
-            title={modalLoading ? 'Saving…' : 'Save'}
-            variant="confirm"
-            onPress={handleSaveName}
-            disabled={modalLoading || !nameInput.trim()}
-          />
-        </View>
-      </AppModal>
 
       {/* ------------------------------------------------------------------- */}
       {/* Modal: Default Buy-In                                                */}

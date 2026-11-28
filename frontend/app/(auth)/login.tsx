@@ -76,8 +76,8 @@ export default function LoginScreen() {
     signingIn.current = true;
     setAppleLoading(true);
     try {
-      const { identityToken, fullName } = await promptApple();
-      await signInWithAppleCredential(identityToken, fullName);
+      const { identityToken } = await promptApple();
+      await signInWithAppleCredential(identityToken);
       // Don't reset loading on success — AuthNavigator unmounts this screen.
     } catch (err) {
       if (!isOAuthCancel(err)) {

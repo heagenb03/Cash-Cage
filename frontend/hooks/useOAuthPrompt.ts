@@ -41,8 +41,8 @@ type GoogleResolver = { resolve: (idToken: string) => void; reject: (reason: unk
 export interface OAuthPrompt {
   /** Launch Google OAuth; resolves the id_token, rejects with OAUTH_CANCELLED on dismiss. */
   promptGoogle: () => Promise<string>;
-  /** Launch Apple sign-in; resolves { identityToken, fullName }, rejects with OAUTH_CANCELLED on dismiss. */
-  promptApple: () => Promise<{ identityToken: string; fullName: string | null }>;
+  /** Launch Apple sign-in (email scope only); resolves { identityToken }, rejects with OAUTH_CANCELLED on dismiss. */
+  promptApple: () => Promise<{ identityToken: string }>;
   /** True once the Google auth request is initialized (disable the button until then). */
   googleReady: boolean;
   /** Apple sign-in is only offered on iOS. */
@@ -85,20 +85,15 @@ export function useOAuthPrompt(): OAuthPrompt {
       });
     });
 
-  const promptApple = async (): Promise<{ identityToken: string; fullName: string | null }> => {
+  const promptApple = async (): Promise<{ identityToken: string }> => {
     try {
       const credential = await AppleAuthentication.signInAsync({
-        requestedScopes: [
-          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-          AppleAuthentication.AppleAuthenticationScope.EMAIL,
-        ],
+        requestedScopes: [AppleAuthentication.AppleAuthenticationScope.EMAIL],
       });
       if (!credential.identityToken) {
         throw new Error('Apple did not return an identity token.');
       }
-      const fullName =
-        [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(' ') || null;
-      return { identityToken: credential.identityToken, fullName };
+      return { identityToken: credential.identityToken };
     } catch (err) {
       if ((err as { code?: string })?.code === 'ERR_REQUEST_CANCELED') throw OAUTH_CANCELLED;
       throw err;

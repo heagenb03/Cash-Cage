@@ -28,7 +28,6 @@ const DEV_FORCE_PRO = __DEV__ && false;
 type Tier = 'free' | 'pro';
 
 interface UserDocument {
-  displayName: string;
   email: string;
   photoURL: string | null;
   tier: Tier;
@@ -56,7 +55,7 @@ interface AuthContextType {
   refreshVerification: () => Promise<boolean>;
   /** reload() the current user so newly linked providers appear in user.providerData. Never throws. */
   reloadUser: () => Promise<void>;
-  /** Firestore user document (tier, displayName, etc.) */
+  /** Firestore user document (tier, email, trial, counters, etc.) */
   userDoc: UserDocument | null;
   /**
    * The uid whose EXISTING Firestore doc is in `userDoc`, or null. Compare it with

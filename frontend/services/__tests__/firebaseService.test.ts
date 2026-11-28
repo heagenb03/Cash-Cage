@@ -56,6 +56,7 @@ import {
   sendVerificationEmail,
   signInWithGoogleCredential,
   signInWithAppleCredential,
+  signUpWithEmail,
   linkGoogleCredential,
   linkAppleCredential,
 } from '@/services/firebaseService';
@@ -70,7 +71,14 @@ import {
   memoryLocalCache,
   memoryEagerGarbageCollector,
 } from 'firebase/firestore';
-import { sendEmailVerification, signInWithCredential, linkWithCredential, GoogleAuthProvider } from 'firebase/auth';
+import {
+  sendEmailVerification,
+  signInWithCredential,
+  linkWithCredential,
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  updateProfile,
+} from 'firebase/auth';
 import { Game } from '@/types/game';
 
 describe('Firestore cache configuration', () => {
@@ -346,6 +354,44 @@ describe('OAuth sign-in creates the user document unconditionally', () => {
     (getDoc as jest.Mock).mockResolvedValue({ exists: () => true });
     await signInWithGoogleCredential('id-token');
     expect(setDoc as jest.Mock).not.toHaveBeenCalled();
+  });
+});
+
+// The app no longer collects, stores or shows an account name.
+describe('no account name', () => {
+  beforeEach(() => {
+    (setDoc as jest.Mock).mockClear();
+    (setDoc as jest.Mock).mockResolvedValue(undefined);
+    (updateProfile as jest.Mock).mockClear();
+    (getDoc as jest.Mock).mockResolvedValue({ exists: () => false });
+  });
+
+  it('the user doc has no displayName, even when the provider supplies one', async () => {
+    (signInWithCredential as jest.Mock).mockResolvedValue({
+      user: { uid: 'g', email: 'g@x.com', displayName: 'Google Name', photoURL: null },
+    });
+    await signInWithGoogleCredential('id-token');
+    expect('displayName' in (setDoc as jest.Mock).mock.calls[0][1]).toBe(false);
+  });
+
+  it('Apple sign-in never sets a profile name', async () => {
+    (signInWithCredential as jest.Mock).mockResolvedValue({
+      user: { uid: 'a', email: 'a@x.com', displayName: null, photoURL: null },
+    });
+    // A stray name argument from an old caller must still be ignored.
+    await (signInWithAppleCredential as any)('identity-token', 'Jane Doe');
+    expect(updateProfile).not.toHaveBeenCalled();
+    expect('displayName' in (setDoc as jest.Mock).mock.calls[0][1]).toBe(false);
+  });
+
+  it('email signup takes no name and sets no profile name', async () => {
+    (createUserWithEmailAndPassword as jest.Mock).mockResolvedValue({
+      user: { uid: 'u', email: 'e@x.com', photoURL: null, getIdToken: jest.fn() },
+    });
+    await signUpWithEmail('e@x.com', 'pw123456');
+    expect(createUserWithEmailAndPassword).toHaveBeenCalledWith(auth, 'e@x.com', 'pw123456');
+    expect(updateProfile).not.toHaveBeenCalled();
+    expect('displayName' in (setDoc as jest.Mock).mock.calls[0][1]).toBe(false);
   });
 });
 
