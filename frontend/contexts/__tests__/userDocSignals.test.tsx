@@ -1,0 +1,134 @@
+/**
+ * AuthContext's userDocUid / userDocSettledUid: the signals CurrencyContext uses to
+ * decide whether a currency is real (userDocUid) and whether read-only screens may
+ * stop waiting (userDocSettledUid). Every exit of the doc fetch must settle.
+ */
+import React from 'react';
+import TestRenderer, { act } from 'react-test-renderer';
+
+(global as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+let mockAuthCb: ((u: any) => Promise<void> | void) | null = null;
+jest.mock('firebase/auth', () => ({
+  onAuthStateChanged: jest.fn((_auth: any, cb: any) => {
+    mockAuthCb = cb;
+    return () => {};
+  }),
+}));
+
+const mockGetDoc = jest.fn();
+jest.mock('firebase/firestore', () => ({
+  doc: jest.fn(() => ({})),
+  getDoc: (...a: any[]) => mockGetDoc(...a),
+  // The live listener never fires in these tests: only the one-shot fetch is driven.
+  onSnapshot: jest.fn(() => () => {}),
+}));
+jest.mock('@/services/firebaseService', () => ({
+  auth: { currentUser: null },
+  db: {},
+  firebaseSignOut: jest.fn(() => Promise.resolve()),
+  createUserDocument: jest.fn(() => Promise.resolve()),
+}));
+jest.mock('@/services/revenueCatService', () => ({
+  initializePurchases: jest.fn(),
+  loginPurchases: jest.fn(() => Promise.resolve()),
+  logoutPurchases: jest.fn(() => Promise.resolve()),
+  getIsPro: jest.fn(() => Promise.resolve(false)),
+}));
+
+import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+
+let seen: ReturnType<typeof useAuth> | null = null;
+function Probe() {
+  seen = useAuth();
+  return null;
+}
+
+async function mount() {
+  await act(async () => {
+    TestRenderer.create(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+  });
+}
+
+const user = (uid: string) => ({ uid, emailVerified: true });
+const existing = (data: any) => ({ exists: () => true, data: () => data });
+
+beforeEach(() => {
+  mockAuthCb = null;
+  seen = null;
+  mockGetDoc.mockReset();
+});
+
+describe('AuthContext user-doc signals', () => {
+  it('in-session sign-in: neither signal is set while the fetch is pending', async () => {
+    await mount();
+    mockGetDoc.mockReturnValue(new Promise(() => {}));
+    await act(async () => {
+      void mockAuthCb!(user('A'));
+    });
+    expect(seen!.user?.uid).toBe('A');
+    expect(seen!.userDocUid).toBeNull();
+    expect(seen!.userDocSettledUid).toBeNull();
+  });
+
+  it('an existing doc sets both', async () => {
+    await mount();
+    mockGetDoc.mockResolvedValue(existing({ currency: 'GBP' }));
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    expect(seen!.userDoc?.currency).toBe('GBP');
+    expect(seen!.userDocUid).toBe('A');
+    expect(seen!.userDocSettledUid).toBe('A');
+  });
+
+  it('offline: settled, but no doc uid', async () => {
+    await mount();
+    mockGetDoc.mockRejectedValue({ code: 'unavailable' });
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    expect(seen!.userDocUid).toBeNull();
+    expect(seen!.userDocSettledUid).toBe('A');
+  });
+
+  it('a missing doc: settled, but no doc uid', async () => {
+    await mount();
+    mockGetDoc.mockResolvedValue({ exists: () => false, data: () => undefined });
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    expect(seen!.userDocUid).toBeNull();
+    expect(seen!.userDocSettledUid).toBe('A');
+  });
+
+  it('a hard failure: settled, but no doc uid', async () => {
+    const err = jest.spyOn(console, 'error').mockImplementation(() => {});
+    await mount();
+    mockGetDoc.mockRejectedValue({ code: 'internal' });
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    expect(seen!.userDocUid).toBeNull();
+    expect(seen!.userDocSettledUid).toBe('A');
+    err.mockRestore();
+  });
+
+  it('sign-out clears both', async () => {
+    await mount();
+    mockGetDoc.mockResolvedValue(existing({}));
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    expect(seen!.userDocUid).toBe('A');
+    await act(async () => {
+      await mockAuthCb!(null);
+    });
+    expect(seen!.userDocUid).toBeNull();
+    expect(seen!.userDocSettledUid).toBeNull();
+  });
+});
