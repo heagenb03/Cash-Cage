@@ -29,7 +29,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { isOnline } = useNetwork();
   const { defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn } = useGameDefaults();
-  const { currency } = useCurrency();
+  const { currency, currencyReady } = useCurrency();
   const uid = user?.uid ?? null;
   const abortRef = useRef<AbortController | null>(null);
   const prevUidRef = useRef<string | null | undefined>(undefined); // undefined = not yet initialized
@@ -160,14 +160,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
       settlementMode: defaultSettlementMode,
       tolerance: defaultTolerance,
       buyIn: defaultBuyIn,
-      currency,
+      // Never stamp a guessed currency: before the account's currency resolves,
+      // `currency` is only DEFAULT_CURRENCY. An unstamped game falls back to the
+      // account currency at read time.
+      currency: currencyReady ? currency : undefined,
     });
     setGames(prev => [...prev, newGame]);
     await SyncService.saveGame(uid, newGame);
     setActiveGameState(newGame);
     await StorageService.saveActiveGameId(newGame.id);
     return newGame;
-  }, [uid, defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, currency]);
+  }, [uid, defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, currency, currencyReady]);
 
   const setActiveGame = useCallback(async (gameId: string | null) => {
     if (gameId) {

@@ -63,19 +63,22 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   // Resolve starting currency: userDoc > this account's local copy (in effect)
   const [currency, setCurrencyState] = useState<CurrencyCode>(DEFAULT_CURRENCY);
 
+  // The uid whose currency load() has resolved. `currencyReady` compares it with
+  // the current uid, and it is also cleared on every uid change (below) so a
+  // return to a previously-ready uid (A -> signed out -> A) is not ready again
+  // until load() has run for it.
+  const [readyUid, setReadyUid] = useState<string | undefined>(undefined);
+  const currencyReady = uid != null && readyUid === uid;
+
   // Drop the previous account's currency DURING RENDER so no child ever formats
   // an amount in a currency belonging to a different account. Keyed on `uid`
   // alone — `userDoc` gets a new identity on every Firestore snapshot for the
   // same user and goes transiently null while offline.
-  // The uid whose currency load() has resolved. Compared with `uid` so an account
-  // switch reads as not ready without any reset.
-  const [readyUid, setReadyUid] = useState<string | undefined>(undefined);
-  const currencyReady = uid != null && readyUid === uid;
-
   const lastUidRef = useRef<string | undefined>(uid);
   if (lastUidRef.current !== uid) {
     lastUidRef.current = uid;
     setCurrencyState(DEFAULT_CURRENCY);
+    setReadyUid(undefined);
   }
 
   // On auth change: read from this account's userDoc first, then its local copy
