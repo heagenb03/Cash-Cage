@@ -14,7 +14,7 @@ import PlayerNetChart, { CARD_INSET } from '@/components/PlayerNetChart';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { isStatLocked, StatId } from '@/utils/statGate';
-import { outcomeOf, PlayerStats, Streak } from '@/utils/tableStats';
+import { outcomeOf, PlayerGameRow, PlayerStats, Streak } from '@/utils/tableStats';
 import { formatShortDate } from '@/utils/formatUtils';
 
 const DASH = '—';
@@ -34,6 +34,19 @@ const formatDate = (d: Date): string => formatShortDate(d, DASH);
 
 const formatStreak = (s: Streak | null): string =>
   s ? `${s.kind === 'up' ? 'W' : 'L'}${s.length}` : DASH;
+
+/** Date span of a streak over the oldest-first rows; one date for a 1-game streak. */
+const streakRange = (rows: PlayerGameRow[], s: Streak | null): string | undefined => {
+  const end = s ? rows[s.endIndex] : undefined;
+  const start = s ? rows[s.endIndex - s.length + 1] : undefined;
+  if (!s || !end || !start) return undefined;
+  const last = formatDate(end.date);
+  if (s.length === 1) return last;
+  return `${formatDate(start.date)} – ${last}`;
+};
+
+const gameContext = (r: PlayerGameRow | null): string | undefined =>
+  r ? `${formatDate(r.date)} · ${r.gameName}` : undefined;
 
 const outcomeColor = (net: number): string => {
   const o = outcomeOf(net);
@@ -59,10 +72,27 @@ function Tile({ label, value, color }: { label: string; value: string; color?: s
   );
 }
 
-function LedgerRow({ label, value, color }: { label: string; value: string; color?: string }) {
+function LedgerRow({
+  label,
+  value,
+  color,
+  context,
+}: {
+  label: string;
+  value: string;
+  color?: string;
+  context?: string;
+}) {
   return (
     <View style={styles.ledgerRow}>
-      <Text style={styles.ledgerLabel}>{label}</Text>
+      <View style={styles.ledgerLeft}>
+        <Text style={styles.ledgerLabel}>{label}</Text>
+        {context ? (
+          <Text style={styles.ledgerContext} numberOfLines={1}>
+            {context}
+          </Text>
+        ) : null}
+      </View>
       <Text style={[styles.ledgerValue, color ? { color } : null]}>{value}</Text>
     </View>
   );
@@ -146,17 +176,36 @@ export default function PlayerStatsSheet({
                   {show('sheet.averages') && (
                     <>
                       <SectionLabel label="Averages" />
-                      <LedgerRow label="Avg net" value={money(stats.avgNet)} />
-                      <LedgerRow label="Avg buy-in" value={money(stats.avgBuyIn)} />
+                      <LedgerRow
+                        label="Avg net"
+                        value={money(stats.avgNet)}
+                        color={stats.avgNet != null ? outcomeColor(stats.avgNet) : undefined}
+                        context={
+                          stats.avgNet != null
+                            ? `across ${stats.games} ${stats.games === 1 ? 'game' : 'games'}`
+                            : undefined
+                        }
+                      />
+                      <LedgerRow
+                        label="Avg buy-in"
+                        value={money(stats.avgBuyIn)}
+                        context={
+                          stats.avgBuyIn != null
+                            ? `${formatAmount(stats.rows.reduce((sum, r) => sum + r.buyIn, 0))} total`
+                            : undefined
+                        }
+                      />
                       <LedgerRow
                         label="Biggest win"
                         value={money(stats.biggestWin?.net)}
                         color={stats.biggestWin ? Colors.dark.success : undefined}
+                        context={gameContext(stats.biggestWin)}
                       />
                       <LedgerRow
                         label="Biggest loss"
                         value={money(stats.biggestLoss?.net)}
                         color={stats.biggestLoss ? Colors.dark.danger : undefined}
+                        context={gameContext(stats.biggestLoss)}
                       />
                     </>
                   )}
@@ -164,8 +213,18 @@ export default function PlayerStatsSheet({
                   {show('sheet.streaks') && (
                     <>
                       <SectionLabel label="Streaks" />
-                      <LedgerRow label="Longest win" value={formatStreak(stats.longestWinStreak)} />
-                      <LedgerRow label="Longest loss" value={formatStreak(stats.longestLossStreak)} />
+                      <LedgerRow
+                        label="Longest win"
+                        value={formatStreak(stats.longestWinStreak)}
+                        color={stats.longestWinStreak ? Colors.dark.success : undefined}
+                        context={streakRange(stats.rows, stats.longestWinStreak)}
+                      />
+                      <LedgerRow
+                        label="Longest loss"
+                        value={formatStreak(stats.longestLossStreak)}
+                        color={stats.longestLossStreak ? Colors.dark.danger : undefined}
+                        context={streakRange(stats.rows, stats.longestLossStreak)}
+                      />
                     </>
                   )}
 
@@ -270,11 +329,16 @@ const styles = StyleSheet.create({
   },
   ledgerRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 8,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#242424',
     backgroundColor: 'transparent',
   },
+  ledgerLeft: { flex: 1, marginRight: 12, backgroundColor: 'transparent' },
   ledgerLabel: { fontSize: 14, color: MUTED, backgroundColor: 'transparent' },
+  ledgerContext: { fontSize: 12, color: MUTED, marginTop: 2, backgroundColor: 'transparent' },
   ledgerValue: {
     fontSize: 14,
     fontWeight: '600',

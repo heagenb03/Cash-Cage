@@ -33,6 +33,9 @@ import PlayerStatsSheet from '@/components/PlayerStatsSheet';
 import { StyleSheet } from 'react-native';
 import { CARD_INSET } from '@/components/PlayerNetChart';
 import { PlayerStats, playerStats } from '@/utils/tableStats';
+import { Text as ThemedText, View as ThemedView } from '@/components/Themed';
+import Colors from '@/constants/Colors';
+import { formatShortDate } from '@/utils/formatUtils';
 
 const row = (gameId: string, gameName: string, date: Date, net: number) => ({
   gameId,
@@ -130,9 +133,10 @@ describe('PlayerStatsSheet', () => {
     const win = all.indexOf('Biggest win');
     const loss = all.indexOf('Biggest loss');
     expect(win).toBeGreaterThan(avg);
-    expect(loss).toBe(win + 2);
-    expect(all[win + 1]).toBe('$90');
-    expect(all[loss + 1]).toBe('$-40');
+    // Each row reads label, context line, value.
+    expect(loss).toBe(win + 3);
+    expect(all[win + 2]).toBe('$90');
+    expect(all[loss + 2]).toBe('$-40');
     expect(all).not.toContain('BIGGEST WIN');
   });
 
@@ -204,5 +208,98 @@ describe('PlayerStatsSheet', () => {
       await update(tree, { visible: true, name: 'Casey', stats: playerStats([], 'sp_c', 'USD') });
       expect(texts(tree.toJSON())).toEqual(['Casey', 'No completed games yet']);
     });
+  });
+});
+
+describe('PlayerStatsSheet stat rows', () => {
+  const rows4 = [
+    row('a', 'Opener', new Date(2026, 6, 18), -20),
+    row('b', 'Second', new Date(2026, 6, 22), 30),
+    row('c', 'Friday game with a very long name that should truncate', new Date(2026, 7, 4), 100),
+    row('d', 'Last', new Date(2026, 7, 24), 10),
+  ];
+  const full: PlayerStats = {
+    ...base,
+    games: 4,
+    rows: rows4,
+    avgNet: 30,
+    avgBuyIn: 50,
+    biggestWin: rows4[2],
+    biggestLoss: rows4[0],
+    longestWinStreak: { kind: 'up', length: 3, endIndex: 3 },
+    longestLossStreak: { kind: 'down', length: 1, endIndex: 0 },
+  };
+  const d = (i: number) => formatShortDate(rows4[i].date);
+  const textNodes = (r: ReactTestRenderer, value: string) =>
+    r.root.findAllByType(ThemedText).filter((n: any) => n.props.children === value);
+  const colorOf = (r: ReactTestRenderer, value: string) =>
+    StyleSheet.flatten(textNodes(r, value)[0].props.style).color;
+  const contexts = (s: PlayerStats) => [
+    'across 4 games',
+    '$200 total',
+    `${d(2)} · ${rows4[2].gameName}`,
+    `${d(0)} · Opener`,
+    `${d(1)} – ${d(3)}`,
+    d(0),
+  ];
+
+  it('averages and streak rows show their context lines', async () => {
+    const all = texts((await render(full)).toJSON());
+    expect(all).toEqual(expect.arrayContaining(contexts(full)));
+  });
+
+  it('a one-game player reads "across 1 game"', async () => {
+    const all = texts((await render({ ...full, games: 1 })).toJSON());
+    expect(all).toContain('across 1 game');
+    expect(all).not.toContain('across 1 games');
+  });
+
+  it('a length-1 streak shows one date, not a range', async () => {
+    const all = texts((await render(full)).toJSON());
+    expect(all).not.toContain(`${d(0)} – ${d(0)}`);
+    const i = all.indexOf('Longest loss');
+    expect(all[i + 1]).toBe(d(0));
+  });
+
+  it('Avg net is green when up, red when down, even grey at 0', async () => {
+    expect(colorOf(await render(full), '$30')).toBe(Colors.dark.success);
+    expect(colorOf(await render({ ...full, avgNet: -12 }), '$-12')).toBe(Colors.dark.danger);
+    expect(colorOf(await render({ ...full, avgNet: 0 }), '$0')).toBe('rgba(255,255,255,0.6)');
+  });
+
+  it('Longest win value is success green and Longest loss is danger red', async () => {
+    const r = await render(full);
+    expect(colorOf(r, 'W3')).toBe(Colors.dark.success);
+    expect(colorOf(r, 'L1')).toBe(Colors.dark.danger);
+  });
+
+  it('null rows show the dash with no context line and no color', async () => {
+    const r = await render({ ...base, biggestWin: null });
+    const all = texts(r.toJSON());
+    expect(all.some((t) => t.includes(' · ') || t.includes(' – '))).toBe(false);
+    expect(all.some((t) => t.startsWith('across ') || t.endsWith(' total'))).toBe(false);
+    const dashes = textNodes(r, '—');
+    expect(dashes.length).toBeGreaterThanOrEqual(6);
+    dashes.forEach((n: any) =>
+      expect(StyleSheet.flatten(n.props.style).color).toBe('rgba(255,255,255,0.92)'),
+    );
+  });
+
+  it('context lines are single-line', async () => {
+    const r = await render(full);
+    // The 1-game streak's context is a bare date, which a history row date also matches.
+    contexts(full).filter((c) => c !== d(0)).forEach((c) => {
+      const nodes = textNodes(r, c);
+      expect(nodes.length).toBeGreaterThan(0);
+      nodes.forEach((n: any) => expect(n.props.numberOfLines).toBe(1));
+    });
+  });
+
+  it('each ledger row has a hairline bottom divider', async () => {
+    const r = await render({ ...full, rows: [] });
+    const divided = r.root
+      .findAllByType(ThemedView)
+      .filter((n: any) => StyleSheet.flatten(n.props.style)?.borderBottomWidth === StyleSheet.hairlineWidth);
+    expect(divided).toHaveLength(6);
   });
 });
