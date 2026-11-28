@@ -25,23 +25,29 @@ async function main() {
   const uids = new Set(snap.docs.map((d) => d.id));
   for (const u of extra) uids.add(u);
 
-  const c = { pro: 0, free: 0, failed: 0, changed: 0, unchanged: 0 };
+  const c = { pro: 0, free: 0, failed: 0, missing: 0, error: 0, changed: 0, unchanged: 0 };
   for (const uid of uids) {
     const isPro = await lookupProEntitlement(uid, secret, new Date());
     if (isPro === null) { c.failed++; continue; }
     const tier = isPro ? 'pro' : 'free';
     if (isPro) c.pro++; else c.free++;
-    const ref = db.collection('users').doc(uid);
-    const stored = (await ref.get()).get('tier');
-    if (stored === tier) { c.unchanged++; continue; }
-    c.changed++;
-    if (write) await ref.update({ tier, tierUpdatedAt: FieldValue.serverTimestamp() });
+    try {
+      const ref = db.collection('users').doc(uid);
+      const doc = await ref.get();
+      if (!doc.exists) { c.missing++; continue; }
+      if (doc.get('tier') === tier) { c.unchanged++; continue; }
+      if (write) await ref.update({ tier, tierUpdatedAt: FieldValue.serverTimestamp() });
+      c.changed++;
+    } catch (e) {
+      c.error++;
+      console.error('doc error:', (e && e.code) || 'unknown');
+    }
   }
   console.log(
-    `targets=${uids.size} pro=${c.pro} free=${c.free} lookup-failed=${c.failed} ` +
-    `changed=${c.changed} unchanged=${c.unchanged} mode=${write ? 'write' : 'dry-run'}`
+    `targets=${uids.size} pro=${c.pro} free=${c.free} lookup-failed=${c.failed} missing=${c.missing} ` +
+    `error=${c.error} changed=${c.changed} unchanged=${c.unchanged} mode=${write ? 'write' : 'dry-run'}`
   );
-  return c.failed > 0 ? 1 : 0;
+  return c.failed > 0 || c.missing > 0 || c.error > 0 ? 1 : 0;
 }
 
 main().then(
