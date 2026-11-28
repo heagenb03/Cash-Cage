@@ -26,6 +26,7 @@ import {
 import { getCustomerManagementURL } from '@/services/revenueCatService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrency } from '@/contexts/CurrencyContext';
+import { useGame } from '@/contexts/GameContext';
 import CurrencyPickerModal from '@/components/CurrencyPickerModal';
 import CashUnitPickerModal from '@/components/CashUnitPickerModal';
 import SettlementModeDefaultPicker from '@/components/SettlementModeDefaultPicker';
@@ -146,7 +147,21 @@ export default function SettingsScreen() {
   // Modal state
   // ---------------------------------------------------------------------------
 
-  const { currency, setCurrency, meta, formatAmount } = useCurrency();
+  const { currency, currencyReady, setCurrency, meta, formatAmount } = useCurrency();
+  const { stampMissingCurrency } = useGame();
+
+  // Stamp the OLD currency on unstamped games before switching, so their
+  // amounts keep their meaning. A failed stamp must not block the change.
+  const handleCurrencySelect = async (code: CurrencyCode) => {
+    if (code !== currency && currencyReady) {
+      try {
+        await stampMissingCurrency(currency);
+      } catch (e) {
+        console.warn('stampMissingCurrency failed; continuing with currency change', e);
+      }
+    }
+    await setCurrency(code);
+  };
   const { defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, setDefaultCashUnit, setDefaultSettlementMode, setDefaultTolerance, setDefaultBuyIn } =
     useGameDefaults();
   const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
@@ -1006,7 +1021,7 @@ export default function SettingsScreen() {
       <CurrencyPickerModal
         visible={showCurrencyPicker}
         currentCode={currency}
-        onSelect={(code) => setCurrency(code)}
+        onSelect={handleCurrencySelect}
         onClose={() => setShowCurrencyPicker(false)}
       />
 

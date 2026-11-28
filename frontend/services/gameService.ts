@@ -241,6 +241,14 @@ export class GameService {
   }
 
   /**
+   * Returns copies of the games that have no `currency`, stamped with the given
+   * one. Games that already carry a currency are omitted. Inputs are never mutated.
+   */
+  static withMissingCurrency(games: Game[], currency: string): Game[] {
+    return games.filter(g => !g.currency).map(g => ({ ...g, currency }));
+  }
+
+  /**
    * Reopen a completed game for editing. Flips status back to active, clears
    * the cached settlement so the next completion re-solves from corrected
    * data, and clears statsCounted so the next completion re-counts profile

@@ -658,3 +658,43 @@ describe('GameService.hasRememberedBanker', () => {
     expect(GameService.hasRememberedBanker(game)).toBe(true);
   });
 });
+
+// ---- withMissingCurrency ----
+
+describe('GameService.withMissingCurrency', () => {
+  it('withMissingCurrency stamps only unstamped games', () => {
+    const games = [
+      createTestGame({ id: 'a' }),
+      createTestGame({ id: 'b', currency: 'EUR' }),
+      createTestGame({ id: 'c' }),
+    ];
+    const result = GameService.withMissingCurrency(games, 'USD');
+    expect(result.map(g => g.id)).toEqual(['a', 'c']);
+    expect(result.every(g => g.currency === 'USD')).toBe(true);
+  });
+
+  it('withMissingCurrency includes active and completed games', () => {
+    const games = [
+      createTestGame({ id: 'a', status: 'active' }),
+      createTestGame({ id: 'b', status: 'completed' }),
+    ];
+    expect(GameService.withMissingCurrency(games, 'USD')).toHaveLength(2);
+  });
+
+  it('withMissingCurrency does not mutate its input', () => {
+    const game = createTestGame({ id: 'a' });
+    const result = GameService.withMissingCurrency([game], 'USD');
+    expect(game.currency).toBeUndefined();
+    expect(result[0]).not.toBe(game);
+    expect(result[0].currency).toBe('USD');
+  });
+
+  it('withMissingCurrency includes games past the free history limit', () => {
+    const games = Array.from({ length: 12 }, (_, i) =>
+      createTestGame({ id: `g${i}`, status: 'completed' }),
+    );
+    const result = GameService.withMissingCurrency(games, 'USD');
+    expect(result).toHaveLength(12);
+    expect(result.map(g => g.id)).toEqual(expect.arrayContaining(['g10', 'g11']));
+  });
+});
