@@ -1,8 +1,5 @@
 import React, { useState, useCallback, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
-import { StyleSheet, FlatList, ListRenderItemInfo, TouchableOpacity, TextInput, Alert, Animated, Keyboard, LayoutAnimation, Platform, UIManager, useWindowDimensions } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-// Aliased to Reanimated because `Animated` on line 2 is react-native's own Animated API,
-// which this file still uses for the header's spring scale.
+import { StyleSheet, FlatList, ListRenderItemInfo, TouchableOpacity, TextInput, Alert, Keyboard, LayoutAnimation, Platform, UIManager, useWindowDimensions } from 'react-native';
 import Reanimated, {
   runOnJS,
   useSharedValue,
@@ -29,6 +26,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import PlayerCardActive from '@/components/PlayerCardActive';
 import PlayerCardCompleted from '@/components/PlayerCardCompleted';
 import SavedPickerRow from '@/components/SavedPickerRow';
+import ActiveHudSectionHeader from '@/components/ActiveHudSectionHeader';
 import Button from '@/components/Button';
 import ModalButton from '@/components/ModalButton';
 import PaywallModal from '@/components/PaywallModal';
@@ -77,85 +75,6 @@ const savedBadge = (p: SavedPlayer): string | null => {
   const label = getPaymentMethodMeta(method).label;
   return handle ? `${label} · ${formatHandleForDisplay(method, handle)}` : label;
 };
-
-export function HudSectionHeader({ label, onAction, actionIcon, accessibilityLabel, accessibilityHint }: { label: string; onAction?: () => void; actionIcon?: string; accessibilityLabel?: string; accessibilityHint?: string }) {
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const reduceMotion = useReduceMotion();
-
-  const animateScaleDown = useCallback((scaleValue: number = 0.945) => {
-    if (!reduceMotion) {
-      Animated.spring(scaleAnim, {
-        toValue: scaleValue,
-        tension: 300,
-        friction: 20,
-        useNativeDriver: true
-      }).start();
-    }
-  }, [reduceMotion, scaleAnim]);
-
-  const animateScaleUp = useCallback((velocity: number = 0) => {
-    if (!reduceMotion) {
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        tension: 200,
-        friction: 15,
-        velocity,
-        useNativeDriver: true
-      }).start();
-    }
-  }, [reduceMotion, scaleAnim]);
-
-  const handleTapSuccess = useCallback(() => {
-    if (onAction) {
-      onAction();
-    }
-  }, [onAction]);
-
-  const tapGesture = useMemo(() => Gesture.Tap()
-    .maxDuration(200)
-    .maxDistance(10)
-    .enabled(!!onAction)
-    .onBegin(() => {
-      runOnJS(animateScaleDown)(0.9);
-    })
-    .onFinalize((_, success) => {
-      if (success) {
-        runOnJS(handleTapSuccess)();
-        runOnJS(animateScaleUp)(-0.5);
-      } else {
-        runOnJS(animateScaleUp)(0);
-      }
-    }), [onAction, animateScaleDown, animateScaleUp, handleTapSuccess]);
-
-  return (
-    <View style={styles.hudHeader}>
-      <View style={styles.hudLines}>
-        <View style={styles.hudLine} />
-      </View>
-      <Text style={styles.hudLabel}>{label}</Text>
-      {onAction && actionIcon && (
-        <GestureDetector gesture={tapGesture}>
-          <Animated.View
-            style={[
-              styles.hudIconSlot,
-              !reduceMotion && { transform: [{ scale: scaleAnim }] }
-            ]}
-            accessible={true}
-            accessibilityRole="button"
-            accessibilityLabel={accessibilityLabel}
-            accessibilityHint={accessibilityHint}
-          >
-            <Ionicons
-              name={actionIcon as any}
-              size={22}
-              color="rgba(176,114,187,0.7)"
-            />
-          </Animated.View>
-        </GestureDetector>
-      )}
-    </View>
-  );
-}
 
 function EmptyState({ label, icon }: { label: string; icon: string }) {
   return (
@@ -724,7 +643,7 @@ export default function ActiveGameScreen() {
       switch (item.type) {
         case 'sectionHeader':
           return item.label === 'players' ? (
-            <HudSectionHeader
+            <ActiveHudSectionHeader
               label="Players"
               onAction={openAddPlayer}
               actionIcon="add-circle-outline"
@@ -733,7 +652,7 @@ export default function ActiveGameScreen() {
             />
           ) : (
             <View style={styles.completedSectionHeader}>
-              <HudSectionHeader label="Completed" />
+              <ActiveHudSectionHeader label="Completed" />
             </View>
           );
         case 'empty':
@@ -1656,7 +1575,7 @@ export default function ActiveGameScreen() {
 
       {/* Settlement / Settings */}
       <View style={styles.section}>
-        <HudSectionHeader
+        <ActiveHudSectionHeader
           label="Settings"
           onAction={toggleSettings}
           actionIcon={settingsExpanded ? 'chevron-up' : 'chevron-down'}
@@ -2515,47 +2434,6 @@ const styles = StyleSheet.create({
   section: {
     marginBottom: 28,
     backgroundColor: 'transparent',
-  },
-
-  // HUD section header
-  hudHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 14,
-    backgroundColor: 'transparent',
-  },
-  hudLines: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'transparent',
-  },
-  hudLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#2A2A2A',
-  },
-  hudLabel: {
-    fontSize: 11,
-    fontWeight: 'bold',
-    color: '#B072BB',
-    textTransform: 'uppercase',
-    letterSpacing: 3,
-    paddingHorizontal: 10,
-    backgroundColor: '#0A0A0A',
-    zIndex: 1,
-  },
-  hudIconSlot: {
-    position: 'absolute',
-    right: 0,
-    width: 32,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-    zIndex: 2,
-    backgroundColor: '#0A0A0A',
   },
 
   // Empty state
