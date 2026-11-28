@@ -10,10 +10,14 @@ jest.mock('react-native-web/dist/exports/Modal', () => ({
   default: ({ visible, children }: any) => (visible ? children : null),
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
-jest.mock('@/components/NetOverTimeChart', () => ({
+jest.mock('@/components/PlayerNetChart', () => ({
   __esModule: true,
-  default: 'NetOverTimeChart',
+  default: 'PlayerNetChart',
 }));
+jest.mock('react-native-gesture-handler', () => {
+  const { View } = require('react-native');
+  return { GestureHandlerRootView: View };
+});
 jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => ({ formatAmount: (n: number) => '$' + n }),
 }));
@@ -71,9 +75,49 @@ const base: PlayerStats = {
 };
 
 describe('PlayerStatsSheet', () => {
-  it('shows the four summary values', async () => {
+  it('tiles are GAMES, WIN RATE and STREAK; no NET tile', async () => {
+    const stats: PlayerStats = { ...base, currentStreak: { kind: 'up', length: 3, endIndex: 2 } };
+    const all = texts((await render(stats)).toJSON());
+    expect(all).toEqual(expect.arrayContaining(['GAMES', 'WIN RATE', 'STREAK', '9', '56%', 'W3']));
+    expect(all).not.toContain('NET');
+    expect(all).not.toContain('$145');
+  });
+
+  it('PlayerNetChart renders before the tiles and receives the oldest-first rows', async () => {
+    const rows = [
+      row('a', 'EarlyGame', new Date(2026, 9, 1), 10),
+      row('b', 'LateGame', new Date(2026, 9, 8), -5),
+    ];
+    const tree = await render({ ...base, games: 2, rows, runningNet: [10, 5] });
+    const chart = tree.root.findAllByType('PlayerNetChart' as any)[0];
+    expect(chart.props.rows).toEqual(rows);
+    const all = texts(tree.toJSON());
+    const json = JSON.stringify(tree.toJSON());
+    expect(json.indexOf('PlayerNetChart')).toBeGreaterThan(-1);
+    expect(json.indexOf('PlayerNetChart')).toBeLessThan(json.indexOf('GAMES'));
+    expect(all).toContain('GAMES');
+  });
+
+  it('Biggest win sits under Averages next to Biggest loss', async () => {
+    const stats: PlayerStats = {
+      ...base,
+      biggestLoss: row('g2', 'Bad One', new Date(2026, 9, 2), -40),
+    };
+    const all = texts((await render(stats)).toJSON());
+    const avg = all.indexOf('Averages');
+    const win = all.indexOf('Biggest win');
+    const loss = all.indexOf('Biggest loss');
+    expect(win).toBeGreaterThan(avg);
+    expect(loss).toBe(win + 2);
+    expect(all[win + 1]).toBe('$90');
+    expect(all[loss + 1]).toBe('$-40');
+    expect(all).not.toContain('BIGGEST WIN');
+  });
+
+  it('Streaks lists Longest win and Longest loss, not Current', async () => {
     const all = texts((await render(base)).toJSON());
-    expect(all).toEqual(expect.arrayContaining(['9', '$145', '56%', '$90']));
+    expect(all).toEqual(expect.arrayContaining(['Streaks', 'Longest win', 'Longest loss']));
+    expect(all).not.toContain('Current');
   });
 
   it('history is newest first', async () => {
@@ -90,20 +134,14 @@ describe('PlayerStatsSheet', () => {
     expect(all.indexOf('LateGame')).toBeLessThan(all.indexOf('EarlyGame'));
   });
 
-  it('null stats show dashes', async () => {
-    const all = texts((await render(playerStats([], 'sp_x', 'USD'))).toJSON());
-    expect(all).toContain('—');
-    expect(all).not.toContain('$0');
-  });
-
-  it('renders dashes when stats is null', async () => {
-    expect(texts((await render(null)).toJSON())).toContain('—');
-  });
-
-  it('null stats show a dash for GAMES, never 0', async () => {
+  it('null stats show only the name and "No completed games yet"', async () => {
     const all = texts((await render(null)).toJSON());
-    expect(all[all.indexOf('GAMES') + 1]).toBe('—');
-    expect(all).not.toContain('0');
+    expect(all).toEqual(['Alex', 'No completed games yet']);
+  });
+
+  it('0-game stats show only the name and "No completed games yet"', async () => {
+    const all = texts((await render(playerStats([], 'sp_x', 'USD'))).toJSON());
+    expect(all).toEqual(['Alex', 'No completed games yet']);
   });
 
   it('has no re-buys row', async () => {
