@@ -659,41 +659,65 @@ describe('GameService.hasRememberedBanker', () => {
   });
 });
 
-// ---- withMissingCurrency ----
+// ---- currencyChangeStamps ----
 
-describe('GameService.withMissingCurrency', () => {
-  it('withMissingCurrency stamps only unstamped games', () => {
-    const games = [
-      createTestGame({ id: 'a' }),
-      createTestGame({ id: 'b', currency: 'EUR' }),
-      createTestGame({ id: 'c' }),
-    ];
-    const result = GameService.withMissingCurrency(games, 'USD');
+describe('GameService.currencyChangeStamps', () => {
+  const done = (o: Partial<Game>) => createTestGame({ status: 'completed', ...o });
+
+  it('stamps only unstamped completed games with the OLD currency', () => {
+    const games = [done({ id: 'a' }), done({ id: 'b', currency: 'EUR' }), done({ id: 'c' })];
+    const result = GameService.currencyChangeStamps(games, 'USD', 'GBP');
     expect(result.map(g => g.id)).toEqual(['a', 'c']);
     expect(result.every(g => g.currency === 'USD')).toBe(true);
   });
 
-  it('withMissingCurrency includes active and completed games', () => {
-    const games = [
-      createTestGame({ id: 'a', status: 'active' }),
-      createTestGame({ id: 'b', status: 'completed' }),
-    ];
-    expect(GameService.withMissingCurrency(games, 'USD')).toHaveLength(2);
+  it('a stamped completed game is untouched', () => {
+    expect(GameService.currencyChangeStamps([done({ id: 'a', currency: 'USD' })], 'USD', 'GBP')).toEqual([]);
   });
 
-  it('withMissingCurrency does not mutate its input', () => {
-    const game = createTestGame({ id: 'a' });
-    const result = GameService.withMissingCurrency([game], 'USD');
-    expect(game.currency).toBeUndefined();
-    expect(result[0]).not.toBe(game);
-    expect(result[0].currency).toBe('USD');
-  });
-
-  it('withMissingCurrency includes games past the free history limit', () => {
-    const games = Array.from({ length: 12 }, (_, i) =>
-      createTestGame({ id: `g${i}`, status: 'completed' }),
+  it('an active game stamped with the old currency moves to the NEW one', () => {
+    const result = GameService.currencyChangeStamps(
+      [createTestGame({ id: 'a', status: 'active', currency: 'USD' })],
+      'USD',
+      'GBP',
     );
-    const result = GameService.withMissingCurrency(games, 'USD');
+    expect(result.map(g => [g.id, g.currency])).toEqual([['a', 'GBP']]);
+  });
+
+  it('an unstamped active game gets the NEW currency', () => {
+    const result = GameService.currencyChangeStamps(
+      [createTestGame({ id: 'a', status: 'active' }), createTestGame({ id: 'b', status: 'active', currency: '' as any })],
+      'USD',
+      'GBP',
+    );
+    expect(result.map(g => [g.id, g.currency])).toEqual([['a', 'GBP'], ['b', 'GBP']]);
+  });
+
+  it('an active game already in the new currency is omitted', () => {
+    expect(
+      GameService.currencyChangeStamps([createTestGame({ id: 'a', status: 'active', currency: 'GBP' })], 'USD', 'GBP'),
+    ).toEqual([]);
+  });
+
+  // Replaces "withMissingCurrency includes active and completed games": both are
+  // still covered in one pass, but each now follows its own rule.
+  it('covers active and completed games in one pass, each by its own rule', () => {
+    const games = [createTestGame({ id: 'a', status: 'active' }), done({ id: 'b' })];
+    const result = GameService.currencyChangeStamps(games, 'USD', 'GBP');
+    expect(result.map(g => [g.id, g.currency])).toEqual([['a', 'GBP'], ['b', 'USD']]);
+  });
+
+  it('does not mutate its input', () => {
+    const game = createTestGame({ id: 'a', status: 'active', currency: 'USD' });
+    const result = GameService.currencyChangeStamps([game], 'USD', 'GBP');
+    expect(game.currency).toBe('USD');
+    expect(result[0]).not.toBe(game);
+    expect(result[0].currency).toBe('GBP');
+  });
+
+  it('includes games past the free history limit', () => {
+    const games = Array.from({ length: 12 }, (_, i) => done({ id: `g${i}` }));
+    const result = GameService.currencyChangeStamps(games, 'USD', 'GBP');
     expect(result).toHaveLength(12);
     expect(result.map(g => g.id)).toEqual(expect.arrayContaining(['g10', 'g11']));
   });

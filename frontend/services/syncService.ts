@@ -496,9 +496,11 @@ export class SyncService {
   }
 
   /**
-   * Stamp `currency` onto every STORED game that has none, as one locked operation,
-   * and return the stamped games. Used before an account currency change (the old
-   * currency goes on the unstamped games so their amounts keep their meaning).
+   * Apply an account currency change to every STORED game, as one locked operation,
+   * and return the changed games. The rule is GameService.currencyAfterChange: active
+   * games take `newCurrency` (stamped or not); other unstamped games get
+   * `oldCurrency` so their amounts keep their meaning; stamped ones are untouched.
+   * Called before the account currency itself changes.
    *
    * One read-modify-write under the storage lock, not a saveGame per game: it reads
    * FRESH local storage, so a background merge or an edit that landed after any
@@ -512,14 +514,18 @@ export class SyncService {
    * lock, so its row can still be in storage here; stamping it would supersede the
    * delete and re-create the game in Firestore.
    */
-  static async stampMissingCurrency(uid: string | null, currency: string): Promise<Game[]> {
+  static async stampCurrencyForChange(
+    uid: string | null,
+    oldCurrency: string,
+    newCurrency: string,
+  ): Promise<Game[]> {
     const marked: string[] = [];
     const gens = new Map<string, number>();
     let stamped: Game[];
     try {
       stamped = await withStorageLock(async () => {
         const current = (await StorageService.loadGames()).map(deserializeSyncedAt);
-        const toStamp = GameService.withMissingCurrency(current, currency).filter(
+        const toStamp = GameService.currencyChangeStamps(current, oldCurrency, newCurrency).filter(
           g => !pendingDeletes.has(g.id),
         );
         if (toStamp.length === 0) return [];

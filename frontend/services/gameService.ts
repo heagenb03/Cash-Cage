@@ -241,11 +241,31 @@ export class GameService {
   }
 
   /**
-   * Returns copies of the games that have no `currency`, stamped with the given
-   * one. Games that already carry a currency are omitted. Inputs are never mutated.
+   * The currency a game should carry after the account currency changes from
+   * `oldCurrency` to `newCurrency`, or undefined when it should not change.
+   * - ACTIVE games take the new currency, stamped or not (product decision,
+   *   2026-11-28): a host who starts a game, sees "$" and switches to GBP means
+   *   that game to be in GBP, which the game screens already show.
+   * - Other games with no currency (an empty string counts as none) get the OLD
+   *   one, so their amounts keep their meaning. Stamped ones are left alone.
    */
-  static withMissingCurrency(games: Game[], currency: string): Game[] {
-    return games.filter(g => !g.currency).map(g => ({ ...g, currency }));
+  static currencyAfterChange(game: Game, oldCurrency: string, newCurrency: string): string | undefined {
+    if (game.status === 'active') return game.currency === newCurrency ? undefined : newCurrency;
+    return game.currency ? undefined : oldCurrency;
+  }
+
+  /**
+   * Copies of the games whose currency changes on an account currency change
+   * (see currencyAfterChange), carrying their new currency. Games that keep theirs
+   * are omitted. Inputs are never mutated.
+   */
+  static currencyChangeStamps(games: Game[], oldCurrency: string, newCurrency: string): Game[] {
+    const out: Game[] = [];
+    for (const g of games) {
+      const currency = GameService.currencyAfterChange(g, oldCurrency, newCurrency);
+      if (currency !== undefined) out.push({ ...g, currency });
+    }
+    return out;
   }
 
   /**

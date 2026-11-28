@@ -15,7 +15,8 @@ interface GameContextType {
   createGame: (name: string) => Promise<Game>;
   setActiveGame: (gameId: string | null) => void;
   updateGame: (game: Game) => Promise<void>;
-  stampMissingCurrency: (currency: string) => Promise<number>;
+  /** Applies an account currency change to stored games (see SyncService.stampCurrencyForChange). */
+  stampCurrencyForChange: (oldCurrency: string, newCurrency: string) => Promise<number>;
   deleteGame: (gameId: string) => Promise<void>;
   refreshGames: () => Promise<void>;
 }
@@ -192,17 +193,21 @@ export function GameProvider({ children }: { children: ReactNode }) {
     await SyncService.saveGame(uid, freshGame);
   }, [uid]);
 
-  // Stamps every stored game that has no currency with `currency` (the OLD one,
-  // called before the account currency changes). SyncService does the work as one
-  // locked read-modify-write over FRESH storage, so a background merge or an edit
-  // that landed after any in-memory snapshot is kept. The result is folded into
-  // state by id with functional updaters: only games still lacking a currency
-  // gain it, and nothing else in state is replaced.
-  const stampMissingCurrency = useCallback(async (stampCurrency: string): Promise<number> => {
-    const stamped = await SyncService.stampMissingCurrency(uid, stampCurrency);
+  // Called before the account currency changes: active games take the NEW
+  // currency, other unstamped games the OLD one (GameService.currencyAfterChange).
+  // SyncService does the work as one locked read-modify-write over FRESH storage,
+  // so a background merge or an edit that landed after any in-memory snapshot is
+  // kept. The result is folded into state by id with functional updaters, applying
+  // the same rule to the in-memory copy; nothing else in state is replaced.
+  const stampCurrencyForChange = useCallback(async (oldCurrency: string, newCurrency: string): Promise<number> => {
+    const stamped = await SyncService.stampCurrencyForChange(uid, oldCurrency, newCurrency);
     if (stamped.length === 0) return 0;
     const ids = new Set(stamped.map(g => g.id));
-    const apply = (g: Game): Game => (!g.currency && ids.has(g.id) ? { ...g, currency: stampCurrency } : g);
+    const apply = (g: Game): Game => {
+      if (!ids.has(g.id)) return g;
+      const currency = GameService.currencyAfterChange(g, oldCurrency, newCurrency);
+      return currency === undefined ? g : { ...g, currency };
+    };
     setGames(prev => prev.map(apply));
     setActiveGameState(prev => (prev ? apply(prev) : prev));
     return stamped.length;
@@ -236,7 +241,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         createGame,
         setActiveGame,
         updateGame,
-        stampMissingCurrency,
+        stampCurrencyForChange,
         deleteGame,
         refreshGames,
       }}

@@ -60,7 +60,7 @@ describe('tableStats host', () => {
     expect(resolveGameCurrency(makeGame({ id: 'a', currency: 'EUR' }), 'GBP')).toBe('EUR');
   });
 
-  it('resolveGameCurrency treats an empty-string currency as missing, like withMissingCurrency', () => {
+  it('resolveGameCurrency treats an empty-string currency as missing, like currencyAfterChange', () => {
     expect(resolveGameCurrency(makeGame({ id: 'a', currency: '' as any }), 'GBP')).toBe('GBP');
   });
 

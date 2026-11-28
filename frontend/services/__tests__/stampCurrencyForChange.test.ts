@@ -55,10 +55,10 @@ beforeEach(async () => {
   (isFirestoreOfflineError as jest.Mock).mockReturnValue(false);
 });
 
-describe('SyncService.stampMissingCurrency', () => {
+describe('SyncService.stampCurrencyForChange', () => {
   it('stamps only games with no currency and leaves stamped ones alone', async () => {
     await StorageService.saveGames([game('a'), game('b', { currency: 'EUR' }), game('c', { currency: '' as any })]);
-    const stamped = await SyncService.stampMissingCurrency(UID, 'USD');
+    const stamped = await SyncService.stampCurrencyForChange(UID, 'USD', 'JPY');
     expect(stamped.map(g => g.id).sort()).toEqual(['a', 'c']);
     const byId = new Map((await StorageService.loadGames()).map(g => [g.id, g]));
     expect(byId.get('a')!.currency).toBe('USD');
@@ -70,7 +70,7 @@ describe('SyncService.stampMissingCurrency', () => {
 
   it('stamps every stored game, including ones past index 10', async () => {
     await StorageService.saveGames(Array.from({ length: 14 }, (_, i) => game(`g${i}`)));
-    const stamped = await SyncService.stampMissingCurrency(UID, 'GBP');
+    const stamped = await SyncService.stampCurrencyForChange(UID, 'GBP', 'JPY');
     expect(stamped).toHaveLength(14);
     const stored = await StorageService.loadGames();
     expect(stored.every(g => g.currency === 'GBP')).toBe(true);
@@ -81,7 +81,7 @@ describe('SyncService.stampMissingCurrency', () => {
     await StorageService.saveGames([game('a')]);
     (isFirestoreOfflineError as jest.Mock).mockReturnValue(true);
     (saveGameToFirestore as jest.Mock).mockRejectedValue(Object.assign(new Error('offline'), { code: 'unavailable' }));
-    await SyncService.stampMissingCurrency(UID, 'USD');
+    await SyncService.stampCurrencyForChange(UID, 'USD', 'JPY');
     await flush();
     expect((await StorageService.loadGames())[0].currency).toBe('USD');
     // The marker is kept for the outbox, exactly as a rejected saveGame keeps it.
@@ -94,7 +94,7 @@ describe('SyncService.stampMissingCurrency', () => {
     // in-memory snapshot was taken. The stamp must not revert it.
     await SyncService.saveGame(UID, game('a', { name: 'Renamed', players: [{ id: 'A', name: 'Alice' }, { id: 'B', name: 'Bob' }] }));
     await flush();
-    await SyncService.stampMissingCurrency(UID, 'USD');
+    await SyncService.stampCurrencyForChange(UID, 'USD', 'JPY');
     const stored = (await StorageService.loadGames())[0];
     expect(stored.name).toBe('Renamed');
     expect(stored.players.map(p => p.id)).toEqual(['A', 'B']);
@@ -109,7 +109,7 @@ describe('SyncService.stampMissingCurrency', () => {
     const T2 = new Date('2026-07-02T00:00:00Z');
     await StorageService.saveGames([game('a', { syncedAt: T1 }), game('b', { syncedAt: T1 })]);
     (saveGameToFirestore as jest.Mock).mockReturnValue(new Promise<void>(() => {})); // in flight
-    await SyncService.stampMissingCurrency(UID, 'USD');
+    await SyncService.stampCurrencyForChange(UID, 'USD', 'JPY');
     expect((await StorageService.loadPendingMutations()).saves.sort()).toEqual(['a', 'b']);
 
     let resolveFetch!: (games: Game[]) => void;
@@ -126,7 +126,7 @@ describe('SyncService.stampMissingCurrency', () => {
 
   it('releases the markers once Firestore confirms', async () => {
     await StorageService.saveGames([game('a')]);
-    await SyncService.stampMissingCurrency(UID, 'USD');
+    await SyncService.stampCurrencyForChange(UID, 'USD', 'JPY');
     await flush();
     expect((await StorageService.loadPendingMutations()).saves).toEqual([]);
   });
@@ -137,7 +137,7 @@ describe('SyncService.stampMissingCurrency', () => {
     let release!: () => void;
     const gate = new Promise<void>(res => { release = res; });
     const held = withStorageLock(() => gate);
-    const stampP = SyncService.stampMissingCurrency(UID, 'USD');
+    const stampP = SyncService.stampCurrencyForChange(UID, 'USD', 'JPY');
     const deleteP = SyncService.deleteGame(UID, 'b'); // marks pendingDeletes synchronously
     release();
     await held;
@@ -155,7 +155,7 @@ describe('SyncService.stampMissingCurrency', () => {
     const T2 = new Date('2026-07-02T00:00:00Z');
     await StorageService.saveGames([game('a', { syncedAt: T1 })]);
     const spy = jest.spyOn(StorageService, 'saveGames').mockRejectedValueOnce(new Error('disk full'));
-    await expect(SyncService.stampMissingCurrency(UID, 'USD')).rejects.toThrow('disk full');
+    await expect(SyncService.stampCurrencyForChange(UID, 'USD', 'JPY')).rejects.toThrow('disk full');
     spy.mockRestore();
     expect(saveGameToFirestore).not.toHaveBeenCalled();
 
@@ -168,7 +168,7 @@ describe('SyncService.stampMissingCurrency', () => {
 
   it('signed out: stamps locally and writes nothing to Firestore', async () => {
     await StorageService.saveGames([game('a')]);
-    const stamped = await SyncService.stampMissingCurrency(null, 'USD');
+    const stamped = await SyncService.stampCurrencyForChange(null, 'USD', 'JPY');
     expect(stamped).toHaveLength(1);
     expect((await StorageService.loadGames())[0].currency).toBe('USD');
     await flush();
@@ -178,8 +178,51 @@ describe('SyncService.stampMissingCurrency', () => {
   it('nothing to stamp: no write at all', async () => {
     await StorageService.saveGames([game('a', { currency: 'EUR' })]);
     const spy = jest.spyOn(StorageService, 'saveGames');
-    expect(await SyncService.stampMissingCurrency(UID, 'USD')).toEqual([]);
+    expect(await SyncService.stampCurrencyForChange(UID, 'USD', 'JPY')).toEqual([]);
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
+  });
+
+  // --- I5 (product decision 2026-11-28): active games take the NEW currency ---
+
+  it('moves an active game stamped with the old currency to the new one', async () => {
+    await StorageService.saveGames([game('live', { status: 'active', currency: 'USD' })]);
+    const stamped = await SyncService.stampCurrencyForChange(UID, 'USD', 'GBP');
+    expect(stamped.map(g => [g.id, g.currency])).toEqual([['live', 'GBP']]);
+    expect((await StorageService.loadGames())[0].currency).toBe('GBP');
+    await flush();
+    expect(savedIds()).toEqual(['live']);
+  });
+
+  it('gives an unstamped active game the new currency', async () => {
+    await StorageService.saveGames([game('live', { status: 'active' })]);
+    await SyncService.stampCurrencyForChange(UID, 'USD', 'GBP');
+    expect((await StorageService.loadGames())[0].currency).toBe('GBP');
+  });
+
+  it('gives an unstamped completed game the old currency, and leaves a stamped one untouched', async () => {
+    await StorageService.saveGames([
+      game('old', { status: 'completed' }),
+      game('kept', { status: 'completed', currency: 'EUR' }),
+    ]);
+    const stamped = await SyncService.stampCurrencyForChange(UID, 'USD', 'GBP');
+    expect(stamped.map(g => g.id)).toEqual(['old']);
+    const byId = new Map((await StorageService.loadGames()).map(g => [g.id, g]));
+    expect(byId.get('old')!.currency).toBe('USD');
+    expect(byId.get('kept')!.currency).toBe('EUR');
+    await flush();
+    expect(savedIds()).toEqual(['old']);
+  });
+
+  it('marks a moved active game pending, so a newer remote in the old currency cannot revert it', async () => {
+    const T1 = new Date('2026-07-01T00:00:00Z');
+    const T2 = new Date('2026-07-02T00:00:00Z');
+    await StorageService.saveGames([game('live', { status: 'active', currency: 'USD', syncedAt: T1 })]);
+    (saveGameToFirestore as jest.Mock).mockReturnValue(new Promise<void>(() => {}));
+    await SyncService.stampCurrencyForChange(UID, 'USD', 'GBP');
+    (fetchGamesFromFirestore as jest.Mock).mockResolvedValue([game('live', { status: 'active', currency: 'USD', syncedAt: T2 })]);
+    await SyncService.loadGames(UID, () => {});
+    await flush();
+    expect((await StorageService.loadGames())[0].currency).toBe('GBP');
   });
 });

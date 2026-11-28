@@ -149,7 +149,7 @@ export default function SettingsScreen() {
   // ---------------------------------------------------------------------------
 
   const { currency, currencyReady, setCurrency, meta, formatAmount } = useCurrency();
-  const { stampMissingCurrency, loading: gamesLoading } = useGame();
+  const { stampCurrencyForChange, loading: gamesLoading } = useGame();
   const currencyChangeReady = canChangeCurrency(gamesLoading, currencyReady);
   const { defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, setDefaultCashUnit, setDefaultSettlementMode, setDefaultTolerance, setDefaultBuyIn } =
     useGameDefaults();
@@ -213,21 +213,22 @@ export default function SettingsScreen() {
   // Action handlers
   // ---------------------------------------------------------------------------
 
-  // Stamp the OLD currency on unstamped games before switching, so their
-  // amounts keep their meaning. A failed stamp must not block the change.
+  // Before switching: unstamped finished games get the OLD currency so their
+  // amounts keep their meaning, and active games move to the NEW one. A failed
+  // stamp must not block the change.
   // No-op until games have loaded and the currency is real (the row is disabled
   // then too; this covers a picker opened just before readiness dropped).
   const handleCurrencySelect = useCallback(async (code: CurrencyCode) => {
     if (!currencyChangeReady) return;
     if (code !== currency) {
       try {
-        await stampMissingCurrency(currency);
+        await stampCurrencyForChange(currency, code);
       } catch (e) {
-        console.warn('stampMissingCurrency failed; continuing with currency change', e);
+        console.warn('stampCurrencyForChange failed; continuing with currency change', e);
       }
     }
     await setCurrency(code);
-  }, [currencyChangeReady, currency, stampMissingCurrency, setCurrency]);
+  }, [currencyChangeReady, currency, stampCurrencyForChange, setCurrency]);
 
   const handleSaveName = useCallback(async () => {
     const trimmed = nameInput.trim();

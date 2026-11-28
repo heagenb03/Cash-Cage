@@ -7,7 +7,7 @@ export const round2 = (x: number): number => Math.round(x * 100) / 100 || 0;
 
 /**
  * A game's currency, or the account's when it has none. `||`, not `??`: an empty
- * string counts as missing, exactly as GameService.withMissingCurrency treats it.
+ * string counts as missing, exactly as GameService.currencyAfterChange treats it.
  */
 export function resolveGameCurrency(game: Game, accountCurrency: string): string {
   return game.currency || accountCurrency;
