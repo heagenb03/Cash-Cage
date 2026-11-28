@@ -5,8 +5,12 @@ import { Game } from '@/types/game';
 /** Rounds to 2 dp. `|| 0` keeps float noise from returning -0 (renders "-$0"). */
 export const round2 = (x: number): number => Math.round(x * 100) / 100 || 0;
 
+/**
+ * A game's currency, or the account's when it has none. `||`, not `??`: an empty
+ * string counts as missing, exactly as GameService.withMissingCurrency treats it.
+ */
 export function resolveGameCurrency(game: Game, accountCurrency: string): string {
-  return game.currency ?? accountCurrency;
+  return game.currency || accountCurrency;
 }
 
 function ms(value: Date | string | number | undefined | null): number {

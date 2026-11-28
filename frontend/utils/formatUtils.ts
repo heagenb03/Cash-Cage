@@ -20,6 +20,15 @@ export const formatMonthYear = (date: Date, locale = 'en-US'): string => {
 };
 
 /**
+ * Date only, en-US short form (e.g. "Jan 5, 2026"), matching GameCard and the
+ * active screen. An invalid date returns `invalidFallback`.
+ */
+export const formatShortDate = (date: Date, invalidFallback = ''): string => {
+  if (isNaN(date.getTime())) return invalidFallback;
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+/**
  * Returns color based on net balance value
  * @param netBalance - The player's net balance (positive = profit, negative = loss)
  * @returns Hex color string

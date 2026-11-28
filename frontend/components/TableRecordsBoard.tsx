@@ -4,7 +4,7 @@ import { Text, View } from '@/components/Themed';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { isStatLocked } from '@/utils/statGate';
-import { netBalanceDisplay } from '@/utils/formatUtils';
+import { formatShortDate, netBalanceDisplay } from '@/utils/formatUtils';
 import type { RecordId, TableRecord } from '@/utils/tableStats';
 
 const LABELS: Record<RecordId, string> = {
@@ -28,12 +28,6 @@ const SIGNED: ReadonlySet<RecordId> = new Set<RecordId>([
 
 const GREEN = '#00D66F';
 const RED = '#FF3B5C';
-
-// Single-game records show their date, formatted as PlayerStatsSheet does.
-const formatDate = (d: Date): string =>
-  isNaN(d.getTime())
-    ? ''
-    : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 interface Props {
   records: TableRecord[];
@@ -79,7 +73,7 @@ export default function TableRecordsBoard({ records, onPressPlayer }: Props) {
                 <Text style={[styles.value, valueColor(r) ? { color: valueColor(r) } : null]}>
                   {valueText(r)}
                 </Text>
-                {r.date ? <Text style={styles.date}>{formatDate(r.date)}</Text> : null}
+                {r.date ? <Text style={styles.date}>{formatShortDate(r.date)}</Text> : null}
               </View>
             </View>
           </View>

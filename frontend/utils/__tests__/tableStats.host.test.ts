@@ -60,6 +60,10 @@ describe('tableStats host', () => {
     expect(resolveGameCurrency(makeGame({ id: 'a', currency: 'EUR' }), 'GBP')).toBe('EUR');
   });
 
+  it('resolveGameCurrency treats an empty-string currency as missing, like withMissingCurrency', () => {
+    expect(resolveGameCurrency(makeGame({ id: 'a', currency: '' as any }), 'GBP')).toBe('GBP');
+  });
+
   it('hostStats counts completed games of every currency and ignores active ones', () => {
     const games = [
       potGame('a', 10, { currency: 'USD' }),

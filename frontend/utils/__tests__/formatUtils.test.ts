@@ -1,4 +1,4 @@
-import { getNetBalanceColor, netBalanceDisplay, formatStatNumber } from '../formatUtils';
+import { getNetBalanceColor, netBalanceDisplay, formatStatNumber, formatShortDate } from '../formatUtils';
 
 describe('getNetBalanceColor', () => {
   it('returns green (#4CAF50) for positive balance', () => {
@@ -60,5 +60,16 @@ describe('formatStatNumber', () => {
     // 999950 / 1000 = 999.95, .toFixed(1) = "1000.0" -> "1000k".
     // Same defect class the currency formatter already fixed.
     expect(formatStatNumber(999_950)).toBe('1M');
+  });
+});
+
+describe('formatShortDate', () => {
+  it('formats a date as en-US short month, day and year', () => {
+    expect(formatShortDate(new Date(2026, 0, 5))).toBe('Jan 5, 2026');
+  });
+
+  it('returns the fallback for an invalid date (empty by default)', () => {
+    expect(formatShortDate(new Date('nope'))).toBe('');
+    expect(formatShortDate(new Date('nope'), '—')).toBe('—');
   });
 });

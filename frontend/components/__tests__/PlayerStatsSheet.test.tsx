@@ -101,4 +101,10 @@ describe('PlayerStatsSheet', () => {
   it('renders dashes when stats is null', async () => {
     expect(texts((await render(null)).toJSON())).toContain('—');
   });
+
+  it('null stats show a dash for GAMES, never 0', async () => {
+    const all = texts((await render(null)).toJSON());
+    expect(all[all.indexOf('GAMES') + 1]).toBe('—');
+    expect(all).not.toContain('0');
+  });
 });

@@ -14,6 +14,7 @@ import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { isStatLocked, StatId } from '@/utils/statGate';
 import { outcomeOf, PlayerStats, Streak } from '@/utils/tableStats';
+import { formatShortDate } from '@/utils/formatUtils';
 
 const DASH = '—';
 const MUTED = 'rgba(255,255,255,0.5)';
@@ -29,10 +30,7 @@ interface PlayerStatsSheetProps {
   isPro: boolean;
 }
 
-const formatDate = (d: Date): string =>
-  isNaN(d.getTime())
-    ? DASH
-    : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const formatDate = (d: Date): string => formatShortDate(d, DASH);
 
 const formatStreak = (s: Streak | null): string =>
   s ? `${s.kind === 'up' ? 'W' : 'L'}${s.length}` : DASH;
@@ -115,7 +113,7 @@ export default function PlayerStatsSheet({
 
             {show('sheet.summary') && (
               <View style={styles.grid}>
-                <Tile label="GAMES" value={String(stats?.games ?? 0)} />
+                <Tile label="GAMES" value={stats ? String(stats.games) : DASH} />
                 <Tile
                   label="NET"
                   value={played ? money(stats!.net) : DASH}
