@@ -6,6 +6,7 @@ import { SyncService } from '@/services/syncService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { useGameDefaults } from '@/contexts/GameDefaultsContext';
+import { useCurrency } from '@/contexts/CurrencyContext';
 
 interface GameContextType {
   games: Game[];
@@ -28,6 +29,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { isOnline } = useNetwork();
   const { defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn } = useGameDefaults();
+  const { currency } = useCurrency();
   const uid = user?.uid ?? null;
   const abortRef = useRef<AbortController | null>(null);
   const prevUidRef = useRef<string | null | undefined>(undefined); // undefined = not yet initialized
@@ -158,13 +160,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
       settlementMode: defaultSettlementMode,
       tolerance: defaultTolerance,
       buyIn: defaultBuyIn,
+      currency,
     });
     setGames(prev => [...prev, newGame]);
     await SyncService.saveGame(uid, newGame);
     setActiveGameState(newGame);
     await StorageService.saveActiveGameId(newGame.id);
     return newGame;
-  }, [uid, defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn]);
+  }, [uid, defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, currency]);
 
   const setActiveGame = useCallback(async (gameId: string | null) => {
     if (gameId) {

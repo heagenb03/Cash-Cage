@@ -256,7 +256,13 @@ export class GameService {
 
   static createGame(
     name: string,
-    defaults?: { cashUnit?: number; settlementMode?: 'optimal' | 'banker'; tolerance?: number; buyIn?: number },
+    defaults?: {
+      cashUnit?: number;
+      settlementMode?: 'optimal' | 'banker';
+      tolerance?: number;
+      buyIn?: number;
+      currency?: string;
+    },
   ): Game {
     const game: Game = {
       id: `game_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -277,6 +283,7 @@ export class GameService {
     // 0 means "off", which is what an absent field already means — stamp only
     // a live default so stored games don't accumulate inert zeros.
     if (defaults?.buyIn !== undefined && defaults.buyIn > 0) game.defaultBuyIn = defaults.buyIn;
+    if (defaults?.currency !== undefined) game.currency = defaults.currency;
     return game;
   }
 

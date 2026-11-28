@@ -42,6 +42,12 @@ interface CurrencyContextType {
    * 2026-08-10-compact-amount-formatting-design.md.
    */
   formatAmountCompactScaled: (value: number) => string;
+  /**
+   * True once the currency for the CURRENT account has been resolved (userDoc or
+   * local copy). False while signed out, before the first resolution, and right
+   * after an account switch. Consumers that stamp or aggregate by currency wait on it.
+   */
+  currencyReady: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -61,6 +67,11 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   // an amount in a currency belonging to a different account. Keyed on `uid`
   // alone — `userDoc` gets a new identity on every Firestore snapshot for the
   // same user and goes transiently null while offline.
+  // The uid whose currency load() has resolved. Compared with `uid` so an account
+  // switch reads as not ready without any reset.
+  const [readyUid, setReadyUid] = useState<string | undefined>(undefined);
+  const currencyReady = uid != null && readyUid === uid;
+
   const lastUidRef = useRef<string | undefined>(uid);
   if (lastUidRef.current !== uid) {
     lastUidRef.current = uid;
@@ -79,6 +90,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       const resolved = resolveEnumPref<CurrencyCode>(userDoc?.currency, stored, CURRENCY_CODES);
       setCurrencyState(resolved ?? DEFAULT_CURRENCY);
+      setReadyUid(uid);
       // Keep an offline copy of a doc-supplied currency for this account — see
       // seedPrefIfAbsent for why purging the legacy key needs this to be lossless.
       await seedPrefIfAbsent(PREF_KEYS.currency, uid, stored, resolved);
@@ -125,6 +137,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
         formatAmount,
         formatAmountCompact,
         formatAmountCompactScaled,
+        currencyReady,
       }}
     >
       {children}

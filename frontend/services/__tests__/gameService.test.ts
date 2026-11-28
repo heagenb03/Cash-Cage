@@ -17,6 +17,16 @@ function createTestGame(overrides: Partial<Game> = {}): Game {
 // ---- createGame ----
 
 describe('GameService.createGame', () => {
+  it('createGame stamps the given currency', () => {
+    const game = GameService.createGame('Test', { currency: 'EUR' });
+    expect(game.currency).toBe('EUR');
+  });
+
+  it('createGame without a currency leaves it unset', () => {
+    const game = GameService.createGame('Test');
+    expect('currency' in game).toBe(false);
+  });
+
   it('creates a game with the given name', () => {
     const game = GameService.createGame('Friday Night Poker');
     expect(game.name).toBe('Friday Night Poker');
