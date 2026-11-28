@@ -440,6 +440,9 @@ export class SyncService {
    * Firestore if the user is signed in.
    */
   static async saveGame(uid: string | null, game: Game): Promise<void> {
+    // Captured synchronously after the supersede below, BEFORE any await: a later
+    // supersede during the storage lock must not move this send onto a newer generation.
+    let gen = 0;
     if (uid) {
       markerUid = uid;
       markPending(pendingSaves, game.id);
@@ -452,6 +455,7 @@ export class SyncService {
         outboxIds.delete(game.id);
         bumpGeneration(game.id);
       }
+      gen = currentGeneration(game.id);
     }
 
     // Read current local state, patch the target game, write back
@@ -477,7 +481,6 @@ export class SyncService {
 
     // Fire-and-forget Firestore write
     if (uid) {
-      const gen = currentGeneration(game.id);
       saveGameToFirestore(uid, game)
         .then(
           () => (currentGeneration(game.id) === gen ? releasePending(pendingSaves, game.id) : undefined),
@@ -516,6 +519,8 @@ export class SyncService {
    * whether or not the TTL sweeper ever removes the document.
    */
   static async deleteGame(uid: string | null, gameId: string, shareId?: string): Promise<void> {
+    // Captured synchronously after the supersede below, before any await (see saveGame).
+    let gen = 0;
     if (uid) {
       markerUid = uid;
       markPending(pendingDeletes, gameId);
@@ -526,6 +531,7 @@ export class SyncService {
         outboxIds.delete(gameId);
         bumpGeneration(gameId);
       }
+      gen = currentGeneration(gameId);
       // Marked BEFORE the local write so the persistPending() inside the lock below
       // carries it to disk in the same pass as the game marker.
       if (shareId) pendingSharedDeletes.add(shareId);
@@ -548,7 +554,6 @@ export class SyncService {
     }
 
     if (uid) {
-      const gen = currentGeneration(gameId);
       deleteGameFromFirestore(uid, gameId)
         .then(
           () => (currentGeneration(gameId) === gen ? releasePending(pendingDeletes, gameId) : undefined),

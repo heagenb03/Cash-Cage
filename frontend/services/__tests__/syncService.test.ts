@@ -1410,6 +1410,57 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     expect(await savedMarkers()).toEqual([]);
   });
 
+  it('a send whose storage write finishes after later supersedes keeps its own generation (bug-439)', async () => {
+    let resolveA!: () => void;
+    let resolveB!: () => void;
+    (saveGameToFirestore as jest.Mock)
+      .mockReturnValueOnce(new Promise<void>(res => { resolveA = res; }))
+      .mockReturnValueOnce(new Promise<void>(res => { resolveB = res; }));
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+
+    // Not awaited one by one: the supersedes run before A's storage lock finishes.
+    const pA = SyncService.saveGame(UID, game);
+    const pD = SyncService.deleteGame(UID, 'game1');
+    const pB = SyncService.saveGame(UID, { ...game, name: 'Back' } as Game);
+    await Promise.all([pA, pD, pB]);
+    await settle();
+
+    resolveA();
+    await settle();
+    expect(await savedMarkers()).toEqual(['game1']);
+
+    resolveB();
+    await settle();
+    expect(await savedMarkers()).toEqual([]);
+  });
+
+  it('a late reject of a superseded save is not re-queued over a re-save (bug-439)', async () => {
+    let rejectA!: (e: unknown) => void;
+    let resolveB!: () => void;
+    (saveGameToFirestore as jest.Mock)
+      .mockReturnValueOnce(new Promise<void>((_, rej) => { rejectA = rej; }))
+      .mockReturnValueOnce(new Promise<void>(res => { resolveB = res; }))
+      .mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+
+    await SyncService.saveGame(UID, game);                                  // A, held
+    await SyncService.deleteGame(UID, 'game1');                             // supersedes A
+    await settle();
+    await SyncService.saveGame(UID, { ...game, name: 'Back' } as Game);     // B, held
+    await settle();
+
+    rejectA(denied());                                                      // late reject of A
+    await settle();
+    await advance(30_000);
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(2);                   // no stale retry
+    expect(await savedMarkers()).toEqual(['game1']);
+
+    resolveB();
+    await settle();
+    expect(await savedMarkers()).toEqual([]);
+  });
+
   it('a late ack of a superseded delete does not release a re-delete (bug-439 mirror)', async () => {
     let resolveD1!: () => void;
     let resolveD2!: () => void;
