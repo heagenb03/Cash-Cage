@@ -4,30 +4,9 @@ import { Text, View } from '@/components/Themed';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { isStatLocked } from '@/utils/statGate';
-import { formatShortDate, netBalanceDisplay } from '@/utils/formatUtils';
-import type { RecordId, TableRecord } from '@/utils/tableStats';
-
-const LABELS: Record<RecordId, string> = {
-  biggestNight: 'BIGGEST NIGHT',
-  worstNight: 'WORST NIGHT',
-  upMost: 'UP THE MOST',
-  downMost: 'DOWN THE MOST',
-  mostGames: 'MOST GAMES',
-  hotStreak: 'HOT STREAK',
-  coldStreak: 'COLD STREAK',
-  biggestBuyIn: 'BIGGEST BUY-IN',
-  sharpest: 'SHARPEST',
-};
-
-const SIGNED: ReadonlySet<RecordId> = new Set<RecordId>([
-  'biggestNight',
-  'worstNight',
-  'upMost',
-  'downMost',
-]);
-
-const GREEN = '#00D66F';
-const RED = '#FF3B5C';
+import { formatShortDate } from '@/utils/formatUtils';
+import { RECORD_LABELS, formatRecordValue, recordValueColor } from '@/utils/recordFormat';
+import type { TableRecord } from '@/utils/tableStats';
 
 interface Props {
   records: TableRecord[];
@@ -38,25 +17,16 @@ export default function TableRecordsBoard({ records, onPressPlayer }: Props) {
   const { formatAmount, formatAmountCompact } = useCurrency();
   const { isPro } = useAuth();
 
-  const valueText = (r: TableRecord): string => {
-    if (SIGNED.has(r.id)) return netBalanceDisplay(r.value, formatAmountCompact);
-    if (r.id === 'biggestBuyIn') return formatAmount(r.value);
-    if (r.id === 'mostGames') return `${r.value} ${r.value === 1 ? 'game' : 'games'}`;
-    if (r.id === 'hotStreak' || r.id === 'coldStreak') return `${r.value} in a row`;
-    return `${Math.round(r.value * 100)}%`;
-  };
-
-  const valueColor = (r: TableRecord): string | undefined => {
-    if (!SIGNED.has(r.id)) return undefined;
-    return r.value > 0 ? GREEN : r.value < 0 ? RED : undefined;
-  };
+  const fmt = { formatAmount, formatAmountCompact };
+  const valueText = (r: TableRecord): string => formatRecordValue(r, fmt);
+  const valueColor = recordValueColor;
 
   const visible = records.filter((r) => !isStatLocked(r.id, isPro));
 
   return (
     <View style={styles.board}>
       {visible.map((r) => {
-        const label = LABELS[r.id];
+        const label = RECORD_LABELS[r.id];
         return (
           <View key={r.id} style={styles.card}>
             <Text style={styles.label}>{`${label}${r.active ? ' 🔥' : ''}`}</Text>
