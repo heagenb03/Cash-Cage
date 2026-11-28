@@ -11,7 +11,12 @@ import TestRenderer, { act } from 'react-test-renderer';
 let mockAuthCb: ((u: any) => Promise<void> | void) | null = null;
 jest.mock('firebase/auth', () => ({
   onAuthStateChanged: jest.fn((_auth: any, cb: any) => {
-    mockAuthCb = cb;
+    // Keep the mocked auth.currentUser in step with the driven user: the fetch drops its
+    // result unless the uid is still the signed-in one.
+    mockAuthCb = (u: any) => {
+      require('@/services/firebaseService').auth.currentUser = u;
+      return cb(u);
+    };
     return () => {};
   }),
 }));

@@ -39,7 +39,7 @@ import {
   newSavedPlayerId,
 } from '@/services/savedPlayersService';
 import { fetchSavedPlayersFromFirestore, saveSavedPlayersToFirestore } from '@/services/firebaseService';
-import { resolvePayment } from '@/utils/paymentMethods';
+import { resolvePayment, withLegacyPaymentList } from '@/utils/paymentMethods';
 
 const LEGACY_KEY = 'saved_player_names';
 const A = 'userA';
@@ -322,6 +322,62 @@ describe('loadSavedPlayers', () => {
     expect(merged.some(p => p.name === 'Remote10')).toBe(true);
     // The oldest local name (lowest updatedAt) was dropped by the clamp.
     expect(merged.some(p => p.name === 'Local1')).toBe(false);
+  });
+});
+
+describe('loadSavedPlayers push skip (#10)', () => {
+  const seedLocal = async (list: unknown[], tombstones: Record<string, number> = {}) => {
+    await AsyncStorage.setItem(`saved_player_names:${A}`, JSON.stringify(list));
+    await AsyncStorage.setItem(`saved_player_tombstones:${A}`, JSON.stringify(tombstones));
+  };
+  const runLoad = () =>
+    new Promise<SavedPlayer[]>((resolve, reject) => {
+      loadSavedPlayers(A, resolve).catch(reject);
+    });
+  // What Firestore returns after our push path: legacy list added, undefined stripped.
+  const asFirestoreReturns = (players: SavedPlayer[]) =>
+    JSON.parse(JSON.stringify(withLegacyPaymentList(players))) as SavedPlayer[];
+
+  const two: SavedPlayer[] = [
+    { id: 'sp_1', name: 'Alice', methods: { venmo: '@alice' }, defaultMethod: 'venmo', updatedAt: 5 },
+    { id: 'sp_2', name: 'Bob', defaultMethod: undefined, updatedAt: 6 },
+  ];
+
+  it('skips the push when merged equals remote', async () => {
+    const tombstones = { sp_gone: Date.now() };
+    await seedLocal(two, tombstones);
+    (fetchSavedPlayersFromFirestore as jest.Mock).mockResolvedValueOnce(
+      remoteDoc(asFirestoreReturns(two), tombstones),
+    );
+    await runLoad();
+    expect(saveSavedPlayersToFirestore).not.toHaveBeenCalled();
+  });
+
+  it('pushes when local has a change', async () => {
+    await seedLocal([...two, { id: 'sp_3', name: 'Cara', updatedAt: 7 }]);
+    (fetchSavedPlayersFromFirestore as jest.Mock).mockResolvedValueOnce(remoteDoc(asFirestoreReturns(two)));
+    await runLoad();
+    expect(saveSavedPlayersToFirestore).toHaveBeenCalledTimes(1);
+  });
+
+  it('pushes when remote is legacy shape', async () => {
+    await seedLocal([{ id: 'legacy:alice', name: 'Alice', updatedAt: 1 }]);
+    (fetchSavedPlayersFromFirestore as jest.Mock).mockResolvedValueOnce(
+      remoteDoc([{ name: 'Alice', updatedAt: 1 } as unknown as SavedPlayer]),
+    );
+    await runLoad();
+    expect(saveSavedPlayersToFirestore).toHaveBeenCalledTimes(1);
+  });
+
+  it('no remote doc and empty local: no push', async () => {
+    await runLoad();
+    expect(saveSavedPlayersToFirestore).not.toHaveBeenCalled();
+  });
+
+  it('no remote doc and non-empty local: pushes', async () => {
+    await seedLocal(two);
+    await runLoad();
+    expect(saveSavedPlayersToFirestore).toHaveBeenCalledTimes(1);
   });
 });
 

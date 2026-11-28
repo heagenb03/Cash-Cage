@@ -207,6 +207,37 @@ function pushRemote(uid: string, players: SavedPlayer[], tombstones: Tombstones)
   });
 }
 
+/** JSON with object keys sorted; `undefined` values vanish like absent keys (Firestore never holds them). */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_k, v) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  );
+}
+
+/**
+ * True when pushing (players, tombstones) would write what the remote doc already holds.
+ * Compares against the RAW remote players, so a legacy-shape doc never matches and still
+ * gets rewritten (migrated).
+ */
+function remoteMatches(
+  remoteDoc: { players: unknown[]; tombstones: Record<string, number> },
+  players: SavedPlayer[],
+  tombstones: Tombstones,
+): boolean {
+  const byId = (list: unknown[]) =>
+    [...list].sort((a, b) => {
+      const x = String((a as { id?: unknown })?.id ?? '');
+      const y = String((b as { id?: unknown })?.id ?? '');
+      return x < y ? -1 : x > y ? 1 : 0;
+    });
+  return (
+    canonical(byId(withLegacyPaymentList(players))) === canonical(byId(remoteDoc.players)) &&
+    canonical(tombstones) === canonical(remoteDoc.tombstones)
+  );
+}
+
 /** True when a tombstone deletes this entry — i.e. the delete is newer than the entry. */
 function isTombstoned(entry: SavedPlayer, tombstones: Tombstones): boolean {
   const deletedAt = tombstones[entry.id];
@@ -532,7 +563,10 @@ export async function loadSavedPlayers(
           await writeTombstones(uid, prunedTombstones);
           return { players: m, tombstones: prunedTombstones };
         });
-        pushRemote(uid, merged.players, merged.tombstones);
+        // Skip the write when the merge changed nothing: every launch used to rewrite the doc.
+        if (!remoteMatches(remoteDoc, merged.players, merged.tombstones)) {
+          pushRemote(uid, merged.players, merged.tombstones);
+        }
         if (signal?.aborted) return;
         onRemoteUpdate?.(merged.players);
       } catch (err) {

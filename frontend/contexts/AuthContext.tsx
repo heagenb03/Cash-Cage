@@ -11,6 +11,7 @@ import {
 } from '@/services/revenueCatService';
 import { isTrialActive, getTrialDaysRemaining } from '@/utils/trialUtils';
 import { deriveLapsed } from './authDerivations';
+import { fetchUserDocFor, UserDocFetchOutcome } from '@/services/userDocFetch';
 
 // Initialize RevenueCat once when this module loads
 initializePurchases();
@@ -100,11 +101,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [rcIsPro, setRcIsPro] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
 
-  const fetchUserDoc = async (uid: string, attempt = 0): Promise<void> => {
-    try {
-      const snapshot = await getDoc(doc(db, 'users', uid));
-      if (snapshot.exists()) {
-        const data = snapshot.data();
+  const applyFetchedUserDoc = (uid: string, outcome: UserDocFetchOutcome): void => {
+    switch (outcome.kind) {
+      case 'found': {
+        const data = outcome.data as any;
         setUserDoc({
           ...data,
           proSince: data.proSince?.toDate?.() ?? data.proSince ?? null,
@@ -112,33 +112,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           createdAt: data.createdAt?.toDate?.() ?? data.createdAt ?? null,
         } as UserDocument);
         setUserDocUid(uid);
-      } else {
-        setUserDoc(null);
-        setUserDocUid(null);
-      }
-      setUserDocSettledUid(uid);
-    } catch (err: any) {
-      // Device is offline — skip silently. The app is offline-first and the user
-      // doc will be re-fetched once connectivity is restored.
-      if (err?.code === 'unavailable') {
-        console.debug('AuthContext: skipping user doc fetch — device offline');
-        // Do NOT clear userDoc — preserve any previously loaded data so Pro/trial
-        // state remains accurate while the user is offline.
         setUserDocSettledUid(uid);
         return;
       }
-      // New users can briefly get permission-denied while Firebase propagates the
-      // auth token to Firestore. Retry up to 4 times with exponential backoff.
-      if (err?.code === 'permission-denied' && attempt < 4) {
-        await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
-        return fetchUserDoc(uid, attempt + 1);
-      }
-      console.error('AuthContext: failed to fetch user doc', err);
-      setUserDoc(null);
-      setUserDocUid(null);
-      setUserDocSettledUid(uid);
+      case 'missing':
+        setUserDoc(null);
+        setUserDocUid(null);
+        setUserDocSettledUid(uid);
+        return;
+      case 'offline':
+        // Device is offline — skip silently. Do NOT clear userDoc: preserve any previously
+        // loaded data so Pro/trial state stays accurate while offline.
+        console.debug('AuthContext: skipping user doc fetch — device offline');
+        setUserDocSettledUid(uid);
+        return;
+      case 'error':
+        console.error('AuthContext: failed to fetch user doc', outcome.error);
+        setUserDoc(null);
+        setUserDocUid(null);
+        setUserDocSettledUid(uid);
+        return;
     }
   };
+
+  const fetchUserDoc = (uid: string): Promise<void> =>
+    fetchUserDocFor(uid, {
+      read: u => getDoc(doc(db, 'users', u)) as any,
+      isCurrent: u => auth.currentUser?.uid === u,
+      wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
+      apply: applyFetchedUserDoc,
+    });
 
   const fetchRcEntitlements = async (): Promise<void> => {
     try {
