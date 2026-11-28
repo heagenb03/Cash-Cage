@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   StyleSheet,
   ScrollView,
@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
 import Button from '@/components/Button';
@@ -15,6 +15,16 @@ import { useAuth } from '@/contexts/AuthContext';
 import { formatStatNumber, formatMonthYear } from '@/utils/formatUtils';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { getTrialLabel } from '@/utils/trialUtils';
+import { useGame } from '@/contexts/GameContext';
+import { getSavedPlayers, type SavedPlayer } from '@/services/savedPlayersService';
+import { hostStats, skippedByCurrency, tableView } from '@/utils/tableStats';
+import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@/constants/Currencies';
+import { createCurrencyFormatters } from '@/utils/currencyFormat';
+import TableRecordsBoard from '@/components/TableRecordsBoard';
+import TableLeaderboard from '@/components/TableLeaderboard';
+import PlayerStatsSheet from '@/components/PlayerStatsSheet';
+
+const DASH = '—';
 
 // ---------------------------------------------------------------------------
 // Account Screen
@@ -23,7 +33,41 @@ import { getTrialLabel } from '@/utils/trialUtils';
 export default function AccountScreen() {
   const router = useRouter();
   const { user, userDoc, isPro, isTrialing, trialDaysRemaining } = useAuth();
-  const { formatAmountCompact, meta } = useCurrency();
+  const { formatAmountCompact, meta, currency, currencyReady } = useCurrency();
+  const { games, loading: gamesLoading } = useGame();
+  const uid = user?.uid;
+
+  const [savedPlayers, setSavedPlayers] = useState<SavedPlayer[]>([]);
+  const [savedLoaded, setSavedLoaded] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  // Reload the saved pool whenever the tab regains focus, so a delete made in
+  // Settings is reflected. A rejection (offline, permission) is an empty list.
+  useFocusEffect(
+    useCallback(() => {
+      if (!uid) return undefined;
+      let cancelled = false;
+      getSavedPlayers(uid)
+        .catch((): SavedPlayer[] => [])
+        .then((list) => {
+          if (cancelled) return;
+          setSavedPlayers(list);
+          setSavedLoaded(true);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [uid]),
+  );
+
+  const ready = !gamesLoading && currencyReady && savedLoaded;
+
+  const host = useMemo(() => hostStats(games, currency), [games, currency]);
+  const skipped = useMemo(() => skippedByCurrency(games, currency), [games, currency]);
+  const view = useMemo(
+    () => tableView(games, savedPlayers, currency),
+    [games, savedPlayers, currency],
+  );
 
   const [showPaywall, setShowPaywall] = useState(false);
 
@@ -31,22 +75,44 @@ export default function AccountScreen() {
   const email = userDoc?.email || user?.email || '';
   const isFree = !isPro && !isTrialing;
 
-  // Stat values — all all-time-accurate (counters + derived from counters).
-  const gamesPlayed = userDoc?.totalGamesPlayed ?? 0;
-  const moneyTracked = userDoc?.totalMoneyTracked ?? 0;
-  const playersHosted = userDoc?.totalPlayersHosted ?? 0;
-  const biggestPot = userDoc?.biggestPot ?? 0;
-  const avgPot = gamesPlayed > 0 ? moneyTracked / gamesPlayed : 0;
-  const hostingSince = userDoc?.createdAt ? formatMonthYear(userDoc.createdAt, meta.locale) : '—';
+  const hostingSince = userDoc?.createdAt ? formatMonthYear(userDoc.createdAt, meta.locale) : DASH;
 
-  const stats: { label: string; value: string }[] = [
-    { label: 'GAMES', value: formatStatNumber(gamesPlayed) },
-    { label: 'TRACKED', value: formatAmountCompact(moneyTracked) },
-    { label: 'PLAYERS', value: formatStatNumber(playersHosted) },
-    { label: 'BIGGEST POT', value: biggestPot > 0 ? formatAmountCompact(biggestPot) : '—' },
-    { label: 'AVG POT', value: gamesPlayed > 0 ? formatAmountCompact(avgPot) : '—' },
+  // Totals tracked in other currencies go on a small second line, formatted in
+  // their own currency.
+  const otherTracked = Object.entries(host.trackedByCurrency)
+    .filter(([code]) => code !== currency)
+    .map(([code, total]) =>
+      code in SUPPORTED_CURRENCIES
+        ? createCurrencyFormatters(code as CurrencyCode).formatAmountCompact(total)
+        : `${total} ${code}`,
+    );
+  const trackedSub = ready && otherTracked.length ? `+ ${otherTracked.join(' + ')}` : null;
+
+  const stats: { label: string; value: string; sub?: string | null }[] = [
+    { label: 'GAMES', value: ready ? formatStatNumber(host.games) : DASH },
+    {
+      label: 'TRACKED',
+      value: ready ? formatAmountCompact(host.trackedByCurrency[currency] ?? 0) : DASH,
+      sub: trackedSub,
+    },
+    { label: 'PLAYERS', value: ready ? formatStatNumber(host.players) : DASH },
+    {
+      label: 'BIGGEST POT',
+      value: ready && host.biggestPot != null ? formatAmountCompact(host.biggestPot) : DASH,
+    },
+    {
+      label: 'AVG POT',
+      value: ready && host.avgPot != null ? formatAmountCompact(host.avgPot) : DASH,
+    },
     { label: 'HOSTING SINCE', value: hostingSince },
   ];
+
+  const skippedLines = Object.entries(skipped).map(
+    ([code, n]) => `${n} ${n === 1 ? 'game' : 'games'} in ${code} not included`,
+  );
+  const selectedName = selectedId
+    ? savedPlayers.find((p) => p.id === selectedId)?.name ?? ''
+    : '';
 
   return (
     <View style={styles.container}>
@@ -118,11 +184,38 @@ export default function AccountScreen() {
             <View key={s.label} style={styles.statTile}>
               <Text style={styles.statLabel}>{s.label}</Text>
               <Text style={styles.statValue} numberOfLines={1}>{s.value}</Text>
+              {s.sub ? <Text style={styles.statSub} numberOfLines={1}>{s.sub}</Text> : null}
             </View>
           ))}
         </View>
 
+        {!ready ? (
+          <Text style={styles.tableNote}>Loading your table…</Text>
+        ) : view.leaderboard.length === 0 ? (
+          <Text style={styles.tableNote}>
+            Save players when you add them to a game to start their records.
+          </Text>
+        ) : (
+          <>
+            <HudSectionHeader label="Table records" centered={true} />
+            <TableRecordsBoard records={view.records} onPressPlayer={setSelectedId} />
+            <HudSectionHeader label="Leaderboard" centered={true} />
+            <TableLeaderboard rows={view.leaderboard} onPressPlayer={setSelectedId} />
+            {skippedLines.map((line) => (
+              <Text key={line} style={styles.tableNote}>{line}</Text>
+            ))}
+          </>
+        )}
+
       </ScrollView>
+
+      <PlayerStatsSheet
+        visible={selectedId != null}
+        onClose={() => setSelectedId(null)}
+        name={selectedName}
+        stats={selectedId ? view.statsById[selectedId] ?? null : null}
+        isPro={isPro}
+      />
 
       <PaywallModal
         visible={showPaywall}
@@ -273,6 +366,21 @@ const styles = StyleSheet.create({
     color: 'rgba(176,114,187,0.65)',
     letterSpacing: 1.5,
     marginBottom: 6,
+    backgroundColor: 'transparent',
+  },
+  statSub: {
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.5)',
+    marginTop: 4,
+    backgroundColor: 'transparent',
+  },
+  tableNote: {
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.5)',
+    textAlign: 'center',
+    marginTop: 8,
+    marginBottom: 12,
+    lineHeight: 18,
     backgroundColor: 'transparent',
   },
   statValue: {
