@@ -1486,6 +1486,64 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     expect((await StorageService.loadPendingMutations()).deletes).toEqual([]);
   });
 
+  it('a late ack of a flushed delete retry does not release a re-delete (bug-439 flush path)', async () => {
+    let resolveD1!: () => void;
+    let resolveD2!: () => void;
+    (deleteGameFromFirestore as jest.Mock)
+      .mockRejectedValueOnce(denied())
+      .mockReturnValueOnce(new Promise<void>(res => { resolveD1 = res; }))
+      .mockReturnValueOnce(new Promise<void>(res => { resolveD2 = res; }));
+    (saveGameToFirestore as jest.Mock).mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+    await StorageService.saveGames([game]);
+
+    await SyncService.deleteGame(UID, 'game1');                             // rejects, queued
+    await settle();
+    await advance(30_000);                                                  // flush re-sends the delete: D1, held
+    await settle();
+    await SyncService.saveGame(UID, game);                                  // supersedes D1, resolves
+    await settle();
+    await SyncService.deleteGame(UID, 'game1');                             // D2, held
+    await settle();
+
+    resolveD1();                                                            // late ack of the flush delete
+    await settle();
+    expect((await StorageService.loadPendingMutations()).deletes).toEqual(['game1']);
+
+    resolveD2();
+    await settle();
+    expect((await StorageService.loadPendingMutations()).deletes).toEqual([]);
+  });
+
+  it('a late ack of a flushed save retry does not release a re-save (bug-439 flush path)', async () => {
+    let resolveS1!: () => void;
+    let resolveS2!: () => void;
+    (saveGameToFirestore as jest.Mock)
+      .mockRejectedValueOnce(denied())
+      .mockReturnValueOnce(new Promise<void>(res => { resolveS1 = res; }))
+      .mockReturnValueOnce(new Promise<void>(res => { resolveS2 = res; }));
+    (deleteGameFromFirestore as jest.Mock).mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+    await StorageService.saveGames([game]);
+
+    await SyncService.saveGame(UID, game);                                  // rejects, queued
+    await settle();
+    await advance(30_000);                                                  // flush re-sends the save: S1, held
+    await settle();
+    await SyncService.deleteGame(UID, 'game1');                             // supersedes S1, resolves
+    await settle();
+    await SyncService.saveGame(UID, game);                                  // S2, held
+    await settle();
+
+    resolveS1();                                                            // late ack of the flush save
+    await settle();
+    expect(await savedMarkers()).toEqual(['game1']);
+
+    resolveS2();
+    await settle();
+    expect(await savedMarkers()).toEqual([]);
+  });
+
   it('a delete during the flush load is not followed by a stale save (bug-440)', async () => {
     (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
     const game = makeGame([{ id: 'A', name: 'Alice' }]);

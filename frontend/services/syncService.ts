@@ -358,7 +358,7 @@ async function flushOutbox(uid: string): Promise<void> {
       await releasePending(pendingSaves, id);
       continue;
     }
-    const gen = gens.get(id);
+    const gen = gens.get(id)!; // id is always in gens: gens is built from saves
     saveGameToFirestore(uid, game).then(
       () => {
         if (currentGeneration(id) !== gen) return;
