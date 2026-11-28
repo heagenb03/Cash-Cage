@@ -345,11 +345,16 @@ describe('PlayerNetChart', () => {
     );
   });
 
+  it('a single-game chart a11y label also uses the en-US month format, whatever the currency locale', () => {
+    mockLocale = 'de-DE';
+    const r = render([rows12[0]]);
+    expect(a11yNode(r).props.accessibilityLabel).toBe('Net over time, 1 game, Oct 2024, +$10');
+  });
+
   it('dragging within one game does not re-render the chart', () => {
     let commits = 0;
-    let r!: ReactTestRenderer;
     act(() => {
-      r = TestRenderer.create(
+      TestRenderer.create(
         <React.Profiler
           id="c"
           onRender={() => {
@@ -365,6 +370,5 @@ describe('PlayerNetChart', () => {
     const afterSelect = commits;
     for (let i = 0; i < 10; i++) pan('onUpdate', x + (i % 3) - 1);
     expect(commits).toBe(afterSelect);
-    expect(r).toBeTruthy();
   });
 });

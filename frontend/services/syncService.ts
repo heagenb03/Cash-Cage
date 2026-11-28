@@ -490,6 +490,10 @@ export class SyncService {
         // for the lock (stampCurrencyForChange). The stored stamp wins; an unstamped or
         // empty stored value never overrides the caller's. Storage and Firestore get the
         // same row.
+        // Because the stored non-empty currency wins, saveGame cannot change a stamped
+        // game's currency on purpose: a future per-game currency editor needs its own
+        // write path. The caller's React state may briefly keep its stale currency after
+        // this override, until the next load (storage and Firestore are correct).
         if (stored && stored.currency) toWrite = { ...game, currency: stored.currency };
         const updated = stored
           ? withDates.map(g => (g.id === game.id ? toWrite : g))
