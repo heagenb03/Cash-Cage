@@ -149,8 +149,8 @@ export default function SettingsScreen() {
   // ---------------------------------------------------------------------------
 
   const { currency, currencyReady, setCurrency, meta, formatAmount } = useCurrency();
-  const { stampCurrencyForChange, loading: gamesLoading } = useGame();
-  const currencyChangeReady = canChangeCurrency(gamesLoading, currencyReady);
+  const { stampCurrencyForChange, loading: gamesLoading, remoteSettled } = useGame();
+  const currencyChangeReady = canChangeCurrency(gamesLoading, currencyReady, remoteSettled);
   const { defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, setDefaultCashUnit, setDefaultSettlementMode, setDefaultTolerance, setDefaultBuyIn } =
     useGameDefaults();
   const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);

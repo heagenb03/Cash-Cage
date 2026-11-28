@@ -4,9 +4,16 @@ import type { CurrencyCode } from '@/constants/Currencies';
  * Whether the account currency may be changed right now. A change stamps the OLD
  * currency onto unstamped games first, so it must wait until the games have loaded
  * and the old currency came from a real source (`currencyReady`), not the default.
+ * `remoteSettled` (GameContext) must also be true: on a fresh device the games list is
+ * empty after the local read and only fills once the remote merge lands, so a pick before
+ * then would stamp nothing and the merged unstamped games would take the NEW currency.
  */
-export function canChangeCurrency(gamesLoading: boolean, currencyReady: boolean): boolean {
-  return !gamesLoading && currencyReady;
+export function canChangeCurrency(
+  gamesLoading: boolean,
+  currencyReady: boolean,
+  remoteSettled: boolean,
+): boolean {
+  return !gamesLoading && currencyReady && remoteSettled;
 }
 
 export const CURRENCY_NOT_READY_ALERT = {
