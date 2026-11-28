@@ -226,3 +226,53 @@ describe('SyncService.stampCurrencyForChange', () => {
     expect((await StorageService.loadGames())[0].currency).toBe('GBP');
   });
 });
+
+describe('SyncService.saveGame keeps a stored currency stamp', () => {
+  const lastSend = () => (saveGameToFirestore as jest.Mock).mock.calls.at(-1)![1] as Game;
+
+  async function saveBehindStamp(g: Game, edited: Game): Promise<Game> {
+    await StorageService.saveGames([g]);
+    let release!: () => void;
+    const gate = new Promise<void>(res => { release = res; });
+    const held = withStorageLock(() => gate);
+    const stampP = SyncService.stampCurrencyForChange(UID, 'USD', 'JPY');
+    const saveP = SyncService.saveGame(UID, edited); // pre-stamp copy
+    release();
+    await held;
+    await stampP;
+    await saveP;
+    await flush();
+    return (await StorageService.loadGames()).find(x => x.id === g.id)!;
+  }
+
+  it('a save queued behind the stamp keeps the stamp on an active game', async () => {
+    const g = game('a', { status: 'active', currency: 'USD' });
+    const stored = await saveBehindStamp(g, { ...g, name: 'edited' } as Game);
+    expect(stored.currency).toBe('JPY');
+    expect(stored.name).toBe('edited');
+    expect(lastSend().currency).toBe('JPY');
+  });
+
+  it('unstamped completed game keeps OLD after a queued save', async () => {
+    const g = game('b');
+    const stored = await saveBehindStamp(g, { ...g, name: 'edited' } as Game);
+    expect(stored.currency).toBe('USD');
+    expect(stored.name).toBe('edited');
+    expect(lastSend().currency).toBe('USD');
+  });
+
+  it('a new game with no stored row keeps its own currency', async () => {
+    await SyncService.saveGame(UID, game('n', { currency: 'EUR' }));
+    await flush();
+    expect((await StorageService.loadGames()).find(x => x.id === 'n')!.currency).toBe('EUR');
+    expect(lastSend().currency).toBe('EUR');
+  });
+
+  it('an empty stored currency does not override the incoming one', async () => {
+    await StorageService.saveGames([game('e', { currency: '' as any })]);
+    await SyncService.saveGame(UID, game('e', { currency: 'EUR' }));
+    await flush();
+    expect((await StorageService.loadGames()).find(x => x.id === 'e')!.currency).toBe('EUR');
+    expect(lastSend().currency).toBe('EUR');
+  });
+});

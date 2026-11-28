@@ -203,14 +203,22 @@ async function hydratePending(uid: string): Promise<void> {
 // generation before its Firestore call and its ack or reject only acts if it still matches.
 // Otherwise a delayed ack would release, or a delayed reject re-queue, the NEWER write's
 // reference (bug-439).
+//
+// Generations are drawn from one module-level counter that is never reset, and an id with
+// no entry reports `epochBase` (raised by every clearPendingMutations). So a generation
+// issued after a sign-out is larger than every one captured before it: a stale ack or
+// reject from the previous session can never match the same user's new send (the old
+// per-id counters restarted at 0 and could collide).
 const generations = new Map<string, number>();
+let genSeq = 0;
+let epochBase = 0;
 
 function bumpGeneration(id: string): void {
-  generations.set(id, (generations.get(id) ?? 0) + 1);
+  generations.set(id, ++genSeq);
 }
 
 function currentGeneration(id: string): number {
-  return generations.get(id) ?? 0;
+  return generations.get(id) ?? epochBase;
 }
 
 function requeue(
@@ -464,15 +472,23 @@ export class SyncService {
       gen = currentGeneration(game.id);
     }
 
+    // What this save actually writes; see the stored-currency rule in the lock below.
+    let toWrite = game;
+
     // Read current local state, patch the target game, write back
     try {
       await withStorageLock(async () => {
         const current = await StorageService.loadGames();
         const withDates = current.map(deserializeSyncedAt);
-        const exists = withDates.some(g => g.id === game.id);
-        const updated = exists
-          ? withDates.map(g => (g.id === game.id ? game : g))
-          : [...withDates, game];
+        const stored = withDates.find(g => g.id === game.id);
+        // A caller's copy can predate a currency stamp that landed while this save waited
+        // for the lock (stampCurrencyForChange). The stored stamp wins; an unstamped or
+        // empty stored value never overrides the caller's. Storage and Firestore get the
+        // same row.
+        if (stored && stored.currency) toWrite = { ...game, currency: stored.currency };
+        const updated = stored
+          ? withDates.map(g => (g.id === game.id ? toWrite : g))
+          : [...withDates, toWrite];
         await StorageService.saveGames(updated);
         // AFTER the game write, so a failed write never leaves a durable marker for
         // content that was never stored.
@@ -487,7 +503,7 @@ export class SyncService {
 
     // Fire-and-forget Firestore write
     if (uid) {
-      saveGameToFirestore(uid, game)
+      saveGameToFirestore(uid, toWrite)
         .then(
           () => (currentGeneration(game.id) === gen ? releasePending(pendingSaves, game.id) : undefined),
           err => requeue(uid, 'save', game.id, err, gen),
@@ -669,6 +685,7 @@ export class SyncService {
     outboxIds.clear();
     outboxShareIds.clear();
     generations.clear();
+    epochBase = ++genSeq;
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = null;
     retryAttempt = 0;

@@ -1544,6 +1544,56 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     expect(await savedMarkers()).toEqual([]);
   });
 
+  it('stale ack across clearPendingMutations does not release the new session marker', async () => {
+    let resolveOld!: () => void;
+    let resolveNew!: () => void;
+    (saveGameToFirestore as jest.Mock)
+      .mockReturnValueOnce(new Promise<void>(res => { resolveOld = res; }))
+      .mockReturnValueOnce(new Promise<void>(res => { resolveNew = res; }));
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+
+    await SyncService.saveGame(UID, game);                                  // old session send, held
+    await settle();
+    SyncService.clearPendingMutations();                                    // sign-out
+    await SyncService.saveGame(UID, { ...game, name: 'New' } as Game);      // same user back, held
+    await settle();
+
+    resolveOld();                                                           // stale ack lands
+    await settle();
+    expect(await savedMarkers()).toEqual(['game1']);                        // new session still protected
+
+    resolveNew();
+    await settle();
+    expect(await savedMarkers()).toEqual([]);
+  });
+
+  it('stale reject across clearPendingMutations is not re-queued over the new session', async () => {
+    let rejectOld!: (e: unknown) => void;
+    let resolveNew!: () => void;
+    (saveGameToFirestore as jest.Mock)
+      .mockReturnValueOnce(new Promise<void>((_, rej) => { rejectOld = rej; }))
+      .mockReturnValueOnce(new Promise<void>(res => { resolveNew = res; }))
+      .mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+
+    await SyncService.saveGame(UID, game);
+    await settle();
+    SyncService.clearPendingMutations();
+    await SyncService.saveGame(UID, { ...game, name: 'New' } as Game);
+    await settle();
+
+    rejectOld(denied());                                                    // stale reject lands
+    await settle();
+    await advance(30_000);
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(2);                   // no stale retry
+    expect(await savedMarkers()).toEqual(['game1']);
+
+    resolveNew();
+    await settle();
+    expect(await savedMarkers()).toEqual([]);
+  });
+
   it('a delete during the flush load is not followed by a stale save (bug-440)', async () => {
     (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
     const game = makeGame([{ id: 'A', name: 'Alice' }]);
