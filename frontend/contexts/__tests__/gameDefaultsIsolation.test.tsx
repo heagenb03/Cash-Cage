@@ -21,7 +21,13 @@ jest.mock('@/services/firebaseService', () => ({ db: {} }));
 
 let mockAuth: { user: { uid: string } | null; userDoc: any } = { user: null, userDoc: null };
 jest.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => mockAuth,
+  // A non-null userDoc here models this user's fetched, existing doc (CurrencyContext
+  // trusts userDoc only when userDocUid matches the signed-in uid).
+  useAuth: () => ({
+    ...mockAuth,
+    userDocUid: mockAuth.userDoc ? mockAuth.user?.uid ?? null : null,
+    userDocSettledUid: mockAuth.user?.uid ?? null,
+  }),
 }));
 
 import { GameDefaultsProvider, useGameDefaults } from '@/contexts/GameDefaultsContext';

@@ -58,6 +58,17 @@ interface AuthContextType {
   reloadUser: () => Promise<void>;
   /** Firestore user document (tier, displayName, etc.) */
   userDoc: UserDocument | null;
+  /**
+   * The uid whose EXISTING Firestore doc is in `userDoc`, or null. Compare it with
+   * `user.uid` before trusting `userDoc` as a source of truth: right after an account
+   * switch `userDoc` can still hold the previous account's data.
+   */
+  userDocUid: string | null;
+  /**
+   * The uid whose user-doc fetch has FINISHED in any way: loaded, missing, offline or
+   * failed. Read-only screens use it to stop waiting; it is never a data source.
+   */
+  userDocSettledUid: string | null;
   /** True until onAuthStateChanged fires for the first time — show splash, not auth screens */
   isLoading: boolean;
   /** Whether the user has a Pro subscription (Firestore tier OR RevenueCat entitlement OR active trial) */
@@ -86,6 +97,8 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [userDoc, setUserDoc] = useState<UserDocument | null>(null);
+  const [userDocUid, setUserDocUid] = useState<string | null>(null);
+  const [userDocSettledUid, setUserDocSettledUid] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [rcIsPro, setRcIsPro] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
@@ -101,9 +114,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           trialEndsAt: data.trialEndsAt?.toDate?.() ?? data.trialEndsAt ?? null,
           createdAt: data.createdAt?.toDate?.() ?? data.createdAt ?? null,
         } as UserDocument);
+        setUserDocUid(uid);
       } else {
         setUserDoc(null);
+        setUserDocUid(null);
       }
+      setUserDocSettledUid(uid);
     } catch (err: any) {
       // Device is offline — skip silently. The app is offline-first and the user
       // doc will be re-fetched once connectivity is restored.
@@ -111,6 +127,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         console.debug('AuthContext: skipping user doc fetch — device offline');
         // Do NOT clear userDoc — preserve any previously loaded data so Pro/trial
         // state remains accurate while the user is offline.
+        setUserDocSettledUid(uid);
         return;
       }
       // New users can briefly get permission-denied while Firebase propagates the
@@ -121,6 +138,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       console.error('AuthContext: failed to fetch user doc', err);
       setUserDoc(null);
+      setUserDocUid(null);
+      setUserDocSettledUid(uid);
     }
   };
 
@@ -158,10 +177,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (snapshot.exists()) {
           healingRef.current = false;
           applyUserDocSnapshot(snapshot.data());
+          setUserDocUid(firebaseUser.uid);
+          setUserDocSettledUid(firebaseUser.uid);
           return;
         }
         // Doc missing — heal it once. The listener re-fires with the created doc.
         setUserDoc(null);
+        setUserDocUid(null);
+        setUserDocSettledUid(firebaseUser.uid);
         if (healingRef.current) return;
         healingRef.current = true;
         createUserDocument(firebaseUser).catch((err) => {
@@ -178,7 +201,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         // Offline — keep any previously loaded doc; the listener resumes on
         // reconnect. Do NOT clear userDoc.
-        if (err?.code === 'unavailable') return;
+        if (err?.code === 'unavailable') {
+          setUserDocSettledUid(firebaseUser.uid);
+          return;
+        }
+        setUserDocSettledUid(firebaseUser.uid);
         console.error('AuthContext: user doc listener error', err);
       },
     );
@@ -212,6 +239,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         userDocUnsubRef.current = null;
         healingRef.current = false;
         setUserDoc(null);
+        setUserDocUid(null);
+        setUserDocSettledUid(null);
         setRcIsPro(false);
         await logoutPurchases();
       }
@@ -331,6 +360,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refreshVerification,
         reloadUser,
         userDoc,
+        userDocUid,
+        userDocSettledUid,
         isLoading,
         isPro,
         isTrialing,

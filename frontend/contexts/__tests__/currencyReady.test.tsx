@@ -10,8 +10,15 @@ jest.mock('firebase/firestore', () => ({
 jest.mock('@/services/firebaseService', () => ({ db: {} }));
 
 let mockUser: { uid: string } | null = null;
+// userDocUid: the uid whose EXISTING doc is in userDoc. userDocSettledUid: the uid
+// whose initial doc fetch finished in any way (success, missing, offline, error).
+let mockDoc: { userDoc: any; userDocUid: string | null; userDocSettledUid: string | null } = {
+  userDoc: null,
+  userDocUid: null,
+  userDocSettledUid: null,
+};
 jest.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: mockUser, userDoc: null }),
+  useAuth: () => ({ user: mockUser, ...mockDoc }),
 }));
 
 // readPref is driven by hand so each test controls when load() resolves.
@@ -57,8 +64,25 @@ async function setUser(r: TestRenderer.ReactTestRenderer, uid: string | null) {
   });
 }
 
+async function setDoc(r: TestRenderer.ReactTestRenderer, next: Partial<typeof mockDoc>) {
+  mockDoc = { ...mockDoc, ...next };
+  await act(async () => {
+    r.update(tree());
+  });
+}
+
+async function mountAs(uid: string): Promise<TestRenderer.ReactTestRenderer> {
+  mockUser = { uid };
+  let r!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    r = TestRenderer.create(tree());
+  });
+  return r;
+}
+
 beforeEach(() => {
   mockUser = null;
+  mockDoc = { userDoc: null, userDocUid: null, userDocSettledUid: null };
   seen = null;
   pending.length = 0;
 });
@@ -149,6 +173,90 @@ describe('CurrencyContext currencyReady', () => {
     expect(seen!.currencyReady).toBe(false);
     await resolveLatest('A', 'JPY');
     expect(seen!.currencyReady).toBe(true);
+    r.unmount();
+  });
+
+  // --- I4: ready only on a real source -------------------------------------
+
+  it('no local copy and no user doc: NOT ready (the default is only a guess)', async () => {
+    const r = await mountAs('A');
+    await resolveLatest('A', null);
+    expect(seen!.currencyReady).toBe(false);
+    expect(seen!.currency).toBe('USD');
+    r.unmount();
+  });
+
+  it('user doc arrives with currency GBP: ready with GBP', async () => {
+    const r = await mountAs('A');
+    await resolveLatest('A', null);
+    expect(seen!.currencyReady).toBe(false);
+    await setDoc(r, { userDoc: { currency: 'GBP' }, userDocUid: 'A', userDocSettledUid: 'A' });
+    await resolveLatest('A', null);
+    expect(seen!.currencyReady).toBe(true);
+    expect(seen!.currency).toBe('GBP');
+    r.unmount();
+  });
+
+  it('user doc arrives with no currency field: ready with USD', async () => {
+    const r = await mountAs('A');
+    await resolveLatest('A', null);
+    await setDoc(r, { userDoc: { displayName: 'x' }, userDocUid: 'A', userDocSettledUid: 'A' });
+    await resolveLatest('A', null);
+    expect(seen!.currencyReady).toBe(true);
+    expect(seen!.currency).toBe('USD');
+    r.unmount();
+  });
+
+  it('stays ready (and keeps its currency) when the doc goes transiently null', async () => {
+    const r = await mountAs('A');
+    await resolveLatest('A', null);
+    await setDoc(r, { userDoc: { currency: 'GBP' }, userDocUid: 'A', userDocSettledUid: 'A' });
+    await resolveLatest('A', null);
+    expect(seen!.currencyReady).toBe(true);
+    await setDoc(r, { userDoc: null, userDocUid: null });
+    await resolveLatest('A', null);
+    expect(seen!.currencyReady).toBe(true);
+    expect(seen!.currency).toBe('GBP');
+    r.unmount();
+  });
+
+  it("ignores a user doc that belongs to another uid", async () => {
+    mockDoc = { userDoc: { currency: 'GBP' }, userDocUid: 'A', userDocSettledUid: 'A' };
+    const r = await mountAs('B');
+    await resolveLatest('B', null);
+    expect(seen!.currencyReady).toBe(false);
+    expect(seen!.currency).toBe('USD');
+    r.unmount();
+  });
+
+  it('offline on a new device: not ready, but settled once the doc fetch has finished', async () => {
+    const r = await mountAs('A');
+    expect(seen!.currencySettled).toBe(false);
+    await resolveLatest('A', null);
+    expect(seen!.currencySettled).toBe(false); // fetch still in flight
+    await setDoc(r, { userDocSettledUid: 'A' }); // fetch gave up (offline)
+    expect(seen!.currencyReady).toBe(false);
+    expect(seen!.currencySettled).toBe(true);
+    expect(seen!.currency).toBe('USD');
+    r.unmount();
+  });
+
+  it('settled waits for the local copy read, so a stored currency never flashes as USD', async () => {
+    mockDoc = { userDoc: null, userDocUid: null, userDocSettledUid: 'A' };
+    const r = await mountAs('A');
+    expect(seen!.currencySettled).toBe(false);
+    await resolveLatest('A', 'EUR');
+    expect(seen!.currencySettled).toBe(true);
+    expect(seen!.currencyReady).toBe(true);
+    expect(seen!.currency).toBe('EUR');
+    r.unmount();
+  });
+
+  it('a settled fetch for another uid does not settle this one', async () => {
+    mockDoc = { userDoc: null, userDocUid: null, userDocSettledUid: 'A' };
+    const r = await mountAs('B');
+    await resolveLatest('B', null);
+    expect(seen!.currencySettled).toBe(false);
     r.unmount();
   });
 });

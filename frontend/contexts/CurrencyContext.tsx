@@ -43,11 +43,20 @@ interface CurrencyContextType {
    */
   formatAmountCompactScaled: (value: number) => string;
   /**
-   * True once the currency for the CURRENT account has been resolved (userDoc or
-   * local copy). False while signed out, before the first resolution, and right
-   * after an account switch. Consumers that stamp or aggregate by currency wait on it.
+   * True once the CURRENT account's currency came from a real source: this account's
+   * user doc (fetched and existing, even with no currency field, which legitimately
+   * means USD) or this account's stored copy. Never true on the guessed default.
+   * False while signed out, before the first resolution, and right after an account
+   * switch. Anything that WRITES a currency into a game waits on this.
    */
   currencyReady: boolean;
+  /**
+   * `currencyReady`, OR: the local copy has been read and the user-doc fetch has
+   * finished without supplying one (offline on a new device). Then `currency` is the
+   * default and may be used to CLASSIFY for display, never to stamp. Lets read-only
+   * screens leave their loading state instead of spinning forever.
+   */
+  currencySettled: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -57,7 +66,7 @@ interface CurrencyContextType {
 const CurrencyContext = createContext<CurrencyContextType | undefined>(undefined);
 
 export function CurrencyProvider({ children }: { children: ReactNode }) {
-  const { user, userDoc } = useAuth();
+  const { user, userDoc, userDocUid, userDocSettledUid } = useAuth();
   const uid = user?.uid;
 
   // Resolve starting currency: userDoc > this account's local copy (in effect)
@@ -69,6 +78,10 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   // until load() has run for it.
   const [readyUid, setReadyUid] = useState<string | undefined>(undefined);
   const currencyReady = uid != null && readyUid === uid;
+  // The uid whose local copy load() has read (whatever it found). Cleared with readyUid.
+  const [localReadUid, setLocalReadUid] = useState<string | undefined>(undefined);
+  const currencySettled =
+    currencyReady || (uid != null && localReadUid === uid && userDocSettledUid === uid);
 
   // Drop the previous account's currency DURING RENDER so no child ever formats
   // an amount in a currency belonging to a different account. Keyed on `uid`
@@ -79,6 +92,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     lastUidRef.current = uid;
     setCurrencyState(DEFAULT_CURRENCY);
     setReadyUid(undefined);
+    setLocalReadUid(undefined);
   }
 
   // On auth change: read from this account's userDoc first, then its local copy
@@ -91,9 +105,26 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       const stored = await readPref(PREF_KEYS.currency, uid);
       // Guard against a fast account switch resolving out of order.
       if (cancelled) return;
-      const resolved = resolveEnumPref<CurrencyCode>(userDoc?.currency, stored, CURRENCY_CODES);
-      setCurrencyState(resolved ?? DEFAULT_CURRENCY);
-      setReadyUid(uid);
+      // Trust userDoc only when it is THIS account's fetched, existing doc: on an
+      // account switch it can still hold the previous account's data for a moment.
+      const docIsOurs = userDocUid === uid;
+      const resolved = resolveEnumPref<CurrencyCode>(
+        docIsOurs ? userDoc?.currency : undefined,
+        stored,
+        CURRENCY_CODES,
+      );
+      setLocalReadUid(uid);
+      if (resolved !== undefined) {
+        setCurrencyState(resolved);
+        setReadyUid(uid);
+      } else if (docIsOurs) {
+        // The doc exists and has no currency: the account really is on the default.
+        setCurrencyState(DEFAULT_CURRENCY);
+        setReadyUid(uid);
+      }
+      // Otherwise no real source yet: leave currency and readiness as they are. A
+      // transient null userDoc must not un-ready an account or reset its currency,
+      // and the default must never be reported ready (it would be stamped).
       // Keep an offline copy of a doc-supplied currency for this account — see
       // seedPrefIfAbsent for why purging the legacy key needs this to be lossless.
       await seedPrefIfAbsent(PREF_KEYS.currency, uid, stored, resolved);
@@ -102,7 +133,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [uid, userDoc]);
+  }, [uid, userDoc, userDocUid]);
 
   const setCurrency = useCallback(async (code: CurrencyCode) => {
     setCurrencyState(code);
@@ -141,6 +172,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
         formatAmountCompact,
         formatAmountCompactScaled,
         currencyReady,
+        currencySettled,
       }}
     >
       {children}
