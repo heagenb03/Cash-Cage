@@ -1486,6 +1486,77 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     expect((await StorageService.loadPendingMutations()).deletes).toEqual([]);
   });
 
+  it('a delete during the flush load is not followed by a stale save (bug-440)', async () => {
+    (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+    await SyncService.saveGame(UID, game);
+    await settle();
+    expect(await savedMarkers()).toEqual(['game1']);
+
+    let release!: (g: Game[]) => void;
+    const held = new Promise<Game[]>(res => { release = res; });
+    const spy = jest.spyOn(StorageService, 'loadGames').mockImplementationOnce(() => held);
+    await advance(30_000);                                                  // flush parks on loadGames
+
+    await SyncService.deleteGame(UID, 'game1');
+    await settle();
+    release([game]);                                                        // stale snapshot
+    await settle();
+
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+    expect((await StorageService.loadPendingMutations()).deletes).toEqual([]);
+    spy.mockRestore();
+  });
+
+  it('a delete then a save during the flush load keep the new save protected (bug-440)', async () => {
+    let resolveS!: () => void;
+    (saveGameToFirestore as jest.Mock)
+      .mockRejectedValueOnce(denied())
+      .mockReturnValueOnce(new Promise<void>(res => { resolveS = res; }))
+      .mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+    await SyncService.saveGame(UID, game);
+    await settle();
+
+    let release!: (g: Game[]) => void;
+    const held = new Promise<Game[]>(res => { release = res; });
+    const spy = jest.spyOn(StorageService, 'loadGames').mockImplementationOnce(() => held);
+    await advance(30_000);
+
+    await SyncService.deleteGame(UID, 'game1');
+    await SyncService.saveGame(UID, { ...game, name: 'Back' } as Game);     // held
+    await settle();
+    release([]);                                                            // stale, game-free snapshot
+    await settle();
+
+    expect(await savedMarkers()).toEqual(['game1']);
+    resolveS();
+    await settle();
+    expect(await savedMarkers()).toEqual([]);
+    spy.mockRestore();
+  });
+
+  it('a plain save during the flush load still flushes and both refs release (bug-440 guard)', async () => {
+    (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+    await SyncService.saveGame(UID, game);
+    await settle();
+
+    let release!: (g: Game[]) => void;
+    const held = new Promise<Game[]>(res => { release = res; });
+    const spy = jest.spyOn(StorageService, 'loadGames').mockImplementationOnce(() => held);
+    await advance(30_000);
+
+    await SyncService.saveGame(UID, game);
+    await settle();
+    release([game]);
+    await settle();
+
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(3);
+    expect(await savedMarkers()).toEqual([]);
+    spy.mockRestore();
+  });
+
   it('two overlapping saves both release on their own acks', async () => {
     let resolve1!: () => void;
     let resolve2!: () => void;

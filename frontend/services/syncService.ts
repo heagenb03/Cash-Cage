@@ -344,8 +344,13 @@ async function flushOutbox(uid: string): Promise<void> {
   }
 
   if (saves.length === 0) return;
+  // Drain-time generations, taken before the await. A supersede (delete, or delete then
+  // save) landing during loadGames bumps the generation, so the loop below skips that id:
+  // the snapshot is stale for it, and the newer write owns its marker.
+  const gens = new Map(saves.map(id => [id, currentGeneration(id)] as const));
   const byId = new Map((await StorageService.loadGames()).map(g => [g.id, g]));
   for (const id of saves) {
+    if (!(pendingSaves.has(id) && !pendingDeletes.has(id) && currentGeneration(id) === gens.get(id))) continue;
     const game = byId.get(id);
     if (!game) {
       // Marked, but gone locally and not marked deleted either — nothing left to push,
@@ -353,7 +358,7 @@ async function flushOutbox(uid: string): Promise<void> {
       await releasePending(pendingSaves, id);
       continue;
     }
-    const gen = currentGeneration(id);
+    const gen = gens.get(id);
     saveGameToFirestore(uid, game).then(
       () => {
         if (currentGeneration(id) !== gen) return;
