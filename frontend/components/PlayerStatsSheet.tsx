@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import {
   Modal,
   Pressable,
@@ -71,10 +71,16 @@ function LedgerRow({ label, value, color }: { label: string; value: string; colo
 export default function PlayerStatsSheet({
   visible,
   onClose,
-  name,
-  stats,
+  name: nameProp,
+  stats: statsProp,
   isPro,
 }: PlayerStatsSheetProps) {
+  // The Modal keeps its children mounted while it slides out, but callers clear
+  // name/stats the moment they close it. Remember what was shown while visible
+  // and keep rendering that until the sheet is gone.
+  const lastShown = useRef({ name: nameProp, stats: statsProp });
+  if (visible) lastShown.current = { name: nameProp, stats: statsProp };
+  const { name, stats } = visible ? { name: nameProp, stats: statsProp } : lastShown.current;
   const { formatAmount } = useCurrency();
   const { width } = useWindowDimensions();
   const show = (id: StatId) => !isStatLocked(id, isPro);

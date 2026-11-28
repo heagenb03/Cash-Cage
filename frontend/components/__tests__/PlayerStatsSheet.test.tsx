@@ -7,7 +7,8 @@ import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
 // cannot see; render its children inline instead.
 jest.mock('react-native-web/dist/exports/Modal', () => ({
   __esModule: true,
-  default: ({ visible, children }: any) => (visible ? children : null),
+  // Always render children: the real Modal keeps them mounted while it slides out.
+  default: ({ children }: any) => children,
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('@/components/PlayerNetChart', () => ({
@@ -147,5 +148,41 @@ describe('PlayerStatsSheet', () => {
   it('has no re-buys row', async () => {
     const r = await render(base);
     expect(texts(r.toJSON())).not.toContain('Avg re-buys');
+  });
+
+  describe('closing', () => {
+    const mount = async (props: any): Promise<ReactTestRenderer> => {
+      let tree!: ReactTestRenderer;
+      await act(async () => {
+        tree = TestRenderer.create(<PlayerStatsSheet onClose={() => {}} isPro {...props} />);
+      });
+      return tree;
+    };
+    const update = async (tree: ReactTestRenderer, props: any) => {
+      await act(async () => {
+        tree.update(<PlayerStatsSheet onClose={() => {}} isPro {...props} />);
+      });
+    };
+
+    it('keeps the last player on screen while sliding closed, then shows a new player at once', async () => {
+      const tree = await mount({ visible: true, name: 'Alex', stats: base });
+      await update(tree, { visible: false, name: '', stats: null });
+      const closing = texts(tree.toJSON());
+      expect(closing).toContain('Alex');
+      expect(closing).toContain('GAMES');
+      expect(closing).not.toContain('No completed games yet');
+
+      await update(tree, { visible: true, name: 'Blair', stats: { ...base, games: 3 } });
+      const reopened = texts(tree.toJSON());
+      expect(reopened).toContain('Blair');
+      expect(reopened).not.toContain('Alex');
+      expect(reopened).toContain('3');
+    });
+
+    it('a genuine 0-game player opened while visible still shows the empty state', async () => {
+      const tree = await mount({ visible: false, name: '', stats: null });
+      await update(tree, { visible: true, name: 'Casey', stats: playerStats([], 'sp_c', 'USD') });
+      expect(texts(tree.toJSON())).toEqual(['Casey', 'No completed games yet']);
+    });
   });
 });
