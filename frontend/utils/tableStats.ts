@@ -92,3 +92,145 @@ export function hostStats(games: Game[], accountCurrency: string): HostStats {
       : null,
   };
 }
+
+export interface PlayerGameRow {
+  gameId: string;
+  gameName: string;
+  date: Date;
+  net: number;
+  buyIn: number;
+  rebuys: number;
+}
+
+export type Outcome = 'up' | 'down' | 'even';
+
+export function outcomeOf(net: number): Outcome {
+  const r = round2(net);
+  return r > 0 ? 'up' : r < 0 ? 'down' : 'even';
+}
+
+export interface Streak {
+  kind: 'up' | 'down';
+  length: number;
+  /** Index into the oldest-first rows. */
+  endIndex: number;
+}
+
+export interface PlayerStats {
+  savedPlayerId: string;
+  games: number;
+  net: number;
+  winRate: number | null;
+  biggestWin: PlayerGameRow | null;
+  biggestLoss: PlayerGameRow | null;
+  avgNet: number | null;
+  avgBuyIn: number | null;
+  avgRebuys: number | null;
+  currentStreak: Streak | null;
+  longestWinStreak: Streak | null;
+  longestLossStreak: Streak | null;
+  rows: PlayerGameRow[];
+  runningNet: number[];
+  lastPlayed: Date | null;
+}
+
+/** One row per counted game the saved player was in, oldest first. */
+export function playerRows(
+  games: Game[],
+  savedPlayerId: string,
+  accountCurrency: string,
+): PlayerGameRow[] {
+  const rows: PlayerGameRow[] = [];
+  for (const g of countedGames(games, accountCurrency)) {
+    const bound = new Set(
+      g.players.filter((p) => p.savedPlayerId === savedPlayerId).map((p) => p.id),
+    );
+    if (bound.size === 0) continue;
+    let net = 0;
+    let buyIn = 0;
+    for (const b of GameService.calculateBalances(g)) {
+      if (!bound.has(b.playerId)) continue;
+      net += b.netBalance;
+      buyIn += b.totalBuyins;
+    }
+    const buyins = g.transactions.filter(
+      (t) => t.type === 'buyin' && bound.has(t.playerId),
+    ).length;
+    rows.push({
+      gameId: g.id,
+      gameName: g.name,
+      date: g.date,
+      net: round2(net),
+      buyIn: round2(buyIn),
+      rebuys: Math.max(0, buyins - 1),
+    });
+  }
+  return rows;
+}
+
+export function playerStats(
+  games: Game[],
+  savedPlayerId: string,
+  accountCurrency: string,
+): PlayerStats {
+  const rows = playerRows(games, savedPlayerId, accountCurrency);
+  const n = rows.length;
+
+  let total = 0;
+  const runningNet: number[] = [];
+  let ups = 0;
+  let buyIns = 0;
+  let rebuys = 0;
+  let biggestWin: PlayerGameRow | null = null;
+  let biggestLoss: PlayerGameRow | null = null;
+  let longestWin: Streak | null = null;
+  let longestLoss: Streak | null = null;
+  let run: Streak | null = null;
+
+  rows.forEach((row, i) => {
+    total = round2(total + row.net);
+    runningNet.push(total);
+    buyIns += row.buyIn;
+    rebuys += row.rebuys;
+    const o = outcomeOf(row.net);
+    if (o === 'up') {
+      ups += 1;
+      if (!biggestWin || row.net > biggestWin.net) biggestWin = row;
+    } else if (o === 'down') {
+      if (!biggestLoss || row.net < biggestLoss.net) biggestLoss = row;
+    }
+    if (o === 'even') {
+      run = null;
+      return;
+    }
+    run = run && run.kind === o ? { ...run, length: run.length + 1, endIndex: i } : { kind: o, length: 1, endIndex: i };
+    // Strict > keeps the earlier run on ties.
+    if (o === 'up') {
+      if (!longestWin || run.length > longestWin.length) longestWin = run;
+    } else if (!longestLoss || run.length > longestLoss.length) {
+      longestLoss = run;
+    }
+  });
+
+  const last = n > 0 ? rows[n - 1] : null;
+  const currentStreak: Streak | null =
+    run && (run as Streak).endIndex === n - 1 ? (run as Streak) : null;
+
+  return {
+    savedPlayerId,
+    games: n,
+    net: total,
+    winRate: n ? ups / n : null,
+    biggestWin,
+    biggestLoss,
+    avgNet: n ? round2(total / n) : null,
+    avgBuyIn: n ? round2(buyIns / n) : null,
+    avgRebuys: n ? round2(rebuys / n) : null,
+    currentStreak,
+    longestWinStreak: longestWin,
+    longestLossStreak: longestLoss,
+    rows,
+    runningNet,
+    lastPlayed: last ? last.date : null,
+  };
+}
