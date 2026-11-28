@@ -1384,6 +1384,78 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     expect(await savedMarkers()).toEqual([]);
   });
 
+  it('a late ack of a superseded save does not release a re-save that later rejects (bug-439)', async () => {
+    let resolveA!: () => void;
+    let rejectB!: (e: unknown) => void;
+    (saveGameToFirestore as jest.Mock)
+      .mockReturnValueOnce(new Promise<void>(res => { resolveA = res; }))
+      .mockReturnValueOnce(new Promise<void>((_, rej) => { rejectB = rej; }))
+      .mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+
+    await SyncService.saveGame(UID, game);                                  // A, held
+    await SyncService.deleteGame(UID, 'game1');                             // supersedes A
+    await settle();
+    await SyncService.saveGame(UID, { ...game, name: 'Back' } as Game);     // B, held
+    await settle();
+
+    resolveA();                                                             // late ack of A
+    await settle();
+    expect(await savedMarkers()).toEqual(['game1']);
+
+    rejectB(denied());
+    await settle();
+    await advance(30_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(3);
+    expect(await savedMarkers()).toEqual([]);
+  });
+
+  it('a late ack of a superseded delete does not release a re-delete (bug-439 mirror)', async () => {
+    let resolveD1!: () => void;
+    let resolveD2!: () => void;
+    (deleteGameFromFirestore as jest.Mock)
+      .mockReturnValueOnce(new Promise<void>(res => { resolveD1 = res; }))
+      .mockReturnValueOnce(new Promise<void>(res => { resolveD2 = res; }));
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+    await StorageService.saveGames([game]);
+
+    await SyncService.deleteGame(UID, 'game1');                             // D1, held
+    await settle();
+    await SyncService.saveGame(UID, game);                                  // S supersedes D1
+    await settle();
+    await SyncService.deleteGame(UID, 'game1');                             // D2, held
+    await settle();
+
+    resolveD1();
+    await settle();
+    expect((await StorageService.loadPendingMutations()).deletes).toEqual(['game1']);
+
+    resolveD2();
+    await settle();
+    expect((await StorageService.loadPendingMutations()).deletes).toEqual([]);
+  });
+
+  it('two overlapping saves both release on their own acks', async () => {
+    let resolve1!: () => void;
+    let resolve2!: () => void;
+    (saveGameToFirestore as jest.Mock)
+      .mockReturnValueOnce(new Promise<void>(res => { resolve1 = res; }))
+      .mockReturnValueOnce(new Promise<void>(res => { resolve2 = res; }));
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+
+    await SyncService.saveGame(UID, game);
+    await SyncService.saveGame(UID, { ...game, name: 'Edited' } as Game);
+    await settle();
+
+    resolve1();
+    await settle();
+    expect(await savedMarkers()).toEqual(['game1']);
+
+    resolve2();
+    await settle();
+    expect(await savedMarkers()).toEqual([]);
+  });
+
   it('a share delete rejected after sign-out is not carried into the next account', async () => {
     let rejectShare!: (e: unknown) => void;
     (deleteSharedGame as jest.Mock).mockReturnValueOnce(new Promise<void>((_, rej) => { rejectShare = rej; }));

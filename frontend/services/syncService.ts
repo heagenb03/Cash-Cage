@@ -196,7 +196,30 @@ async function hydratePending(uid: string): Promise<void> {
 // later delete superseded (or the reverse) lost its reference to that supersede; the
 // superseding write owns the id now and carries its own send, so re-queuing the
 // rejected one would add a second ack against a single reference.
-function requeue(uid: string, kind: 'save' | 'delete' | 'share', id: string, err: unknown): void {
+//
+// Generations make a late settle of a SUPERSEDED send harmless. Each actual supersede
+// (save replacing delete or the reverse) bumps the id's generation; a send captures the
+// generation before its Firestore call and its ack or reject only acts if it still matches.
+// Otherwise a delayed ack would release, or a delayed reject re-queue, the NEWER write's
+// reference (bug-439).
+const generations = new Map<string, number>();
+
+function bumpGeneration(id: string): void {
+  generations.set(id, (generations.get(id) ?? 0) + 1);
+}
+
+function currentGeneration(id: string): number {
+  return generations.get(id) ?? 0;
+}
+
+function requeue(
+  uid: string,
+  kind: 'save' | 'delete' | 'share',
+  id: string,
+  err: unknown,
+  gen?: number,
+): void {
+  if (kind !== 'share' && gen !== undefined && gen !== currentGeneration(id)) return;
   const offline = isFirestoreOfflineError(err);
   if (offline) console.debug(`SyncService: Firestore ${kind} deferred — device offline`);
   else console.warn(`SyncService: Firestore ${kind} failed, will retry`, err);
@@ -302,9 +325,14 @@ async function flushOutbox(uid: string): Promise<void> {
   const saves = ids.filter(id => pendingSaves.has(id) && !pendingDeletes.has(id));
 
   for (const id of deletes) {
+    const gen = currentGeneration(id);
     deleteGameFromFirestore(uid, id).then(
-      () => { resetBackoff(); return releasePending(pendingDeletes, id); },
-      err => requeue(uid, 'delete', id, err),
+      () => {
+        if (currentGeneration(id) !== gen) return;
+        resetBackoff();
+        return releasePending(pendingDeletes, id);
+      },
+      err => requeue(uid, 'delete', id, err, gen),
     );
   }
 
@@ -325,9 +353,14 @@ async function flushOutbox(uid: string): Promise<void> {
       await releasePending(pendingSaves, id);
       continue;
     }
+    const gen = currentGeneration(id);
     saveGameToFirestore(uid, game).then(
-      () => { resetBackoff(); return releasePending(pendingSaves, id); },
-      err => requeue(uid, 'save', id, err),
+      () => {
+        if (currentGeneration(id) !== gen) return;
+        resetBackoff();
+        return releasePending(pendingSaves, id);
+      },
+      err => requeue(uid, 'save', id, err, gen),
     );
   }
 }
@@ -415,7 +448,10 @@ export class SyncService {
       // re-classified as a save by flushOutbox, and its ack would release this save's
       // only reference while it is still in flight. Only on a supersede — a queued
       // retry of an earlier SAVE still holds its own reference and must stay queued.
-      if (pendingDeletes.delete(game.id)) outboxIds.delete(game.id);
+      if (pendingDeletes.delete(game.id)) {
+        outboxIds.delete(game.id);
+        bumpGeneration(game.id);
+      }
     }
 
     // Read current local state, patch the target game, write back
@@ -441,10 +477,11 @@ export class SyncService {
 
     // Fire-and-forget Firestore write
     if (uid) {
+      const gen = currentGeneration(game.id);
       saveGameToFirestore(uid, game)
         .then(
-          () => releasePending(pendingSaves, game.id),
-          err => requeue(uid, 'save', game.id, err),
+          () => (currentGeneration(game.id) === gen ? releasePending(pendingSaves, game.id) : undefined),
+          err => requeue(uid, 'save', game.id, err, gen),
         );
     }
   }
@@ -485,7 +522,10 @@ export class SyncService {
       // A delete fully supersedes any pending save for this id. When it does, this delete
       // carries its own send, so a queued retry of the superseded save must not fire a
       // second delete alongside it. Only on a supersede, as in saveGame.
-      if (pendingSaves.delete(gameId)) outboxIds.delete(gameId);
+      if (pendingSaves.delete(gameId)) {
+        outboxIds.delete(gameId);
+        bumpGeneration(gameId);
+      }
       // Marked BEFORE the local write so the persistPending() inside the lock below
       // carries it to disk in the same pass as the game marker.
       if (shareId) pendingSharedDeletes.add(shareId);
@@ -508,10 +548,11 @@ export class SyncService {
     }
 
     if (uid) {
+      const gen = currentGeneration(gameId);
       deleteGameFromFirestore(uid, gameId)
         .then(
-          () => releasePending(pendingDeletes, gameId),
-          err => requeue(uid, 'delete', gameId, err),
+          () => (currentGeneration(gameId) === gen ? releasePending(pendingDeletes, gameId) : undefined),
+          err => requeue(uid, 'delete', gameId, err, gen),
         );
     }
 
@@ -550,6 +591,7 @@ export class SyncService {
     pendingSharedDeletes.clear();
     outboxIds.clear();
     outboxShareIds.clear();
+    generations.clear();
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = null;
     retryAttempt = 0;
