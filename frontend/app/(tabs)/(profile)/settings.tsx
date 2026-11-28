@@ -41,6 +41,7 @@ import { signOutBody } from '@/utils/signOutCopy';
 import { SyncService } from '@/services/syncService';
 import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
 import { isValidNumericInput } from '@/utils/validationUtils';
+import { canChangeCurrency } from '@/utils/currencyChangeGate';
 
 // ---------------------------------------------------------------------------
 // Error message helper
@@ -148,20 +149,8 @@ export default function SettingsScreen() {
   // ---------------------------------------------------------------------------
 
   const { currency, currencyReady, setCurrency, meta, formatAmount } = useCurrency();
-  const { stampMissingCurrency } = useGame();
-
-  // Stamp the OLD currency on unstamped games before switching, so their
-  // amounts keep their meaning. A failed stamp must not block the change.
-  const handleCurrencySelect = async (code: CurrencyCode) => {
-    if (code !== currency && currencyReady) {
-      try {
-        await stampMissingCurrency(currency);
-      } catch (e) {
-        console.warn('stampMissingCurrency failed; continuing with currency change', e);
-      }
-    }
-    await setCurrency(code);
-  };
+  const { stampMissingCurrency, loading: gamesLoading } = useGame();
+  const currencyChangeReady = canChangeCurrency(gamesLoading, currencyReady);
   const { defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, setDefaultCashUnit, setDefaultSettlementMode, setDefaultTolerance, setDefaultBuyIn } =
     useGameDefaults();
   const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
@@ -223,6 +212,22 @@ export default function SettingsScreen() {
   // ---------------------------------------------------------------------------
   // Action handlers
   // ---------------------------------------------------------------------------
+
+  // Stamp the OLD currency on unstamped games before switching, so their
+  // amounts keep their meaning. A failed stamp must not block the change.
+  // No-op until games have loaded and the currency is real (the row is disabled
+  // then too; this covers a picker opened just before readiness dropped).
+  const handleCurrencySelect = useCallback(async (code: CurrencyCode) => {
+    if (!currencyChangeReady) return;
+    if (code !== currency) {
+      try {
+        await stampMissingCurrency(currency);
+      } catch (e) {
+        console.warn('stampMissingCurrency failed; continuing with currency change', e);
+      }
+    }
+    await setCurrency(code);
+  }, [currencyChangeReady, currency, stampMissingCurrency, setCurrency]);
 
   const handleSaveName = useCallback(async () => {
     const trimmed = nameInput.trim();
@@ -438,8 +443,10 @@ export default function SettingsScreen() {
           <View style={styles.menuCard}>
             {/* Currency */}
             <TouchableOpacity
-              style={styles.menuItem}
+              style={[styles.menuItem, !currencyChangeReady && styles.menuItemDisabled]}
               onPress={() => setShowCurrencyPicker(true)}
+              disabled={!currencyChangeReady}
+              accessibilityState={{ disabled: !currencyChangeReady }}
               activeOpacity={0.7}
             >
               <View style={styles.menuItemLeft}>
@@ -1061,6 +1068,9 @@ export default function SettingsScreen() {
 // ---------------------------------------------------------------------------
 
 const styles = StyleSheet.create({
+  menuItemDisabled: {
+    opacity: 0.5,
+  },
   container: {
     flex: 1,
     backgroundColor: '#0A0A0A',
