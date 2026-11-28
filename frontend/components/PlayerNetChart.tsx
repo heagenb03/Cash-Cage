@@ -40,7 +40,7 @@ const outcomeColor = (net: number): string => {
 
 /** Draggable net-over-time block: headline, readout, y axis + chart, x dates, range buttons. rows are oldest first. */
 export default function PlayerNetChart({ rows, width, now }: Props) {
-  const { formatAmount, formatAmountCompactScaled, meta } = useCurrency();
+  const { formatAmount, formatAmountCompact, meta } = useCurrency();
   const [range, setRange] = useState<ChartRange>('all');
   const [selected, setSelected] = useState<number | null>(null);
   const selectedRef = useRef<number | null>(null);
@@ -150,7 +150,7 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
               adjustsFontSizeToFit
               minimumFontScale={0.6}
             >
-              {formatAmountCompactScaled(t)}
+              {formatAmountCompact(t)}
             </Text>
           ))}
         </View>

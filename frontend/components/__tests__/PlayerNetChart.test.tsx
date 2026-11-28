@@ -49,7 +49,8 @@ jest.mock('react-native-gesture-handler', () => {
 jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => ({
     formatAmount: (n: number) => '$' + n,
-    formatAmountCompactScaled: (n: number) => 'c' + n,
+    formatAmountCompact: (n: number) => 'k' + n,
+    formatAmountCompactScaled: (n: number) => 'SCALED' + n,
     meta: { locale: 'en-US' },
   }),
 }));
@@ -253,17 +254,18 @@ describe('PlayerNetChart', () => {
     expect(has(r, '+$10')).toBe(true);
   });
 
-  it('y labels render formatAmountCompactScaled ticks with numberOfLines 1 and adjustsFontSizeToFit', () => {
+  it('y labels render formatAmountCompact ticks with numberOfLines 1 and adjustsFontSizeToFit', () => {
     const r = render();
     const labels = r.root.findAll(
-      (n) => typeof n.props.children === 'string' && /^c-?\d/.test(n.props.children) && n.props.adjustsFontSizeToFit,
+      (n) => typeof n.props.children === 'string' && /^k-?\d/.test(n.props.children) && n.props.adjustsFontSizeToFit,
     );
     expect(labels.length).toBeGreaterThanOrEqual(2);
     for (const l of labels) {
       expect(l.props.numberOfLines).toBe(1);
       expect(l.props.minimumFontScale).toBe(0.6);
     }
-    expect(has(r, 'c0')).toBe(true);
+    expect(has(r, 'k0')).toBe(true);
+    expect(all(r).some((t) => t.startsWith('SCALED'))).toBe(false);
   });
 
   it('x labels use "Jan \'25" across years and "Jan 14" within one year', () => {
