@@ -29,7 +29,7 @@ export default function TableRecordsBoard({ records, onPressPlayer }: Props) {
         const label = RECORD_LABELS[r.id];
         return (
           <View key={r.id} style={styles.card}>
-            <Text style={styles.label}>{`${label}${r.active ? ' 🔥' : ''}`}</Text>
+            <Text style={styles.label}>{label}</Text>
             <View style={styles.row}>
               <Pressable
                 onPress={() => onPressPlayer(r.savedPlayerId)}

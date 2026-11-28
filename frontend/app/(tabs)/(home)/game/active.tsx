@@ -724,7 +724,13 @@ export default function ActiveGameScreen() {
       switch (item.type) {
         case 'sectionHeader':
           return item.label === 'players' ? (
-            <HudSectionHeader label="Players" onAction={openAddPlayer} actionIcon="add-circle-outline" />
+            <HudSectionHeader
+              label="Players"
+              onAction={openAddPlayer}
+              actionIcon="add-circle-outline"
+              accessibilityLabel="Add player"
+              accessibilityHint="Opens the add player dialog"
+            />
           ) : (
             <View style={styles.completedSectionHeader}>
               <HudSectionHeader label="Completed" />

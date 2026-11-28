@@ -31,8 +31,26 @@ jest.mock('@/components/HudSectionHeader', () => {
   const { Text } = require('react-native');
   return {
     __esModule: true,
-    default: ({ label, onAction }: { label: string; onAction?: () => void }) => (
-      <Text onPress={onAction}>{label}</Text>
+    // Renders what a header swap would change: centered/left, and the action.
+    default: ({
+      label,
+      onAction,
+      centered,
+      actionIcon,
+    }: {
+      label: string;
+      onAction?: () => void;
+      centered?: boolean;
+      actionIcon?: string;
+    }) => (
+      <Text
+        onPress={onAction}
+        testID={`hud:${label}`}
+        accessibilityHint={centered ? 'centered' : 'left'}
+        nativeID={actionIcon}
+      >
+        {label}
+      </Text>
     ),
   };
 });
@@ -444,9 +462,9 @@ describe('account layout', () => {
   });
 });
 
-// --- Collapsible sections and the leaderboard preview ------------------------
+// --- Section previews ---------------------------------------------------------
 
-const KEY = 'cc.accountSectionsCollapsed:u1';
+const KEY = 'cc.accountSectionsExpanded:u1';
 const RECORD_LABEL_SET = new Set([
   'BIGGEST NIGHT',
   'WORST NIGHT',
@@ -459,25 +477,31 @@ const RECORD_LABEL_SET = new Set([
   'SHARPEST',
 ]);
 
-async function pressHeader(r: ReactTestRenderer, label: string) {
-  const { Text } = require('react-native');
-  const node = r.root.findAll((n: any) => n.type === Text && n.props.children === label)[0];
-  expect(node).toBeDefined();
-  expect(typeof node.props.onPress).toBe('function');
-  await act(async () => {
-    node.props.onPress();
-  });
+/** Record card labels in render order. */
+function recordCardLabels(r: ReactTestRenderer): string[] {
+  return texts(r.toJSON()).filter((s) => RECORD_LABEL_SET.has(s));
 }
 
-function findPressable(r: ReactTestRenderer, prefix: string) {
+/** The show-all link whose a11y label ends with the section noun. */
+function findLink(r: ReactTestRenderer, noun: string) {
   return r.root
     .findAllByType(Pressable)
     .find(
       (p) =>
         typeof p.props.accessibilityLabel === 'string' &&
-        p.props.accessibilityLabel.startsWith(prefix),
+        /^Show (all \d+|fewer) /.test(p.props.accessibilityLabel) &&
+        p.props.accessibilityLabel.endsWith(noun),
     );
 }
+
+async function press(node: any) {
+  expect(node).toBeDefined();
+  await act(async () => {
+    node.props.onPress();
+  });
+}
+
+const stored = async () => JSON.parse((await AsyncStorage.getItem(KEY)) as string);
 
 function leaderboardRowCount(r: ReactTestRenderer): number {
   return r.root
@@ -496,63 +520,88 @@ function nPlayers(n: number) {
   return { saved, game };
 }
 
-describe('collapsible sections', () => {
-  it('sections are open by default', async () => {
+/** Every record the table would show, read with records expanded. */
+async function fullRecordCount(): Promise<number> {
+  await AsyncStorage.setItem(KEY, '{"records":true,"leaderboard":false}');
+  const r = await render();
+  const n = recordCardLabels(r).length;
+  await act(async () => {
+    r.unmount();
+  });
+  await AsyncStorage.removeItem(KEY);
+  return n;
+}
+
+describe('section previews', () => {
+  it('all three account headers are centered with no action', async () => {
     mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)];
     const r = await render();
-    const t = texts(r.toJSON());
-    expect(t).toContain('BIGGEST NIGHT');
-    expect(t).toContain('Alex');
-    expect(t).toContain('Table records');
-    expect(t).toContain('Leaderboard');
-    expect(t.some((s) => s.startsWith('Show all'))).toBe(false);
-  });
-
-  it('collapsing records shows the summary row and persists', async () => {
-    mockGame.games = [alexGame('g1', 1)]; // one game: no active streak
-    const r = await render();
-    const open = texts(r.toJSON());
-    const n = open.filter((s) => RECORD_LABEL_SET.has(s)).length;
-    expect(open).toContain('WORST NIGHT');
-    await pressHeader(r, 'Table records');
-    const t = texts(r.toJSON());
-    expect(t).not.toContain('WORST NIGHT');
-    expect(t).toContain('BIGGEST NIGHT');
-    expect(t).toContain(`${n} records`);
-    expect(JSON.parse((await AsyncStorage.getItem(KEY)) as string)).toEqual({
-      records: true,
-      leaderboard: false,
+    ['Stats', 'Table records', 'Leaderboard'].forEach((label) => {
+      const [h] = r.root.findAll((n: any) => n.props.testID === `hud:${label}`);
+      expect(h).toBeDefined();
+      expect(h.props.accessibilityHint).toBe('centered');
+      expect(h.props.onPress).toBeUndefined();
+      expect(h.props.nativeID).toBeUndefined();
     });
   });
 
-  it('collapsed records summary names an active streak with its flame', async () => {
-    mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)]; // Alex: 2 wins in a row, active
-    await AsyncStorage.setItem(KEY, '{"records":true,"leaderboard":false}');
-    const r = await render();
-    const t = texts(r.toJSON());
-    expect(t).toContain('HOT STREAK 🔥');
-    expect(t).not.toContain('WORST NIGHT');
-  });
-
-  it('collapsing the leaderboard shows the leader summary and persists', async () => {
-    mockGame.games = [alexGame('g1', 1)];
-    const r = await render();
-    await pressHeader(r, 'Leaderboard');
-    const t = texts(r.toJSON());
-    expect(leaderboardRowCount(r)).toBe(0);
-    expect(t).toContain('Alex leads');
-    expect(t).toContain('2 players');
-    expect(JSON.parse((await AsyncStorage.getItem(KEY)) as string)).toEqual({
-      records: false,
-      leaderboard: true,
-    });
-  });
-
-  it('stored collapsed state applies on mount with no open flash', async () => {
+  it('records preview shows the first 3 in RECORD_ORDER and Show all N', async () => {
     mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)];
+    const total = await fullRecordCount();
+    expect(total).toBeGreaterThan(3);
+    const r = await render();
+    expect(recordCardLabels(r)).toEqual(['BIGGEST NIGHT', 'WORST NIGHT', 'UP THE MOST']);
+    expect(texts(r.toJSON())).toContain(`Show all ${total}`);
+    const link = findLink(r, 'table records');
+    expect(link?.props.accessibilityLabel).toBe(`Show all ${total} table records`);
+    expect(link?.props.accessibilityRole).toBe('button');
+    expect(link?.props.accessibilityState).toEqual({ expanded: false });
+  });
+
+  it('Show all expands records, Show fewer collapses, and both persist', async () => {
+    mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)];
+    const total = await fullRecordCount();
+    const r = await render();
+    await press(findLink(r, 'table records'));
+    expect(recordCardLabels(r)).toHaveLength(total);
+    expect(texts(r.toJSON())).toContain('Show fewer');
+    const link = findLink(r, 'table records');
+    expect(link?.props.accessibilityLabel).toBe('Show fewer table records');
+    expect(link?.props.accessibilityState).toEqual({ expanded: true });
+    expect((await stored()).records).toBe(true);
+    await press(link);
+    expect(recordCardLabels(r)).toHaveLength(3);
+    expect((await stored()).records).toBe(false);
+  });
+
+  it('leaderboard shows top 5, Show all 6, Show fewer, and persists', async () => {
+    const { saved, game } = nPlayers(6);
+    mockGetSaved.mockResolvedValue(saved);
+    mockGame.games = [game];
+    const r = await render();
+    expect(leaderboardRowCount(r)).toBe(5);
+    expect(texts(r.toJSON())).toContain('Show all 6');
+    expect(findLink(r, 'leaderboard players')?.props.accessibilityLabel).toBe(
+      'Show all 6 leaderboard players',
+    );
+    await press(findLink(r, 'leaderboard players'));
+    expect(leaderboardRowCount(r)).toBe(6);
+    expect(texts(r.toJSON())).toContain('Show fewer');
+    expect((await stored()).leaderboard).toBe(true);
+    await refocus();
+    expect(leaderboardRowCount(r)).toBe(6);
+    await press(findLink(r, 'leaderboard players'));
+    expect(leaderboardRowCount(r)).toBe(5);
+    expect((await stored()).leaderboard).toBe(false);
+  });
+
+  it('stored expanded state applies on mount with no preview flash', async () => {
+    const { saved, game } = nPlayers(6); // 4 records, 6 players
+    mockGetSaved.mockResolvedValue(saved);
+    mockGame.games = [game];
     await AsyncStorage.setItem(KEY, '{"records":true,"leaderboard":true}');
-    // Hold the preference read back so everything else (games, saved players,
-    // currency) is ready first: the sections must still not render open.
+    // Hold the preference read back so everything else is ready first: the
+    // sections must not render at preview length in the meantime.
     let release!: () => void;
     const gate = new Promise<void>((res) => {
       release = res;
@@ -562,77 +611,57 @@ describe('collapsible sections', () => {
       return realGetItem(k);
     });
     const r = await render();
-    const before = texts(r.toJSON());
-    expect(before).toContain('Loading your table…');
-    expect(before).not.toContain('WORST NIGHT');
+    expect(texts(r.toJSON())).toContain('Loading your table…');
+    expect(recordCardLabels(r)).toHaveLength(0);
     expect(leaderboardRowCount(r)).toBe(0);
     await act(async () => {
       release();
     });
-    const after = texts(r.toJSON());
-    expect(after).not.toContain('Loading your table…');
-    expect(after).not.toContain('WORST NIGHT');
-    expect(after).toContain('Alex leads');
-    expect(after).toContain('HOT STREAK 🔥');
+    expect(recordCardLabels(r)).toHaveLength(4);
+    expect(leaderboardRowCount(r)).toBe(6);
   });
 
-  it('tapping a summary row expands it', async () => {
-    mockGame.games = [alexGame('g1', 1)];
-    await AsyncStorage.setItem(KEY, '{"records":true,"leaderboard":true}');
-    const r = await render();
-    expect(texts(r.toJSON())).not.toContain('WORST NIGHT');
-    const rec = findPressable(r, 'Table records:');
-    expect(rec).toBeDefined();
-    await act(async () => {
-      rec!.props.onPress();
-    });
-    expect(texts(r.toJSON())).toContain('WORST NIGHT');
-    const lb = findPressable(r, 'Leaderboard:');
-    expect(lb).toBeDefined();
-    await act(async () => {
-      lb!.props.onPress();
-    });
-    expect(leaderboardRowCount(r)).toBe(2);
-  });
-
-  it('a second account on the device sees both sections open', async () => {
-    mockGame.games = [alexGame('g1', 1)];
-    await AsyncStorage.setItem(KEY, '{"records":true,"leaderboard":true}');
-    mockAuth.user = { uid: 'u2', displayName: 'B', email: 'b@x.com' };
-    try {
-      const r = await render();
-      expect(texts(r.toJSON())).toContain('WORST NIGHT');
-      expect(leaderboardRowCount(r)).toBe(2);
-    } finally {
-      mockAuth.user = { uid: 'u1', displayName: 'Heagen', email: 'h@x.com' };
-    }
-  });
-
-  it('leaderboard shows top 5 then Show all', async () => {
+  it('a different account starts at the preview', async () => {
     const { saved, game } = nPlayers(6);
     mockGetSaved.mockResolvedValue(saved);
     mockGame.games = [game];
-    const r = await render();
-    expect(leaderboardRowCount(r)).toBe(5);
-    expect(texts(r.toJSON())).toContain('Show all 6');
-    const showAll = findPressable(r, 'Show all 6');
-    expect(showAll).toBeDefined();
-    await act(async () => {
-      showAll!.props.onPress();
-    });
-    expect(leaderboardRowCount(r)).toBe(6);
-    expect(texts(r.toJSON()).some((s) => s.startsWith('Show all'))).toBe(false);
-    await refocus();
-    expect(leaderboardRowCount(r)).toBe(5);
-    expect(texts(r.toJSON())).toContain('Show all 6');
+    await AsyncStorage.setItem(KEY, '{"records":true,"leaderboard":true}');
+    mockAuth.user = { uid: 'u2', email: 'b@x.com' };
+    try {
+      const r = await render();
+      expect(leaderboardRowCount(r)).toBe(5);
+      expect(recordCardLabels(r)).toHaveLength(3);
+    } finally {
+      mockAuth.user = { uid: 'u1', email: 'h@x.com' };
+    }
   });
 
-  it('exactly 5 rows has no Show all', async () => {
+  it('exactly 5 rows has no link', async () => {
     const { saved, game } = nPlayers(5);
     mockGetSaved.mockResolvedValue(saved);
     mockGame.games = [game];
     const r = await render();
     expect(leaderboardRowCount(r)).toBe(5);
-    expect(texts(r.toJSON()).some((s) => s.startsWith('Show all'))).toBe(false);
+    expect(findLink(r, 'leaderboard players')).toBeUndefined();
+    expect(texts(r.toJSON())).not.toContain('Show all 5');
+  });
+
+  it('exactly 3 records has no link', async () => {
+    // One player, no buy-in, up 30: biggest night, up the most, most games.
+    mockGetSaved.mockResolvedValue([{ id: 's1', name: 'Alex' }]);
+    mockGame.games = [mkGame('g1', 1, [{ pid: 'a', saved: 's1', buyin: 0, cashout: 30 }])];
+    const r = await render();
+    expect(recordCardLabels(r)).toHaveLength(3);
+    expect(findLink(r, 'table records')).toBeUndefined();
+    expect(texts(r.toJSON())).not.toContain('Show all 3');
+  });
+
+  it('no emoji on records', async () => {
+    mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)]; // Alex: 2 wins in a row, active
+    await AsyncStorage.setItem(KEY, '{"records":true,"leaderboard":false}');
+    const r = await render();
+    const t = texts(r.toJSON());
+    expect(t).toContain('HOT STREAK');
+    expect(t.some((s) => /\p{Extended_Pictographic}/u.test(s))).toBe(false);
   });
 });
