@@ -13,6 +13,9 @@ interface HudSectionHeaderProps {
   centered?: boolean;
   showSettingsIcon?: boolean;
   onSettingsPress?: () => void;
+  /** Screen-reader label for the action icon. Defaults to the add-player wording. */
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
 }
 
 export default function HudSectionHeader({
@@ -21,7 +24,9 @@ export default function HudSectionHeader({
   actionIcon,
   centered = false,
   showSettingsIcon = false,
-  onSettingsPress
+  onSettingsPress,
+  accessibilityLabel = 'Add player',
+  accessibilityHint = 'Opens the add player dialog',
 }: HudSectionHeaderProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const settingsScaleAnim = useRef(new Animated.Value(1)).current;
@@ -141,8 +146,8 @@ export default function HudSectionHeader({
             ]}
             accessible={true}
             accessibilityRole="button"
-            accessibilityLabel="Add player"
-            accessibilityHint="Opens the add player dialog"
+            accessibilityLabel={accessibilityLabel}
+            accessibilityHint={accessibilityHint}
           >
             <Ionicons
               name={actionIcon as any}

@@ -84,8 +84,6 @@ export default function AccountScreen() {
 
   const [showPaywall, setShowPaywall] = useState(false);
 
-  const displayName = userDoc?.displayName || user?.displayName || 'Anonymous';
-  const email = userDoc?.email || user?.email || '';
   const isFree = !isPro && !isTrialing;
 
   const hostingSince = userDoc?.createdAt ? formatMonthYear(userDoc.createdAt, meta.locale) : DASH;
@@ -141,12 +139,6 @@ export default function AccountScreen() {
           onSettingsPress={() => router.push('/(tabs)/(profile)/settings' as any)}
         />
 
-        {/* Identity hero — text only, no avatar */}
-        <View style={styles.hero}>
-          <Text style={styles.heroName}>{displayName}</Text>
-          {!!email && <Text style={styles.heroEmail}>{email}</Text>}
-        </View>
-
         {/* Membership card — free */}
         {isFree && (
           <View style={styles.membershipCardUpgrade}>
@@ -182,24 +174,28 @@ export default function AccountScreen() {
           </View>
         )}
 
-        {/* Membership card — paid Pro */}
-        {isPro && !isTrialing && (
-          <View style={styles.membershipCardRow}>
-            <Ionicons name="star" size={16} color="#B072BB" />
-            <Text style={styles.membershipRowText}>
-              Pro member{userDoc?.proSince ? ` since ${formatMonthYear(userDoc.proSince, meta.locale)}` : ''}
-            </Text>
-          </View>
-        )}
-
         {/* Stats */}
-        <HudSectionHeader label="Stats" centered={true} />
+        <HudSectionHeader label="Stats" />
         <View style={styles.statsGrid}>
           {stats.map((s) => (
             <View key={s.label} style={styles.statTile}>
-              <Text style={styles.statLabel}>{s.label}</Text>
-              <Text style={styles.statValue} numberOfLines={1}>{s.value}</Text>
-              {s.sub ? <Text style={styles.statSub} numberOfLines={1}>{s.sub}</Text> : null}
+              <Text
+                style={styles.statLabel}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
+                {s.label}
+              </Text>
+              <Text
+                style={styles.statValue}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.6}
+              >
+                {s.value}
+              </Text>
+              {s.sub ? <Text style={styles.statSub} numberOfLines={2}>{s.sub}</Text> : null}
             </View>
           ))}
         </View>
@@ -260,25 +256,6 @@ const styles = StyleSheet.create({
     paddingBottom: 40,
   },
 
-  // Identity hero
-  hero: {
-    alignItems: 'center',
-    paddingVertical: 20,
-    marginBottom: 20,
-    backgroundColor: 'transparent',
-  },
-  heroName: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    backgroundColor: 'transparent',
-  },
-  heroEmail: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.45)',
-    marginTop: 4,
-    backgroundColor: 'transparent',
-  },
   // Membership cards (unified radius 12, #1A1A1A, purple border)
   membershipCardUpgrade: {
     backgroundColor: '#1A1A1A',
@@ -296,18 +273,6 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(176,114,187,0.3)',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 20,
-  },
-  membershipCardRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#1A1A1A',
-    borderRadius: 12,
-    padding: 14,
-    gap: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(176,114,187,0.2)',
     marginBottom: 20,
   },
   membershipHeader: {
@@ -354,14 +319,8 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
     backgroundColor: 'transparent',
   },
-  membershipRowText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.6)',
-    backgroundColor: 'transparent',
-  },
 
-  // Stats grid (2 columns)
+  // Stats grid (3 columns, 2 rows)
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -369,20 +328,20 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   statTile: {
-    width: '48%',
+    width: '31.5%',
     backgroundColor: '#1A1A1A',
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#2A2A2A',
-    paddingVertical: 16,
-    paddingHorizontal: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
     marginBottom: 12,
   },
   statLabel: {
     fontSize: 9,
     fontWeight: '700',
     color: 'rgba(176,114,187,0.65)',
-    letterSpacing: 1.5,
+    letterSpacing: 1,
     marginBottom: 6,
     backgroundColor: 'transparent',
   },
@@ -402,7 +361,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   statValue: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '700',
     color: 'rgba(255,255,255,0.92)',
     backgroundColor: 'transparent',

@@ -366,3 +366,51 @@ describe('profile table stats', () => {
     expect(texts(r.toJSON())).toContain('Loading your table…');
   });
 });
+
+describe('account layout', () => {
+  afterEach(() => {
+    mockAuth.isPro = true;
+    mockAuth.isTrialing = false;
+    mockAuth.userDoc = { totalGamesPlayed: 17, createdAt: new Date('2026-01-05') };
+  });
+
+  it('no name or email block', async () => {
+    mockAuth.user = { uid: 'u1', displayName: 'Heagen', email: 'h@x.com' };
+    mockAuth.userDoc = { displayName: 'Heagen', email: 'h@x.com', createdAt: new Date('2026-01-05') };
+    const r = await render();
+    const t = texts(r.toJSON());
+    expect(t.some((s) => s.includes('Heagen'))).toBe(false);
+    expect(t.some((s) => s.includes('h@x.com'))).toBe(false);
+  });
+
+  it('paid Pro shows no membership row', async () => {
+    mockAuth.isPro = true;
+    mockAuth.isTrialing = false;
+    mockAuth.userDoc = { proSince: new Date('2026-02-01'), createdAt: new Date('2026-01-05') };
+    const r = await render();
+    expect(texts(r.toJSON()).some((s) => s.startsWith('Pro member'))).toBe(false);
+  });
+
+  it('all six tile labels render', async () => {
+    const r = await render();
+    const t = texts(r.toJSON());
+    ['GAMES', 'TRACKED', 'PLAYERS', 'BIGGEST POT', 'AVG POT', 'HOSTING SINCE'].forEach((l) =>
+      expect(t).toContain(l),
+    );
+  });
+
+  it('free still shows the upgrade card', async () => {
+    mockAuth.isPro = false;
+    mockAuth.isTrialing = false;
+    const r = await render();
+    expect(texts(r.toJSON())).toContain('CASH CAGE PRO');
+  });
+
+  it('trialing still shows the trial card', async () => {
+    mockAuth.isPro = true;
+    mockAuth.isTrialing = true;
+    mockAuth.trialDaysRemaining = 3;
+    const r = await render();
+    expect(texts(r.toJSON())).toContain('PRO TRIAL');
+  });
+});
