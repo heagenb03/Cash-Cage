@@ -11,6 +11,8 @@ import { formatStatNumber, formatMonthYear } from '@/utils/formatUtils';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { getTrialLabel } from '@/utils/trialUtils';
 import { useGame } from '@/contexts/GameContext';
+import { useNetwork } from '@/contexts/NetworkContext';
+import { profileGamesReady } from '@/utils/profileReady';
 import { loadSavedPlayers, type SavedPlayer } from '@/services/savedPlayersService';
 import { hostStats, skippedByCurrency, tableView } from '@/utils/tableStats';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@/constants/Currencies';
@@ -38,7 +40,8 @@ export default function AccountScreen() {
   const router = useRouter();
   const { user, userDoc, isPro, isTrialing, trialDaysRemaining } = useAuth();
   const { formatAmount, formatAmountCompact, meta, currency, currencySettled } = useCurrency();
-  const { games, loading: gamesLoading } = useGame();
+  const { games, loading: gamesLoading, remoteSettled } = useGame();
+  const { isOnline } = useNetwork();
   const uid = user?.uid;
 
   const [savedPlayers, setSavedPlayers] = useState<SavedPlayer[]>([]);
@@ -80,7 +83,8 @@ export default function AccountScreen() {
   // stay unresolved; the table then classifies with the default (display only).
   // expanded != null: the stored "showing all" state must load before the
   // sections render, or an expanded section flashes at preview length on mount.
-  const ready = !gamesLoading && currencySettled && savedLoaded && expanded != null;
+  const ready =
+    profileGamesReady(gamesLoading, games.length, remoteSettled, isOnline) && currencySettled && savedLoaded && expanded != null;
 
   const host = useMemo(() => hostStats(games, currency), [games, currency]);
   const skipped = useMemo(() => skippedByCurrency(games, currency), [games, currency]);

@@ -1776,3 +1776,52 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     expect(saveGameToFirestore).toHaveBeenCalledTimes(4);   // 30s, not 2m
   });
 });
+
+describe('onRemoteSettled', () => {
+  it('fires once after a successful merge', async () => {
+    const settled = jest.fn();
+    await SyncService.loadGames(UID, () => {}, undefined, settled);
+    await flush();
+    expect(settled).toHaveBeenCalledTimes(1);
+  });
+
+  it('fires once after an offline error', async () => {
+    (fetchGamesFromFirestore as jest.Mock).mockRejectedValue(new Error('offline'));
+    (isFirestoreOfflineError as jest.Mock).mockReturnValueOnce(true);
+    const settled = jest.fn();
+    await SyncService.loadGames(UID, () => {}, undefined, settled);
+    await flush();
+    expect(settled).toHaveBeenCalledTimes(1);
+  });
+
+  it('fires once after any other error', async () => {
+    (fetchGamesFromFirestore as jest.Mock).mockRejectedValue(new Error('permission-denied'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const settled = jest.fn();
+    await SyncService.loadGames(UID, () => {}, undefined, settled);
+    await flush();
+    expect(settled).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  it('does not fire when aborted', async () => {
+    let resolveFetch!: (games: Game[]) => void;
+    (fetchGamesFromFirestore as jest.Mock).mockReturnValue(
+      new Promise<Game[]>(res => { resolveFetch = res; }),
+    );
+    const controller = new AbortController();
+    const settled = jest.fn();
+    await SyncService.loadGames(UID, () => {}, controller.signal, settled);
+    controller.abort();
+    resolveFetch([]);
+    await flush();
+    expect(settled).not.toHaveBeenCalled();
+  });
+
+  it('is not called when signed out', async () => {
+    const settled = jest.fn();
+    await SyncService.loadGames(null, () => {}, undefined, settled);
+    await flush();
+    expect(settled).not.toHaveBeenCalled();
+  });
+});

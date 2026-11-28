@@ -12,6 +12,12 @@ interface GameContextType {
   games: Game[];
   activeGame: Game | null;
   loading: boolean;
+  /**
+   * False from the start of a load for a NEW uid until its first background Firestore
+   * merge finishes (any outcome) or REMOTE_SETTLE_TIMEOUT_MS passes. True when signed out.
+   * Same-uid reloads (reconnect, refreshGames) never set it back to false.
+   */
+  remoteSettled: boolean;
   createGame: (name: string) => Promise<Game>;
   setActiveGame: (gameId: string | null) => void;
   updateGame: (game: Game) => Promise<void>;
@@ -21,12 +27,20 @@ interface GameContextType {
   refreshGames: () => Promise<void>;
 }
 
+/** Upper bound on how long the profile waits for the first merge when the fetch hangs. */
+export const REMOTE_SETTLE_TIMEOUT_MS = 10_000;
+
 const GameContext = createContext<GameContextType | undefined>(undefined);
 
 export function GameProvider({ children }: { children: ReactNode }) {
   const [games, setGames] = useState<Game[]>([]);
   const [activeGame, setActiveGameState] = useState<Game | null>(null);
   const [loading, setLoading] = useState(true);
+  const [remoteSettled, setRemoteSettled] = useState(false);
+  // The uid the remoteSettled flag currently belongs to (undefined = none yet), so a
+  // same-uid reload leaves it alone, plus the safety timeout for a hanging fetch.
+  const settledUidRef = useRef<string | null | undefined>(undefined);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { user } = useAuth();
   const { isOnline } = useNetwork();
@@ -52,9 +66,24 @@ export function GameProvider({ children }: { children: ReactNode }) {
   // result updates the UI transparently via onRemoteUpdate.
   // ---------------------------------------------------------------------------
 
+  const clearSettleTimer = useCallback(() => {
+    if (settleTimerRef.current) {
+      clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+  }, []);
+
   const loadGames = useCallback(async (currentUid: string | null, signal?: AbortSignal) => {
     try {
       setLoading(true);
+
+      // Every load path passes this, so a reconnect load still settles the flag when the
+      // first load's fetch hung offline. Ignored once the flag belongs to another uid.
+      const onRemoteSettled = () => {
+        if (settledUidRef.current !== currentUid) return;
+        clearSettleTimer();
+        setRemoteSettled(true);
+      };
 
       const localGames = await SyncService.loadGames(currentUid, (mergedGames) => {
         // Background Firestore sync completed — refresh UI with merged data
@@ -62,7 +91,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setActiveGameState(prev =>
           prev ? (mergedGames.find(g => g.id === prev.id) ?? null) : null,
         );
-      }, signal);
+      }, signal, onRemoteSettled);
 
       if (signal?.aborted) return;
 
@@ -81,7 +110,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
     }
-  }, []);
+  }, [clearSettleTimer]);
 
   // Re-load whenever uid changes (sign-in, sign-out, or initial mount).
   // On user switch: clear local storage so the new user starts with a clean
@@ -94,6 +123,23 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
     const prevUid = prevUidRef.current;
     prevUidRef.current = uid;
+
+    // remoteSettled belongs to a uid. Signed out has no merge to wait for. A new uid
+    // holds it false until its merge reports or the timeout releases it (a fetch that
+    // hangs instead of rejecting must not hold the profile forever).
+    if (settledUidRef.current !== uid) {
+      settledUidRef.current = uid;
+      clearSettleTimer();
+      if (uid === null) {
+        setRemoteSettled(true);
+      } else {
+        setRemoteSettled(false);
+        settleTimerRef.current = setTimeout(() => {
+          settleTimerRef.current = null;
+          setRemoteSettled(true);
+        }, REMOTE_SETTLE_TIMEOUT_MS);
+      }
+    }
 
     (async () => {
       // Clear local game data whenever the signed-in user changes.
@@ -117,7 +163,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
     return () => {
       controller.abort();
     };
-  }, [uid, loadGames]);
+  }, [uid, loadGames, clearSettleTimer]);
+
+  // Unmount only: a uid change is handled above (the timer is re-armed or cleared there).
+  // Also forgets the uid so a StrictMode remount re-arms the timer instead of losing it.
+  useEffect(() => () => {
+    clearSettleTimer();
+    settledUidRef.current = undefined;
+  }, [clearSettleTimer]);
 
   // Re-sync from Firestore when connectivity is restored after an offline period.
   // Uses a 2-second debounce to let the connection fully stabilise before fetching.
@@ -238,6 +291,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         games,
         activeGame,
         loading,
+        remoteSettled,
         createGame,
         setActiveGame,
         updateGame,

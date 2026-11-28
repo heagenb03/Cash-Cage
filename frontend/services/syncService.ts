@@ -389,6 +389,7 @@ export class SyncService {
     uid: string | null,
     onRemoteUpdate?: (games: Game[]) => void,
     signal?: AbortSignal,
+    onRemoteSettled?: () => void,
   ): Promise<Game[]> {
     if (uid && hydratedForUid !== uid) {
       // Restore protection for writes the LAST process died holding, before the
@@ -442,6 +443,10 @@ export class SyncService {
             return;
           }
           console.warn('SyncService: background Firestore sync failed', err);
+        } finally {
+          // The merge is over by any route (success, offline, other error). Not for an
+          // aborted load: its uid is no longer the one the caller is waiting on.
+          if (!signal?.aborted) onRemoteSettled?.();
         }
       })();
     }

@@ -101,8 +101,9 @@ const mockAuth: any = {
 };
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => mockAuth }));
 
-const mockGame: any = { games: [], loading: false };
+const mockGame: any = { games: [], loading: false, remoteSettled: true };
 jest.mock('@/contexts/GameContext', () => ({ useGame: () => mockGame }));
+jest.mock('@/contexts/NetworkContext', () => ({ useNetwork: () => ({ isOnline: true }) }));
 
 // Lets one test hand the page its records out of RECORD_ORDER.
 let mockReverseRecords = false;
