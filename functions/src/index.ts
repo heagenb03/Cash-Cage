@@ -2,7 +2,7 @@ import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { deleteSharedGamesForOwner } from './sharedGamesCleanup';
-import { lookupProEntitlement } from './entitlement';
+import { checkWebhookAppUserId, lookupProEntitlementDetailed } from './entitlement';
 
 admin.initializeApp();
 
@@ -85,7 +85,7 @@ export const revenuecatWebhook = onRequest(
     const expectedToken = process.env.REVENUECAT_WEBHOOK_AUTH_KEY;
 
     if (!expectedToken || !authHeader || authHeader !== expectedToken) {
-      logger.warn('revenuecatWebhook: unauthorized request');
+      logger.warn('revenuecatWebhook: unauthorized request', { status: 401 });
       res.status(401).json({ error: 'Unauthorized' });
       return;
     }
@@ -96,15 +96,17 @@ export const revenuecatWebhook = onRequest(
       return;
     }
 
-    const appUserId: string | undefined = event.app_user_id;
-    if (!appUserId) {
-      logger.warn('revenuecatWebhook: missing app_user_id in event');
-      res.status(400).json({ error: 'Missing app_user_id' });
+    // Validate before the RC lookup and any Firestore call. The raw id is
+    // attacker-chosen text, so a rejected id is never logged.
+    const check = checkWebhookAppUserId(event.app_user_id);
+    if (!check.ok) {
+      logger.warn(check.warn, { status: check.status });
+      res.status(check.status).json(check.body);
       return;
     }
 
     const eventType: string = event.type ?? '';
-    logger.info(`revenuecatWebhook: event=${eventType} uid=${appUserId}`);
+    logger.info(`revenuecatWebhook: event=${eventType} uid=${check.id}`);
 
     try {
       // 2. Double-check with the RevenueCat REST API (defense in depth)
@@ -112,14 +114,18 @@ export const revenuecatWebhook = onRequest(
       let isProFromRC = false;
 
       if (rcSecretKey) {
-        const lookup = await lookupProEntitlement(appUserId, rcSecretKey, new Date());
-        if (lookup === null) {
+        const lookup = await lookupProEntitlementDetailed(check.id, rcSecretKey, new Date());
+        if (lookup.active === null) {
           // Never write a tier from a failed lookup; RevenueCat retries a 5xx.
-          logger.warn('revenuecatWebhook: RC lookup failed, not writing tier');
+          logger.warn('revenuecatWebhook: RC lookup failed, not writing tier', {
+            status: 500,
+            rcStatus: lookup.status,
+            error: lookup.error,
+          });
           res.status(500).json({ error: 'Entitlement lookup failed' });
           return;
         }
-        isProFromRC = lookup;
+        isProFromRC = lookup.active;
       } else {
         // Secret not configured — determine from event type as a fallback
         const proEvents = [
@@ -136,15 +142,15 @@ export const revenuecatWebhook = onRequest(
       // 3. Write tier to Firestore — only the Cloud Function can do this
       //    (enforced by Firestore security rules that block client tier writes)
       const newTier = isProFromRC ? 'pro' : 'free';
-      await admin.firestore().doc(`users/${appUserId}`).update({
+      await admin.firestore().doc(`users/${check.id}`).update({
         tier: newTier,
         tierUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
 
-      logger.info(`revenuecatWebhook: set tier=${newTier} for uid=${appUserId}`);
+      logger.info(`revenuecatWebhook: set tier=${newTier} for uid=${check.id}`);
       res.status(200).json({ success: true });
     } catch (error) {
-      logger.error(`revenuecatWebhook: failed to process event for uid=${appUserId}`, error);
+      logger.error(`revenuecatWebhook: failed to process event for uid=${check.id}`, error);
       res.status(500).json({ error: 'Internal server error' });
     }
   }

@@ -1,6 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { isEntitlementActive, lookupProEntitlement } = require('../functions/lib/entitlement.js');
+const {
+  isEntitlementActive,
+  lookupProEntitlement,
+  isValidAppUserId,
+  lookupProEntitlementDetailed,
+  checkWebhookAppUserId,
+} = require('../functions/lib/entitlement.js');
 
 const NOW = new Date('2026-11-27T12:00:00Z');
 const pro = (p) => ({ entitlements: { pro: p } });
@@ -58,4 +64,40 @@ test('lookupProEntitlement', async (t) => {
     const f = async () => { throw new Error('net'); };
     assert.equal(await lookupProEntitlement('u', 'k', NOW, f), null);
   });
+});
+
+test('isValidAppUserId', async (t) => {
+  const cases = [
+    ['firebase uid', 'aB3dE5gH7jK9mN1pQ3sT5vX7zA2c', true],
+    ['128 chars', 'a'.repeat(128), true],
+    ['129 chars', 'a'.repeat(129), false],
+    ['anonymous', '$RCAnonymousID:abc123', false],
+    ['slash', 'a/b', false],
+    ['doc path', 'a/games/g', false],
+    ['empty', '', false],
+    ['non-string', 42, false],
+  ];
+  for (const [name, id, expected] of cases) {
+    await t.test(name, () => assert.equal(isValidAppUserId(id), expected));
+  }
+});
+
+test('lookupProEntitlementDetailed reports status and errors', async () => {
+  const r503 = await lookupProEntitlementDetailed('u', 'k', NOW, respond(503, {}));
+  assert.deepEqual({ active: r503.active, status: r503.status }, { active: null, status: 503 });
+  const ok = await lookupProEntitlementDetailed('u', 'k', NOW, respond(200, { subscriber: pro({ expires_date: null }) }));
+  assert.deepEqual({ active: ok.active, status: ok.status }, { active: true, status: 200 });
+  const boom = new Error('network');
+  const thrown = await lookupProEntitlementDetailed('u', 'k', NOW, async () => { throw boom; });
+  assert.equal(thrown.active, null);
+  assert.equal(thrown.status, null);
+  assert.equal(thrown.error, boom);
+});
+
+test('checkWebhookAppUserId', () => {
+  assert.equal(checkWebhookAppUserId(undefined).status, 400);
+  assert.deepEqual(checkWebhookAppUserId('a/games/g').ok, false);
+  assert.equal(checkWebhookAppUserId('a/games/g').status, 200);
+  assert.equal(checkWebhookAppUserId('$RCAnonymousID:abc').status, 200);
+  assert.deepEqual(checkWebhookAppUserId('aB3dE5gH7jK9mN1pQ3sT5vX7zA2c'), { ok: true, id: 'aB3dE5gH7jK9mN1pQ3sT5vX7zA2c' });
 });

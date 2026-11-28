@@ -28,6 +28,41 @@ export function isEntitlementActive(
   return isFuture(expires, now) || isFuture(grace, now);
 }
 
+/** Firebase uids are 28 chars; anything outside this shape is never a user doc id. */
+export function isValidAppUserId(id: unknown): id is string {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+}
+
+export interface EntitlementLookup {
+  active: boolean | null;
+  status: number | null;
+  error?: unknown;
+}
+
+/** active: true/false is the answer; null means the lookup itself failed. */
+export async function lookupProEntitlementDetailed(
+  appUserId: string,
+  secretKey: string,
+  now: Date,
+  fetchFn: typeof fetch = fetch,
+): Promise<EntitlementLookup> {
+  let status: number | null = null;
+  try {
+    const res = await fetchFn(
+      `https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(appUserId)}`,
+      {headers: {Authorization: `Bearer ${secretKey}`}},
+    );
+    status = res.status;
+    if (!res.ok) return {active: null, status};
+    const body = (await res.json()) as {subscriber?: unknown} | null;
+    const subscriber = body?.subscriber;
+    if (typeof subscriber !== 'object' || subscriber === null) return {active: null, status};
+    return {active: isEntitlementActive(subscriber, 'pro', now), status};
+  } catch (error) {
+    return {active: null, status, error};
+  }
+}
+
 /** true/false is the answer; null means the lookup itself failed. */
 export async function lookupProEntitlement(
   appUserId: string,
@@ -35,17 +70,29 @@ export async function lookupProEntitlement(
   now: Date,
   fetchFn: typeof fetch = fetch,
 ): Promise<boolean | null> {
-  try {
-    const res = await fetchFn(
-      `https://api.revenuecat.com/v1/subscribers/${encodeURIComponent(appUserId)}`,
-      {headers: {Authorization: `Bearer ${secretKey}`}},
-    );
-    if (!res.ok) return null;
-    const body = (await res.json()) as {subscriber?: unknown} | null;
-    const subscriber = body?.subscriber;
-    if (typeof subscriber !== 'object' || subscriber === null) return null;
-    return isEntitlementActive(subscriber, 'pro', now);
-  } catch {
-    return null;
+  return (await lookupProEntitlementDetailed(appUserId, secretKey, now, fetchFn)).active;
+}
+
+export type WebhookIdCheck =
+  | {ok: true; id: string}
+  | {ok: false; status: 400 | 200; body: Record<string, string>; warn: string};
+
+export function checkWebhookAppUserId(appUserId: unknown): WebhookIdCheck {
+  if (!appUserId) {
+    return {
+      ok: false,
+      status: 400,
+      body: {error: 'Missing app_user_id'},
+      warn: 'revenuecatWebhook: missing app_user_id in event',
+    };
   }
+  if (!isValidAppUserId(appUserId)) {
+    return {
+      ok: false,
+      status: 200,
+      body: {ignored: 'malformed app_user_id'},
+      warn: 'revenuecatWebhook: rejected malformed app_user_id',
+    };
+  }
+  return {ok: true, id: appUserId};
 }
