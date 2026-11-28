@@ -142,7 +142,7 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
         )}
       </View>
       <View style={styles.chartRow}>
-        <View style={{ width: Y_LABEL_W, height: CHART_HEIGHT }}>
+        <View style={{ width: Y_LABEL_W, height: CHART_HEIGHT, backgroundColor: 'transparent' }}>
           {ticks.map((t) => (
             <Text
               key={t}
@@ -157,7 +157,7 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
         </View>
         <GestureDetector gesture={gesture}>
           <View
-            style={{ width: plotWidth, height: CHART_HEIGHT }}
+            style={{ width: plotWidth, height: CHART_HEIGHT, backgroundColor: 'transparent' }}
             accessible
             accessibilityLabel={a11y}
           >

@@ -214,6 +214,12 @@ describe('PlayerNetChart', () => {
     });
   });
 
+  it('no view inside the card paints its own background over the card fill', () => {
+    const inner = render().root.findAllByType(View).slice(1);
+    expect(inner.length).toBeGreaterThan(0);
+    inner.forEach((v) => expect(StyleSheet.flatten(v.props.style).backgroundColor).toBe('transparent'));
+  });
+
   it('idle, the readout row shows the range caption; selecting a game replaces it', () => {
     const r = render();
     expect(readout(r)).toBe('All games');
