@@ -57,7 +57,8 @@ jest.mock('@/contexts/CurrencyContext', () => ({
 }));
 
 import PlayerNetChart from '@/components/PlayerNetChart';
-import { Text } from '@/components/Themed';
+import { Text, View } from '@/components/Themed';
+import Colors from '@/constants/Colors';
 import { gameIndexAtX, gameX } from '@/utils/netChart';
 
 const NETS = [10, -20, 30, -5, 15, -8, 12, 40, -30, 20, 5, -10];
@@ -198,8 +199,35 @@ describe('PlayerNetChart', () => {
     tapAt(gameX(4, INNER, 12));
     expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
     tapAt(gameX(9, INNER, 12));
-    expect(readout(r)).toBe('');
+    expect(readout(r)).toBe('All games');
     expect(has(r, '+$59')).toBe(true);
+  });
+
+  it('the block is a card: #141414 fill, 1px #242424 border, radius 10, padding 14', () => {
+    const s = StyleSheet.flatten(render().root.findAllByType(View)[0].props.style);
+    expect(s).toMatchObject({
+      backgroundColor: '#141414',
+      borderWidth: 1,
+      borderColor: '#242424',
+      borderRadius: 10,
+      padding: 14,
+    });
+  });
+
+  it('idle, the readout row shows the range caption; selecting a game replaces it', () => {
+    const r = render();
+    expect(readout(r)).toBe('All games');
+    tapAt(gameX(4, INNER, 12));
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
+    expect(all(r).filter((t) => t === 'All games')).toHaveLength(0);
+  });
+
+  it('inactive range buttons have no fill; the active one is purpAccent', () => {
+    const r = render();
+    const bg = (i: number) => StyleSheet.flatten(buttons(r)[i].props.style).backgroundColor;
+    expect(bg(0)).toBeUndefined();
+    expect(bg(1)).toBeUndefined();
+    expect(bg(2)).toBe(Colors.dark.purpAccent);
   });
 
   it('the readout row is mounted with the same height whether or not a game is selected', () => {

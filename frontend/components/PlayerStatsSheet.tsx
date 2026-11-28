@@ -10,7 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Text, View } from '@/components/Themed';
-import PlayerNetChart from '@/components/PlayerNetChart';
+import PlayerNetChart, { CARD_INSET } from '@/components/PlayerNetChart';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { isStatLocked, StatId } from '@/utils/statGate';
@@ -129,7 +129,7 @@ export default function PlayerStatsSheet({
               ) : (
                 <>
                   {show('sheet.chart') && (
-                    <PlayerNetChart rows={stats.rows} width={Math.max(0, width - H_PAD * 2)} />
+                    <PlayerNetChart rows={stats.rows} width={Math.max(0, width - H_PAD * 2 - CARD_INSET * 2)} />
                   )}
 
                   {show('sheet.summary') && (
@@ -224,7 +224,13 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     backgroundColor: 'transparent',
   },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, backgroundColor: 'transparent' },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+    backgroundColor: 'transparent',
+  },
   tile: {
     flexBasis: 0,
     flexGrow: 1,

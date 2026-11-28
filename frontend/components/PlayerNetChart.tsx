@@ -30,6 +30,10 @@ const Y_LABEL_W = 48;
 const CHART_HEIGHT = 180;
 const X_LABEL_W = 56;
 const MUTED = 'rgba(255,255,255,0.5)';
+const CARD_PAD = 14;
+const CARD_BORDER = 1;
+/** Card padding + border on each side. `width` is the content width inside the card. */
+export const CARD_INSET = CARD_PAD + CARD_BORDER;
 
 type Props = { rows: PlayerGameRow[]; width: number; now?: Date };
 
@@ -123,10 +127,9 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
     <View style={styles.block}>
       <View style={styles.headRow}>
         <Text style={[styles.headline, { color: outcomeColor(shown) }]}>{signed(shown)}</Text>
-        <Text style={styles.caption}>{RANGE_CAPTION[effectiveRange]}</Text>
       </View>
       <View style={styles.readoutRow} testID="net-readout">
-        {row && (
+        {row ? (
           <>
             <Text style={styles.readoutFixed}>{`${formatShortDate(row.date)} · `}</Text>
             <Text style={styles.readoutName} numberOfLines={1}>
@@ -134,6 +137,8 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
             </Text>
             <Text style={styles.readoutFixed}>{` · ${signed(row.net)}`}</Text>
           </>
+        ) : (
+          <Text style={styles.caption}>{RANGE_CAPTION[effectiveRange]}</Text>
         )}
       </View>
       <View style={styles.chartRow}>
@@ -205,7 +210,13 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
 }
 
 const styles = StyleSheet.create({
-  block: { backgroundColor: 'transparent' },
+  block: {
+    backgroundColor: '#141414',
+    borderWidth: CARD_BORDER,
+    borderColor: '#242424',
+    borderRadius: 10,
+    padding: CARD_PAD,
+  },
   headRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: 'transparent' },
   headline: { fontSize: 24, fontWeight: 'bold' },
   caption: { fontSize: 13, color: MUTED },
@@ -227,13 +238,12 @@ const styles = StyleSheet.create({
   },
   xRow: { height: 16, marginTop: 4, backgroundColor: 'transparent' },
   xLabel: { position: 'absolute', top: 0, width: X_LABEL_W, fontSize: 10, textAlign: 'center', color: MUTED },
-  rangeRow: { flexDirection: 'row', gap: 8, marginTop: 10, backgroundColor: 'transparent' },
+  rangeRow: { flexDirection: 'row', gap: 8, marginTop: 12, backgroundColor: 'transparent' },
   rangeBtn: {
     flex: 1,
     alignItems: 'center',
     paddingVertical: 8,
     borderRadius: 8,
-    backgroundColor: Colors.dark.card,
   },
   rangeBtnActive: { backgroundColor: Colors.dark.purpAccent },
   rangeBtnOff: { opacity: 0.35 },
