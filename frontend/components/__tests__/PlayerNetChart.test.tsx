@@ -46,12 +46,13 @@ jest.mock('react-native-gesture-handler', () => {
   };
 });
 
+let mockLocale = 'en-US';
 jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => ({
     formatAmount: (n: number) => '$' + n,
     formatAmountCompact: (n: number) => 'k' + n,
     formatAmountCompactScaled: (n: number) => 'SCALED' + n,
-    meta: { locale: 'en-US' },
+    meta: { locale: mockLocale },
   }),
 }));
 
@@ -121,6 +122,9 @@ const readoutBox = (r: ReactTestRenderer) =>
 const buttons = (r: ReactTestRenderer) => r.root.findAllByType(Pressable);
 
 describe('PlayerNetChart', () => {
+  beforeEach(() => {
+    mockLocale = 'en-US';
+  });
   it('headline shows the all-games total and caption "All games"', () => {
     const r = render();
     expect(has(r, '+$59')).toBe(true);
@@ -331,5 +335,36 @@ describe('PlayerNetChart', () => {
     // running net after game 8: 10-20+30-5+15-8+12+40 = 74
     expect(has(r, '+$74')).toBe(true);
     expect(readout(r)).toBe('May 14, 2025 · Game 8 · +$40');
+  });
+
+  it('a11y dates use the same en-US format as the visible dates, whatever the currency locale', () => {
+    mockLocale = 'de-DE';
+    const r = render();
+    expect(a11yNode(r).props.accessibilityLabel).toBe(
+      'Net over time, 12 games, from Oct 2024 to Sep 2025, ending +$59',
+    );
+  });
+
+  it('dragging within one game does not re-render the chart', () => {
+    let commits = 0;
+    let r!: ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(
+        <React.Profiler
+          id="c"
+          onRender={() => {
+            commits += 1;
+          }}
+        >
+          <PlayerNetChart rows={rows12} width={WIDTH} now={NOW} />
+        </React.Profiler>,
+      );
+    });
+    const x = gameX(3, INNER, 12);
+    pan('onStart', x);
+    const afterSelect = commits;
+    for (let i = 0; i < 10; i++) pan('onUpdate', x + (i % 3) - 1);
+    expect(commits).toBe(afterSelect);
+    expect(r).toBeTruthy();
   });
 });

@@ -40,7 +40,7 @@ const outcomeColor = (net: number): string => {
 
 /** Draggable net-over-time block: headline, readout, y axis + chart, x dates, range buttons. rows are oldest first. */
 export default function PlayerNetChart({ rows, width, now }: Props) {
-  const { formatAmount, formatAmountCompact, meta } = useCurrency();
+  const { formatAmount, formatAmountCompact } = useCurrency();
   const [range, setRange] = useState<ChartRange>('all');
   const [selected, setSelected] = useState<number | null>(null);
   const selectedRef = useRef<number | null>(null);
@@ -107,16 +107,12 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
   const scale = yScale(points, CHART_HEIGHT, PAD);
   const ticks = yTicks(scale);
   const sameYear = axisSameYear(win);
-  const locale = meta?.locale ?? 'en-US';
 
   const total = points[n - 1];
   const a11y =
     n === 1
-      ? `Net over time, 1 game, ${formatMonthYear(win[0].date, locale)}, ${signed(total)}`
-      : `Net over time, ${n} games, from ${formatMonthYear(win[0].date, locale)} to ${formatMonthYear(
-          win[n - 1].date,
-          locale,
-        )}, ending ${signed(total)}`;
+      ? `Net over time, 1 game, ${formatMonthYear(win[0].date, 'en-US')}, ${signed(total)}`
+      : `Net over time, ${n} games, from ${formatMonthYear(win[0].date, 'en-US')} to ${formatMonthYear(win[n - 1].date, 'en-US')}, ending ${signed(total)}`;
 
   const changeRange = (r: ChartRange) => {
     apply(null);
