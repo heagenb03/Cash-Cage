@@ -2,30 +2,31 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { readPref, writePref } from '@/services/userPrefsService';
 import {
   ACCOUNT_SECTIONS_KEY,
-  SECTIONS_OPEN,
-  parseSectionsCollapsed,
-  type SectionsCollapsed,
+  SECTIONS_PREVIEW,
+  parseSectionsExpanded,
+  type SectionsExpanded,
 } from '@/utils/accountSections';
 
 /**
- * Account page collapsed sections, saved per account at
- * `cc.accountSectionsCollapsed:<uid>`. `collapsed` is null until the stored
+ * Account page "showing all" flags, saved per account at
+ * `cc.accountSectionsExpanded:<uid>`. `expanded` is null until the stored
  * value for the CURRENT uid has loaded, so callers can hold the sections back
- * instead of flashing them open. Signed out: open, and toggling saves nothing.
+ * instead of flashing the wrong length. Signed out: preview, and toggling
+ * saves nothing.
  */
-export function useSectionsCollapsed(uid: string | undefined): {
-  collapsed: SectionsCollapsed | null;
-  toggle: (section: keyof SectionsCollapsed) => void;
+export function useSectionsExpanded(uid: string | undefined): {
+  expanded: SectionsExpanded | null;
+  toggle: (section: keyof SectionsExpanded) => void;
 } {
-  const [state, setState] = useState<{ uid: string | undefined; value: SectionsCollapsed | null }>(
-    () => ({ uid, value: uid ? null : SECTIONS_OPEN }),
+  const [state, setState] = useState<{ uid: string | undefined; value: SectionsExpanded | null }>(
+    () => ({ uid, value: uid ? null : SECTIONS_PREVIEW }),
   );
 
   // Reset during render on a uid change so account B never renders a frame
   // with account A's state.
   let current = state;
   if (state.uid !== uid) {
-    current = { uid, value: uid ? null : SECTIONS_OPEN };
+    current = { uid, value: uid ? null : SECTIONS_PREVIEW };
     setState(current);
   }
 
@@ -37,7 +38,7 @@ export function useSectionsCollapsed(uid: string | undefined): {
     let cancelled = false;
     readPref(ACCOUNT_SECTIONS_KEY, uid).then((raw) => {
       if (cancelled) return;
-      const value = parseSectionsCollapsed(raw);
+      const value = parseSectionsExpanded(raw);
       setState((prev) => (prev.uid === uid && prev.value === null ? { uid, value } : prev));
     });
     return () => {
@@ -45,7 +46,7 @@ export function useSectionsCollapsed(uid: string | undefined): {
     };
   }, [uid]);
 
-  const toggle = useCallback((section: keyof SectionsCollapsed) => {
+  const toggle = useCallback((section: keyof SectionsExpanded) => {
     const { uid: u, value } = currentRef.current;
     if (!u || value === null) return;
     const next = { ...value, [section]: !value[section] };
@@ -54,5 +55,5 @@ export function useSectionsCollapsed(uid: string | undefined): {
     void writePref(ACCOUNT_SECTIONS_KEY, u, JSON.stringify(next));
   }, []);
 
-  return { collapsed: current.value, toggle };
+  return { expanded: current.value, toggle };
 }

@@ -1,22 +1,22 @@
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useSectionsCollapsed } from '@/hooks/useSectionsCollapsed';
-import { SECTIONS_OPEN, type SectionsCollapsed } from '@/utils/accountSections';
+import { useSectionsExpanded } from '@/hooks/useSectionsExpanded';
+import { SECTIONS_PREVIEW, type SectionsExpanded } from '@/utils/accountSections';
 
 // AsyncStorage.getItem is a jest.fn in the mapped mock. Keep its implementation
 // so a test can override it and still pass other keys through.
 const getItemMock = AsyncStorage.getItem as jest.Mock;
 const realGetItem = getItemMock.getMockImplementation()!;
 
-type HookResult = ReturnType<typeof useSectionsCollapsed>;
+type HookResult = ReturnType<typeof useSectionsExpanded>;
 
 let latest: HookResult;
-const seen: (SectionsCollapsed | null)[] = [];
+const seen: (SectionsExpanded | null)[] = [];
 
 function Probe({ uid }: { uid: string | undefined }) {
-  latest = useSectionsCollapsed(uid);
-  seen.push(latest.collapsed);
+  latest = useSectionsExpanded(uid);
+  seen.push(latest.expanded);
   return null;
 }
 
@@ -32,26 +32,26 @@ beforeEach(async () => {
   getItemMock.mockImplementation(realGetItem);
 });
 
-describe('useSectionsCollapsed', () => {
-  it('defaults open when nothing is stored', async () => {
+describe('useSectionsExpanded', () => {
+  it('defaults to the preview when nothing is stored', async () => {
     await act(async () => {
       TestRenderer.create(<Probe uid="u1" />);
     });
     expect(seen[0]).toBeNull();
     await flush();
-    expect(latest.collapsed).toEqual(SECTIONS_OPEN);
+    expect(latest.expanded).toEqual(SECTIONS_PREVIEW);
   });
 
   it('loads the stored value', async () => {
     await AsyncStorage.setItem(
-      'cc.accountSectionsCollapsed:u1',
+      'cc.accountSectionsExpanded:u1',
       '{"records":true,"leaderboard":false}',
     );
     await act(async () => {
       TestRenderer.create(<Probe uid="u1" />);
     });
     await flush();
-    expect(latest.collapsed).toEqual({ records: true, leaderboard: false });
+    expect(latest.expanded).toEqual({ records: true, leaderboard: false });
   });
 
   it('toggle flips and persists under the namespaced key', async () => {
@@ -63,10 +63,10 @@ describe('useSectionsCollapsed', () => {
       latest.toggle('leaderboard');
     });
     await flush();
-    expect(latest.collapsed).toEqual({ records: false, leaderboard: true });
-    const stored = await AsyncStorage.getItem('cc.accountSectionsCollapsed:u1');
+    expect(latest.expanded).toEqual({ records: false, leaderboard: true });
+    const stored = await AsyncStorage.getItem('cc.accountSectionsExpanded:u1');
     expect(JSON.parse(stored as string)).toEqual({ records: false, leaderboard: true });
-    expect(await AsyncStorage.getItem('cc.accountSectionsCollapsed')).toBeNull();
+    expect(await AsyncStorage.getItem('cc.accountSectionsExpanded')).toBeNull();
   });
 
   it('two toggles both persist', async () => {
@@ -81,14 +81,14 @@ describe('useSectionsCollapsed', () => {
       latest.toggle('leaderboard');
     });
     await flush();
-    expect(latest.collapsed).toEqual({ records: true, leaderboard: true });
-    const stored = await AsyncStorage.getItem('cc.accountSectionsCollapsed:u1');
+    expect(latest.expanded).toEqual({ records: true, leaderboard: true });
+    const stored = await AsyncStorage.getItem('cc.accountSectionsExpanded:u1');
     expect(JSON.parse(stored as string)).toEqual({ records: true, leaderboard: true });
   });
 
   it("a different uid does not see another account's state", async () => {
     await AsyncStorage.setItem(
-      'cc.accountSectionsCollapsed:u1',
+      'cc.accountSectionsExpanded:u1',
       '{"records":true,"leaderboard":true}',
     );
     let r!: TestRenderer.ReactTestRenderer;
@@ -96,21 +96,21 @@ describe('useSectionsCollapsed', () => {
       r = TestRenderer.create(<Probe uid="u1" />);
     });
     await flush();
-    expect(latest.collapsed).toEqual({ records: true, leaderboard: true });
+    expect(latest.expanded).toEqual({ records: true, leaderboard: true });
     seen.length = 0;
     await act(async () => {
       r.update(<Probe uid="u2" />);
     });
     expect(seen[0]).toBeNull();
     await flush();
-    expect(latest.collapsed).toEqual(SECTIONS_OPEN);
+    expect(latest.expanded).toEqual(SECTIONS_PREVIEW);
     expect(seen).not.toContainEqual({ records: true, leaderboard: true });
   });
 
   it('a stale load for an old uid is ignored', async () => {
     let releaseU1!: (v: string | null) => void;
     getItemMock.mockImplementation((key: string) => {
-      if (key === 'cc.accountSectionsCollapsed:u1') {
+      if (key === 'cc.accountSectionsExpanded:u1') {
         return new Promise<string | null>((res) => {
           releaseU1 = res;
         });
@@ -125,20 +125,20 @@ describe('useSectionsCollapsed', () => {
       r.update(<Probe uid="u2" />);
     });
     await flush();
-    expect(latest.collapsed).toEqual(SECTIONS_OPEN);
+    expect(latest.expanded).toEqual(SECTIONS_PREVIEW);
     await act(async () => {
       releaseU1('{"records":true,"leaderboard":true}');
     });
     await flush();
-    expect(latest.collapsed).toEqual(SECTIONS_OPEN);
+    expect(latest.expanded).toEqual(SECTIONS_PREVIEW);
   });
 
-  it('with no uid it is open and toggle does not write', async () => {
+  it('with no uid it is the preview and toggle does not write', async () => {
     await act(async () => {
       TestRenderer.create(<Probe uid={undefined} />);
     });
     await flush();
-    expect(latest.collapsed).toEqual(SECTIONS_OPEN);
+    expect(latest.expanded).toEqual(SECTIONS_PREVIEW);
     await act(async () => {
       latest.toggle('records');
     });
