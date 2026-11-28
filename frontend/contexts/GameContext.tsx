@@ -193,22 +193,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [uid]);
 
   // Stamps every stored game that has no currency with `currency` (the OLD one,
-  // called before the account currency changes). Reads gamesRef at call time and
-  // merges by id into the latest state so a concurrent edit or background merge
-  // is not reverted wholesale; only games still lacking a currency are touched.
+  // called before the account currency changes). SyncService does the work as one
+  // locked read-modify-write over FRESH storage, so a background merge or an edit
+  // that landed after any in-memory snapshot is kept. The result is folded into
+  // state by id with functional updaters: only games still lacking a currency
+  // gain it, and nothing else in state is replaced.
   const stampMissingCurrency = useCallback(async (stampCurrency: string): Promise<number> => {
-    const stamped = GameService.withMissingCurrency(gamesRef.current, stampCurrency);
+    const stamped = await SyncService.stampMissingCurrency(uid, stampCurrency);
     if (stamped.length === 0) return 0;
-    const byId = new Map(stamped.map(g => [g.id, g]));
-    const apply = (g: Game): Game => (!g.currency && byId.has(g.id) ? { ...g, currency: stampCurrency } : g);
+    const ids = new Set(stamped.map(g => g.id));
+    const apply = (g: Game): Game => (!g.currency && ids.has(g.id) ? { ...g, currency: stampCurrency } : g);
     setGames(prev => prev.map(apply));
     setActiveGameState(prev => (prev ? apply(prev) : prev));
-    for (const g of stamped) {
-      await SyncService.saveGame(uid, g);
-    }
     return stamped.length;
   }, [uid]);
-
 
   const deleteGame = useCallback(async (gameId: string) => {
     // Resolve the share id BEFORE filtering the game out — after that line the

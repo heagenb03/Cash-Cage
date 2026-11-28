@@ -7,6 +7,7 @@ import {
   isFirestoreOfflineError,
 } from '@/services/firebaseService';
 import { deleteSharedGame } from '@/services/sharedGameService';
+import { GameService } from '@/services/gameService';
 
 // ---------------------------------------------------------------------------
 // SyncService — offline-first dual-write with background Firestore sync.
@@ -492,6 +493,66 @@ export class SyncService {
           err => requeue(uid, 'save', game.id, err, gen),
         );
     }
+  }
+
+  /**
+   * Stamp `currency` onto every STORED game that has none, as one locked operation,
+   * and return the stamped games. Used before an account currency change (the old
+   * currency goes on the unstamped games so their amounts keep their meaning).
+   *
+   * One read-modify-write under the storage lock, not a saveGame per game: it reads
+   * FRESH local storage, so a background merge or an edit that landed after any
+   * in-memory snapshot is kept and only gains `currency`, and the single write makes
+   * the local half all-or-nothing. The pending markers go on inside the same lock,
+   * before it is released, so a merge queued behind it sees every stamped id as an
+   * unconfirmed save and keeps the local copy. The Firestore sends then follow
+   * saveGame's exact ack / requeue shape (fire-and-forget, outbox on rejection).
+   *
+   * A game with a queued delete is skipped. deleteGame marks before it takes the
+   * lock, so its row can still be in storage here; stamping it would supersede the
+   * delete and re-create the game in Firestore.
+   */
+  static async stampMissingCurrency(uid: string | null, currency: string): Promise<Game[]> {
+    const marked: string[] = [];
+    const gens = new Map<string, number>();
+    let stamped: Game[];
+    try {
+      stamped = await withStorageLock(async () => {
+        const current = (await StorageService.loadGames()).map(deserializeSyncedAt);
+        const toStamp = GameService.withMissingCurrency(current, currency).filter(
+          g => !pendingDeletes.has(g.id),
+        );
+        if (toStamp.length === 0) return [];
+        if (uid) {
+          markerUid = uid;
+          for (const g of toStamp) {
+            markPending(pendingSaves, g.id);
+            marked.push(g.id);
+            gens.set(g.id, currentGeneration(g.id));
+          }
+        }
+        const byId = new Map(toStamp.map(g => [g.id, g]));
+        await StorageService.saveGames(current.map(g => byId.get(g.id) ?? g));
+        // AFTER the game write, as in saveGame: a failed write leaves no durable marker.
+        if (uid) await persistPending();
+        return toStamp;
+      });
+    } catch (err) {
+      // The local write failed — release every reference taken above (see saveGame).
+      for (const id of marked) unmarkPending(pendingSaves, id);
+      throw err;
+    }
+
+    if (uid) {
+      for (const game of stamped) {
+        const gen = gens.get(game.id)!;
+        saveGameToFirestore(uid, game).then(
+          () => (currentGeneration(game.id) === gen ? releasePending(pendingSaves, game.id) : undefined),
+          err => requeue(uid, 'save', game.id, err, gen),
+        );
+      }
+    }
+    return stamped;
   }
 
   /**
