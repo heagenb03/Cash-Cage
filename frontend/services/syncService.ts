@@ -421,6 +421,9 @@ export class SyncService {
           // AsyncStorage; merging the stale load-time snapshot would silently
           // resurrect it. Reading fresh local here folds that edit into the merge.
           const reconciled = await withStorageLock(async () => {
+            // Re-check inside the lock: an account switch can land while this waits
+            // behind another write, and a stale merge must not reach the next session.
+            if (signal?.aborted) return null;
             const currentLocal = (await StorageService.loadGames()).map(deserializeSyncedAt);
             const merged = SyncService.mergeGames(currentLocal, remote);
             const next = applyPendingMutations(
@@ -432,7 +435,7 @@ export class SyncService {
             await StorageService.saveGames(next);
             return next;
           });
-          if (signal?.aborted) return;
+          if (signal?.aborted || !reconciled) return;
           onRemoteUpdate?.(reconciled);
         } catch (err) {
           if (signal?.aborted) return;

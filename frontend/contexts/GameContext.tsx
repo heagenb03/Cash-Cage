@@ -191,7 +191,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       reconnectTimerRef.current = setTimeout(() => {
         reconnectTimerRef.current = null;
         if (uid) {
-          loadGames(uid);
+          // Read the signal at fire time: a uid switch during the debounce aborts it.
+          loadGames(uid, abortRef.current?.signal);
         }
       }, 2000);
     }
@@ -282,7 +283,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   }, [uid]);
 
   const refreshGames = useCallback(async () => {
-    await loadGames(uid);
+    await loadGames(uid, abortRef.current?.signal);
   }, [uid, loadGames]);
 
   return (

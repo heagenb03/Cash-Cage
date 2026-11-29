@@ -105,6 +105,38 @@ describe('background-sync race: a local edit during the sync window survives (th
   });
 });
 
+describe('an aborted load does not write the merge to storage', () => {
+  it('skips saveGames when the abort lands while the merge waits for the storage lock', async () => {
+    await StorageService.saveGames([makeGame([{ id: 'A', name: 'Alice' }])]);
+    (fetchGamesFromFirestore as jest.Mock).mockResolvedValue([
+      makeGame([{ id: 'A', name: 'Alice' }, { id: 'B', name: 'Bob' }]),
+    ]);
+    const controller = new AbortController();
+    const onRemoteUpdate = jest.fn();
+
+    // Warm-up load: uid hydration runs once, under the lock, so do it before holding it.
+    await SyncService.loadGames(UID);
+    await flush();
+
+    // Hold the lock so the merge's locked block queues behind it.
+    let release!: () => void;
+    const held = withStorageLock(() => new Promise<void>(res => { release = res; }));
+
+    await SyncService.loadGames(UID, onRemoteUpdate, controller.signal);
+    await flush(); // the fetch has resolved; the merge is queued on the lock
+    const saveSpy = jest.spyOn(StorageService, 'saveGames');
+
+    controller.abort(); // account switch while the merge waits
+    release();
+    await held;
+    await flush();
+
+    expect(saveSpy).not.toHaveBeenCalled();
+    expect(onRemoteUpdate).not.toHaveBeenCalled();
+    saveSpy.mockRestore();
+  });
+});
+
 describe('applyPendingMutations (pure reconciliation)', () => {
   const g = (id: string, players: { id: string; name: string }[]) => {
     const base = makeGame(players);
