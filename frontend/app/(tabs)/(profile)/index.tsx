@@ -20,7 +20,7 @@ import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@/constants/Currencies'
 import { createCurrencyFormatters } from '@/utils/currencyFormat';
 import TableRecordsBoard from '@/components/TableRecordsBoard';
 import TableLeaderboard from '@/components/TableLeaderboard';
-import TablePotChart from '@/components/TablePotChart';
+import TablePotChart, { TablePotChartPlaceholder } from '@/components/TablePotChart';
 import PlayerStatsSheet from '@/components/PlayerStatsSheet';
 import ShowAllLink from '@/components/ShowAllLink';
 import {
@@ -238,6 +238,12 @@ export default function AccountScreen() {
         {ready && !isStatLocked('account.chart', isPro) && chartRows.length > 0 ? (
           <View style={styles.chartWrap}>
             <TablePotChart rows={chartRows} width={windowWidth - 40} onViewGame={handleViewGame} />
+          </View>
+        ) : null}
+        {/* Holds the chart's space while loading so the tiles below don't jump when it mounts. */}
+        {!ready && !isStatLocked('account.chart', isPro) ? (
+          <View style={styles.chartWrap}>
+            <TablePotChartPlaceholder width={windowWidth - 40} />
           </View>
         ) : null}
 

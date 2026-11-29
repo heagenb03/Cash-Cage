@@ -50,6 +50,7 @@ jest.mock('@/components/TablePotChart', () => {
       mockChartProps.push(props);
       return <Text>POTCHART</Text>;
     },
+    TablePotChartPlaceholder: () => <Text>POTCHART_PLACEHOLDER</Text>,
   };
 });
 
@@ -827,6 +828,31 @@ describe('Account pot chart', () => {
     } finally {
       mockAuth.user = prevUser;
     }
+  });
+
+it('loading reserves the chart space', async () => {
+    mockGame.loading = true;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    const t = texts(r.toJSON());
+    expect(t).toContain('POTCHART_PLACEHOLDER');
+    expect(t.indexOf('POTCHART_PLACEHOLDER')).toBeLessThan(t.indexOf('Stats'));
+  });
+
+  it('ready with completed games swaps placeholder for chart', async () => {
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    const t = texts(r.toJSON());
+    expect(t).toContain('POTCHART');
+    expect(t).not.toContain('POTCHART_PLACEHOLDER');
+  });
+
+  it('locked chart: no placeholder', async () => {
+    mockChartLocked = true;
+    mockGame.loading = true;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect(texts(r.toJSON())).not.toContain('POTCHART_PLACEHOLDER');
   });
 
   it('the chart is not rendered while loading', async () => {

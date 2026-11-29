@@ -121,7 +121,7 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
 
   return (
     <View style={styles.block}>
-      <View style={styles.headRow}>
+      <View style={styles.headRow} testID="pot-head">
         <Text style={styles.headline}>{formatAmount(row ? row.pot : total)}</Text>
         <Text style={styles.suffix}>{row ? 'pot' : 'tracked'}</Text>
       </View>
@@ -149,7 +149,8 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
       </View>
       <GestureDetector gesture={gesture}>
         <View
-          style={{ width, height: PLOT_HEIGHT, marginTop: 8, backgroundColor: 'transparent' }}
+          testID="pot-plot"
+          style={[styles.plot, { width }]}
           accessible
           accessibilityLabel={a11y}
         >
@@ -189,7 +190,7 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
         </View>
       </GestureDetector>
       {rows.length > 1 && (
-        <View style={styles.rangeRow}>
+        <View style={styles.rangeRow} testID="pot-range-row">
           {CHART_RANGES.map((r) => {
             const disabled = windowRows(rows, r, clock).length === 0;
             const active = r === effectiveRange;
@@ -214,8 +215,29 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
   );
 }
 
+/**
+ * Holds the chart's space while the Account page loads, so the stat tiles below never jump when the chart
+ * mounts. Built from the chart's own styles, so the two heights match by construction.
+ */
+export function TablePotChartPlaceholder({ width }: { width: number }) {
+  return (
+    <View style={styles.block} testID="pot-chart-placeholder" accessible accessibilityLabel="Loading pot chart">
+      <View style={styles.headRow} testID="pot-head">
+        <Text style={styles.headline}>—</Text>
+        <Text style={styles.suffix}>tracked</Text>
+      </View>
+      <View style={styles.captionRow} testID="pot-caption" />
+      <View testID="pot-plot" style={[styles.plot, { width }]} />
+      <View style={styles.rangeRow} testID="pot-range-row">
+        <View style={[styles.rangeBtn, styles.rangeBtnBlank]} />
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   block: { backgroundColor: 'transparent' },
+  plot: { height: PLOT_HEIGHT, marginTop: 8, backgroundColor: 'transparent' },
   headRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: 'transparent' },
   headline: { fontSize: 28, fontWeight: 'bold', color: '#FFFFFF' },
   suffix: { fontSize: 15, color: MUTED },
@@ -230,6 +252,7 @@ const styles = StyleSheet.create({
   rangeRow: { flexDirection: 'row', gap: 20, marginTop: 4, backgroundColor: 'transparent' },
   rangeBtn: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   rangeBtnOff: { opacity: 0.35 },
+  rangeBtnBlank: { backgroundColor: 'transparent' },
   rangeText: { fontSize: 13, color: MUTED },
   rangeTextActive: { color: Colors.dark.purp, fontWeight: '600' },
 });

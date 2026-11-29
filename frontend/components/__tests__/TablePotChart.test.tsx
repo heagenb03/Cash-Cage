@@ -55,7 +55,7 @@ jest.mock('@/contexts/CurrencyContext', () => ({
   }),
 }));
 
-import TablePotChart from '@/components/TablePotChart';
+import TablePotChart, { TablePotChartPlaceholder } from '@/components/TablePotChart';
 import { Text, View } from '@/components/Themed';
 import { PAD } from '@/utils/netChart';
 import { PotRow } from '@/utils/tableStats';
@@ -362,6 +362,36 @@ describe('bar width cap', () => {
       const b = bars(render(ten, () => {}, W));
       expect(b).toHaveLength(10);
       b.forEach((bar) => expect(bar.props.width).toBeCloseTo((plot / 10) * 0.7));
+    });
+  });
+  describe('loading placeholder', () => {
+    const renderPlaceholder = (width = 335): ReactTestRenderer => {
+      let r!: ReactTestRenderer;
+      act(() => {
+        r = TestRenderer.create(<TablePotChartPlaceholder width={width} />);
+      });
+      return r;
+    };
+    const byId = (r: ReactTestRenderer, id: string) => r.root.findAll((n: any) => n.props.testID === id)[0];
+    const flat = (r: ReactTestRenderer, id: string) => StyleSheet.flatten(byId(r, id).props.style);
+
+    it("placeholder uses the chart's plot height", () => {
+      const r = renderPlaceholder();
+      expect(byId(r, 'pot-chart-placeholder')).toBeDefined();
+      const plot = flat(r, 'pot-plot');
+      expect(plot.height).toBe(170);
+      expect(plot.width).toBe(335);
+      expect(has(r, '—')).toBe(true);
+      expect(has(r, 'tracked')).toBe(true);
+      expect(bars(r)).toHaveLength(0);
+    });
+
+    it('placeholder and chart share the frame styles', () => {
+      const p = renderPlaceholder(WIDTH);
+      const c = render(rows3);
+      for (const id of ['pot-head', 'pot-caption', 'pot-plot', 'pot-range-row']) {
+        expect(flat(p, id)).toEqual(flat(c, id));
+      }
     });
   });
 });
