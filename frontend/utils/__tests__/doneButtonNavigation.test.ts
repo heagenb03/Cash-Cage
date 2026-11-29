@@ -40,6 +40,23 @@ describe('game summary "Done" navigation', () => {
     expect(countOccurrences(source, 'router.back()')).toBe(0);
   });
 
+  it('names the Done destination by route: account when read-only, home otherwise', () => {
+    expect(countOccurrences(source, 'accessibilityHint={doneHint}')).toBe(2);
+    expect(source).toContain(
+      "allowReopen ? 'Returns to the home screen' : 'Returns to your account'"
+    );
+    expect(countOccurrences(source, 'accessibilityHint="Returns to the home screen"')).toBe(0);
+  });
+
+  it('gates the App Store review prompt on allowReopen (not from Account browsing)', () => {
+    const effect = source.slice(source.indexOf('const maybeRequestReview'));
+    const head = source.slice(0, source.indexOf('const maybeRequestReview'));
+    expect(head.slice(head.lastIndexOf('useEffect(() => {'))).toMatch(
+      /if \(!allowReopen\) return;/
+    );
+    expect(effect).toMatch(/\[allowReopen, settlementsLoaded, showFallbackBanner\]/);
+  });
+
   it('leaves the unrelated navigation calls alone', () => {
     expect(countOccurrences(source, "router.push('/how-it-works' as any)")).toBe(1);
     expect(countOccurrences(source, "router.replace('/game/active' as any)")).toBe(1);

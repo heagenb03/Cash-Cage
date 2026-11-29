@@ -179,10 +179,16 @@ export default function GameSummaryContent({ game, allowReopen }: GameSummaryCon
     cashUnitRef.current = summary?.game.cashUnit;
   }, [summary]);
 
+  // Done unwinds to Home from the Home flow, and back to Account from /played-game.
+  const doneHint = allowReopen ? 'Returns to the home screen' : 'Returns to your account';
+
   const settlementsLoaded =
     !isLoadingSettlements && settlementResult !== null;
 
   useEffect(() => {
+    // Only the Home flow (allowReopen) is the just-finished game; browsing an old game
+    // from Account must not spend the 90-day review slot.
+    if (!allowReopen) return;
     if (!settlementsLoaded) return;
     if (showFallbackBanner) return;
 
@@ -220,7 +226,7 @@ export default function GameSummaryContent({ game, allowReopen }: GameSummaryCon
 
     const timer = setTimeout(maybeRequestReview, 5000);
     return () => clearTimeout(timer);
-  }, [settlementsLoaded, showFallbackBanner]);
+  }, [allowReopen, settlementsLoaded, showFallbackBanner]);
 
   useEffect(() => {
     if (!summary) {
@@ -703,7 +709,7 @@ setSettlementResult(cachedResult);
                 onPress={() => router.dismissAll()}
                 title="Done"
                 variant="primary"
-                accessibilityHint="Returns to the home screen"
+                accessibilityHint={doneHint}
               />
             </View>
           </View>
@@ -713,7 +719,7 @@ setSettlementResult(cachedResult);
             title="Done"
             variant="primary"
             fullWidth
-            accessibilityHint="Returns to the home screen"
+            accessibilityHint={doneHint}
           />
         )}
       </View>
