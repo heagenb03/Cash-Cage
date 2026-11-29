@@ -1,6 +1,7 @@
 import { GameService } from '@/services/gameService';
 import type { SavedPlayer } from '@/services/savedPlayersService';
 import { Game } from '@/types/game';
+import { normalizePlayerName } from '@/utils/linkPastGames';
 
 /** Rounds to 2 dp. `|| 0` keeps float noise from returning -0 (renders "-$0"). */
 export const round2 = (x: number): number => Math.round(x * 100) / 100 || 0;
@@ -102,7 +103,7 @@ export function hostStats(games: Game[], accountCurrency: string): HostStats {
       people.add(
         p.savedPlayerId
           ? `s:${p.savedPlayerId}`
-          : `n:${p.name.trim().toLowerCase()}`,
+          : `n:${normalizePlayerName(p.name)}`,
       );
     }
   }
