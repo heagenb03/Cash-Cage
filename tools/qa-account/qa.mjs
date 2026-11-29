@@ -2,7 +2,8 @@
 // QA account admin tool. Run from the repo root in Git Bash:
 //   env -u GOOGLE_APPLICATION_CREDENTIALS node tools/qa-account/qa.mjs <command> [args]
 import { getAdmin } from './lib/admin.mjs';
-import { resolveQaUid, QA_EMAIL, UsageError } from './lib/lock.mjs';
+import { resolveQaUid, QA_EMAIL } from './lib/lock.mjs';
+import { checkArgs } from './lib/args.mjs';
 import { tierFields, parseDays, DELETE } from './lib/tier.mjs';
 import { buildFixture, toFirestoreGame } from './lib/fixtures.mjs';
 import { wipeDevice, preflightDevice } from './lib/deviceStorage.mjs';
@@ -139,10 +140,9 @@ const COMMANDS = {
 
 async function main(argv) {
   const [cmd, ...args] = argv;
+  // Rejects unknown commands and wrong argument counts before anything connects.
+  checkArgs(cmd, args);
   const run = COMMANDS[cmd];
-  if (!run) {
-    throw new UsageError(`usage: qa.mjs <${Object.keys(COMMANDS).join('|')}> [args]`);
-  }
   const admin = getAdmin();
   const uid = await resolveQaUid(admin.auth, admin.projectId);
   const result = await run({ ...admin, uid, status }, args);
