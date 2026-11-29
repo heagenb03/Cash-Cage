@@ -2,7 +2,8 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { Game } from '@/types/game';
 import { GameService } from '@/services/gameService';
 import { StorageService } from '@/services/storageService';
-import { SyncService, withStorageLock } from '@/services/syncService';
+import { SyncService, withStorageLock, LinkReceipt } from '@/services/syncService';
+import type { EntryRef } from '@/utils/linkPastGames';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { useGameDefaults } from '@/contexts/GameDefaultsContext';
@@ -23,6 +24,10 @@ interface GameContextType {
   updateGame: (game: Game) => Promise<void>;
   /** Applies an account currency change to stored games (see SyncService.stampCurrencyForChange). */
   stampCurrencyForChange: (oldCurrency: string, newCurrency: string) => Promise<number>;
+  /** Links past entries to a saved player (see SyncService.linkEntries). */
+  linkPastEntries: (savedPlayerId: string, refs: EntryRef[], livingIds: ReadonlySet<string> | null) => Promise<LinkReceipt>;
+  /** Undoes a link; resolves to the number of distinct games written. */
+  undoLinkPastEntries: (receipt: LinkReceipt) => Promise<number>;
   deleteGame: (gameId: string) => Promise<void>;
   refreshGames: () => Promise<void>;
 }
@@ -268,6 +273,61 @@ export function GameProvider({ children }: { children: ReactNode }) {
     return stamped.length;
   }, [uid]);
 
+  // Folds a link or an undo into state per entry, with functional updaters: only the
+  // named entries' savedPlayerId changes, so an in-memory edit made while the locked
+  // write ran is kept (same approach as stampCurrencyForChange above).
+  const applyEntryChanges = useCallback((changes: { ref: EntryRef; value: string | undefined }[]) => {
+    const byGame = new Map<string, Map<string, string | undefined>>();
+    for (const c of changes) {
+      const m = byGame.get(c.ref.gameId) ?? new Map<string, string | undefined>();
+      m.set(c.ref.playerId, c.value);
+      byGame.set(c.ref.gameId, m);
+    }
+    const apply = (g: Game): Game => {
+      const m = byGame.get(g.id);
+      if (!m) return g;
+      return {
+        ...g,
+        players: g.players.map(p => {
+          if (!m.has(p.id)) return p;
+          const value = m.get(p.id);
+          if (value === undefined) {
+            const { savedPlayerId: _removed, ...rest } = p;
+            return rest as typeof p;
+          }
+          return { ...p, savedPlayerId: value };
+        }),
+      };
+    };
+    setGames(prev => prev.map(apply));
+    setActiveGameState(prev => (prev ? apply(prev) : prev));
+  }, []);
+
+  const linkPastEntries = useCallback(async (
+    savedPlayerId: string,
+    refs: EntryRef[],
+    livingIds: ReadonlySet<string> | null,
+  ): Promise<LinkReceipt> => {
+    const receipt = await SyncService.linkEntries(uid, savedPlayerId, refs, livingIds);
+    if (receipt.changed.length > 0) {
+      applyEntryChanges(receipt.changed.map(c => ({ ref: c.ref, value: savedPlayerId })));
+    }
+    return receipt;
+  }, [uid, applyEntryChanges]);
+
+  const undoLinkPastEntries = useCallback(async (receipt: LinkReceipt): Promise<number> => {
+    const written = await SyncService.undoLink(uid, receipt);
+    if (written.length === 0) return 0;
+    // Only entries the write actually restored: the stored copy no longer carries the link.
+    const writtenById = new Map(written.map(g => [g.id, g]));
+    const restored = receipt.changed.filter(c => {
+      const p = writtenById.get(c.ref.gameId)?.players.find(x => x.id === c.ref.playerId);
+      return p !== undefined && p.savedPlayerId === c.previous;
+    });
+    applyEntryChanges(restored.map(c => ({ ref: c.ref, value: c.previous })));
+    return written.length;
+  }, [uid, applyEntryChanges]);
+
   const deleteGame = useCallback(async (gameId: string) => {
     // Resolve the share id BEFORE filtering the game out — after that line the
     // game, and its shareId with it, is gone from state. gamesRef rather than
@@ -298,6 +358,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setActiveGame,
         updateGame,
         stampCurrencyForChange,
+        linkPastEntries,
+        undoLinkPastEntries,
         deleteGame,
         refreshGames,
       }}

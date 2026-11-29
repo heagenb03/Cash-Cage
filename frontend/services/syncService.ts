@@ -1,4 +1,5 @@
-import { Game } from '@/types/game';
+import { Game, Player } from '@/types/game';
+import { EntryRef, isLinkableEntry } from '@/utils/linkPastGames';
 import { StorageService } from '@/services/storageService';
 import {
   saveGameToFirestore,
@@ -8,6 +9,13 @@ import {
 } from '@/services/firebaseService';
 import { deleteSharedGame } from '@/services/sharedGameService';
 import { GameService } from '@/services/gameService';
+
+/** What a link changed, kept in memory so the same session can undo it. */
+export interface LinkReceipt {
+  savedPlayerId: string;
+  changed: { ref: EntryRef; previous: string | undefined }[];
+  games: Game[];
+}
 
 // ---------------------------------------------------------------------------
 // SyncService — offline-first dual-write with background Firestore sync.
@@ -550,15 +558,105 @@ export class SyncService {
     oldCurrency: string,
     newCurrency: string,
   ): Promise<Game[]> {
+    return SyncService.writeGamesLocked(uid, current =>
+      GameService.currencyChangeStamps(current, oldCurrency, newCurrency),
+    );
+  }
+
+  /**
+   * Set `savedPlayerId` on the requested entries of completed games, as one locked
+   * write through the same pending-marker + per-game push path as the currency stamp.
+   * Every ref is re-checked against the FRESH stored game with isLinkableEntry, so an
+   * entry that stopped being linkable (game deleted, reopened, linked elsewhere) is
+   * silently dropped. Returns the previous value of every entry actually changed, for
+   * undo, plus the games as written.
+   */
+  static async linkEntries(
+    uid: string | null,
+    savedPlayerId: string,
+    refs: EntryRef[],
+    livingIds: ReadonlySet<string> | null,
+  ): Promise<LinkReceipt> {
+    const changed: LinkReceipt['changed'] = [];
+    const wanted = new Map<string, Set<string>>();
+    for (const r of refs) {
+      const set = wanted.get(r.gameId) ?? new Set<string>();
+      set.add(r.playerId);
+      wanted.set(r.gameId, set);
+    }
+    const games = await SyncService.writeGamesLocked(uid, current => {
+      changed.length = 0; // pick runs once, but keep the receipt tied to this pass
+      const out: Game[] = [];
+      for (const g of current) {
+        const ids = wanted.get(g.id);
+        if (!ids) continue;
+        let touched = false;
+        const players = g.players.map(p => {
+          if (!ids.has(p.id) || !isLinkableEntry(g, p, livingIds)) return p;
+          changed.push({ ref: { gameId: g.id, playerId: p.id }, previous: p.savedPlayerId });
+          touched = true;
+          return { ...p, savedPlayerId };
+        });
+        if (touched) out.push({ ...g, players });
+      }
+      return out;
+    });
+    // writeGamesLocked drops games with a queued delete; keep only entries that were written.
+    const written = new Set(games.map(g => g.id));
+    return { savedPlayerId, changed: changed.filter(c => written.has(c.ref.gameId)), games };
+  }
+
+  /**
+   * Restore the entries a link changed to their previous value (key removed for
+   * `undefined`). Only an entry that still carries the linked id is touched, so an
+   * edit made since the link is never reverted. Returns the games written.
+   */
+  static async undoLink(uid: string | null, receipt: LinkReceipt): Promise<Game[]> {
+    const previousByGame = new Map<string, Map<string, string | undefined>>();
+    for (const c of receipt.changed) {
+      const m = previousByGame.get(c.ref.gameId) ?? new Map<string, string | undefined>();
+      m.set(c.ref.playerId, c.previous);
+      previousByGame.set(c.ref.gameId, m);
+    }
+    return SyncService.writeGamesLocked(uid, current => {
+      const out: Game[] = [];
+      for (const g of current) {
+        const prev = previousByGame.get(g.id);
+        if (!prev) continue;
+        let touched = false;
+        const players = g.players.map(p => {
+          if (!prev.has(p.id) || p.savedPlayerId !== receipt.savedPlayerId) return p;
+          touched = true;
+          const previous = prev.get(p.id);
+          if (previous === undefined) {
+            const { savedPlayerId: _removed, ...rest } = p;
+            return rest as Player;
+          }
+          return { ...p, savedPlayerId: previous };
+        });
+        if (touched) out.push({ ...g, players });
+      }
+      return out;
+    });
+  }
+
+  /**
+   * One read-modify-write over FRESH storage under the storage lock: `pick` returns
+   * the changed games (queued deletes are dropped here), they are marked pending
+   * before the lock is released, saved in one write, then pushed one by one with
+   * saveGame's exact ack / requeue shape. See stampCurrencyForChange for the why.
+   */
+  private static async writeGamesLocked(
+    uid: string | null,
+    pick: (current: Game[]) => Game[],
+  ): Promise<Game[]> {
     const marked: string[] = [];
     const gens = new Map<string, number>();
     let stamped: Game[];
     try {
       stamped = await withStorageLock(async () => {
         const current = (await StorageService.loadGames()).map(deserializeSyncedAt);
-        const toStamp = GameService.currencyChangeStamps(current, oldCurrency, newCurrency).filter(
-          g => !pendingDeletes.has(g.id),
-        );
+        const toStamp = pick(current).filter(g => !pendingDeletes.has(g.id));
         if (toStamp.length === 0) return [];
         if (uid) {
           markerUid = uid;
