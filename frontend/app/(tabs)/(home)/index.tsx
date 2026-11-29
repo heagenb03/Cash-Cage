@@ -14,7 +14,7 @@ import { Game } from '@/types/game';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { getTrialLabel } from '@/utils/trialUtils';
 import { groupGamesByMonth } from '@/utils/historyGrouping';
-import { splitCompletedHistory } from '@/utils/tierLimits';
+import { completedNewestFirst, splitCompletedHistory } from '@/utils/tierLimits';
 import HistoryMonthHeader from '@/components/HistoryMonthHeader';
 
 function HudSectionHeader({ label }: { label: string }) {
@@ -62,10 +62,9 @@ export default function HomeScreen() {
 
   const listData = useMemo<ListItem[]>(() => {
     const byCreatedDesc = (a: Game, b: Game) => b.createdAt.getTime() - a.createdAt.getTime();
-    const byDateDesc = (a: Game, b: Game) => new Date(b.date).getTime() - new Date(a.date).getTime();
 
     const activeGames = games.filter(g => g.status === 'active').sort(byCreatedDesc);
-    const completedGames = games.filter(g => g.status === 'completed').sort(byDateDesc);
+    const completedGames = completedNewestFirst(games);
     const { visible: visibleCompleted, hiddenCount } = splitCompletedHistory(completedGames, isPro);
 
     const items: ListItem[] = [];

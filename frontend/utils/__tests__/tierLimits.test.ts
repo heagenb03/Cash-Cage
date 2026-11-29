@@ -1,3 +1,4 @@
+import type { Game } from '@/types/game';
 import {
   FREE_PLAYER_CAP,
   PRO_PLAYER_CAP,
@@ -5,6 +6,8 @@ import {
   playerCapFor,
   canAddMorePlayers,
   splitCompletedHistory,
+  completedNewestFirst,
+  visibleHistoryIds,
 } from '../tierLimits';
 
 describe('player caps', () => {
@@ -89,5 +92,50 @@ describe('splitCompletedHistory', () => {
 
   it('handles an empty history', () => {
     expect(splitCompletedHistory([], false)).toEqual({ visible: [], hiddenCount: 0 });
+  });
+});
+
+function mk(id: string, day: number, status: 'active' | 'completed' = 'completed', currency?: string): Game {
+  return {
+    id,
+    date: new Date(2026, 0, day),
+    status,
+    currency,
+  } as unknown as Game;
+}
+
+describe('completedNewestFirst', () => {
+  it('keeps input order for equal dates', () => {
+    const out = completedNewestFirst([mk('a', 5), mk('b', 5), mk('c', 9)]);
+    expect(out.map(g => g.id)).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('visibleHistoryIds', () => {
+  it('free: the 10 newest by date across currencies', () => {
+    const games = Array.from({ length: 12 }, (_, i) =>
+      mk(`g${i}`, i + 1, 'completed', i % 3 === 0 ? 'EUR' : 'USD'),
+    );
+    const ids = visibleHistoryIds(games, false);
+    expect(ids.size).toBe(10);
+    expect([...ids].sort()).toEqual(games.slice(2).map(g => g.id).sort());
+    expect(ids.has('g3')).toBe(true); // EUR, within the newest 10
+  });
+
+  it('ignores active games', () => {
+    const games = [mk('act', 28, 'active'), ...Array.from({ length: 11 }, (_, i) => mk(`g${i}`, i + 1))];
+    const ids = visibleHistoryIds(games, false);
+    expect(ids.has('act')).toBe(false);
+    expect(ids.size).toBe(10);
+  });
+
+  it('pro: every completed id', () => {
+    const games = Array.from({ length: 15 }, (_, i) => mk(`g${i}`, i + 1));
+    expect(visibleHistoryIds(games, true).size).toBe(15);
+  });
+
+  it('with 3 games: all 3', () => {
+    const games = [mk('a', 1), mk('b', 2), mk('c', 3)];
+    expect(visibleHistoryIds(games, false).size).toBe(3);
   });
 });

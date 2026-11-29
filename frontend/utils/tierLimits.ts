@@ -4,6 +4,8 @@
  * beside the gate function that guards them — do not move them here.
  */
 
+import type { Game } from '@/types/game';
+
 /** Free tier: max players per game. */
 export const FREE_PLAYER_CAP = 12;
 
@@ -63,4 +65,20 @@ export function splitCompletedHistory<T>(
     visible: completed.slice(0, FREE_HISTORY_LIMIT),
     hiddenCount: Math.max(0, completed.length - FREE_HISTORY_LIMIT),
   };
+}
+
+/**
+ * Completed games of any currency, newest first by `game.date`. This is Home's
+ * exact ordering: stable sort, no tie-break, so input order decides ties.
+ */
+export function completedNewestFirst(games: Game[]): Game[] {
+  return games
+    .filter(g => g.status === 'completed')
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
+
+/** Ids of the completed games Home shows for this tier. */
+export function visibleHistoryIds(games: Game[], isPro: boolean): Set<string> {
+  const { visible } = splitCompletedHistory(completedNewestFirst(games), isPro);
+  return new Set(visible.map(g => g.id));
 }
