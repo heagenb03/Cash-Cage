@@ -5,7 +5,8 @@ import { getAdmin } from './lib/admin.mjs';
 import { resolveQaUid, QA_EMAIL, UsageError } from './lib/lock.mjs';
 import { tierFields, parseDays, DELETE } from './lib/tier.mjs';
 import { buildFixture, toFirestoreGame } from './lib/fixtures.mjs';
-import { wipeDevice } from './lib/deviceStorage.mjs';
+import { wipeDevice, preflightDevice } from './lib/deviceStorage.mjs';
+import { runWipe } from './lib/wipe.mjs';
 
 const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v ?? null);
 
@@ -92,6 +93,8 @@ async function wipe(ctx) {
   const { db, uid, FieldValue } = ctx;
   const userRef = db.collection('users').doc(uid);
   const steps = [
+    // First: refuse before deleting anything if the device is unreachable or signed in to another account.
+    ['device preflight', async () => preflightDevice(uid, { log })],
     [
       'firestore games',
       async () => {
@@ -116,18 +119,22 @@ async function wipe(ctx) {
           defaultBuyIn: FieldValue.delete(),
         }),
     ],
-    // Last: with Firestore empty, a device copy left behind would re-upload, so this must not fail quietly.
+    // Last: with Firestore empty, a device copy left behind would keep showing the games on this device
+    // (and push them back on the next edit), so this must not fail quietly.
     ['device storage', async () => wipeDevice(uid, { log })],
   ];
-  for (const [name, run] of steps) {
-    log(name);
-    try {
-      await run();
-    } catch (err) {
-      throw new Error(`wipe failed at ${name}; rerun wipe. Cause: ${err?.message ?? err}`);
-    }
-  }
-  return { wiped: true, ...(await status(ctx)) };
+  let final;
+  await runWipe(steps, {
+    log,
+    // The app could have flushed a pending save between the preflight's force-stop and the deletes.
+    verify: async () => {
+      final = await status(ctx);
+      if (final.games !== 0 || final.savedPlayers !== 0) {
+        throw new Error(`Firestore still has ${final.games} games and ${final.savedPlayers} saved players`);
+      }
+    },
+  });
+  return { wiped: true, ...final };
 }
 
 const COMMANDS = {

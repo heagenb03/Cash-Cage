@@ -1,7 +1,7 @@
 import { initializeApp, getApps, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
-import { QA_PROJECT } from './lock.mjs';
+import { QA_PROJECT, assertNoEmulatorEnv } from './lock.mjs';
 
 let cached = null;
 
@@ -14,6 +14,7 @@ export function getAdmin() {
         'env -u GOOGLE_APPLICATION_CREDENTIALS node tools/qa-account/qa.mjs <cmd>',
     );
   }
+  assertNoEmulatorEnv(process.env);
   // The ADC user credential's quota project is another GCP project with Identity Toolkit off, so Auth
   // calls 403 there. Bill API quota to the QA project instead; the credential itself is unchanged.
   process.env.GOOGLE_CLOUD_QUOTA_PROJECT = QA_PROJECT;

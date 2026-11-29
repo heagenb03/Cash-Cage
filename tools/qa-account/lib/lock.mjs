@@ -17,6 +17,16 @@ export class UsageError extends Error {
 }
 
 /**
+ * Refuse emulator hosts: with only one of them set, Auth and Firestore reach different backends, so an
+ * emulator uid could be written to in prod.
+ */
+export function assertNoEmulatorEnv(env) {
+  for (const v of ['FIREBASE_AUTH_EMULATOR_HOST', 'FIRESTORE_EMULATOR_HOST']) {
+    if (env[v]) throw new QaLockError(`refusing: ${v} is set; unset it to use this tool`);
+  }
+}
+
+/**
  * Resolve the QA account's uid. Every write path takes its uid from here only.
  * Throws QaLockError on a project mismatch, a failed lookup, or a user whose email is not QA_EMAIL.
  */

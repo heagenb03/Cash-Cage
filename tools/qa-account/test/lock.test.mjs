@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveQaUid, QaLockError, QA_EMAIL, QA_PROJECT } from '../lib/lock.mjs';
+import { resolveQaUid, QaLockError, QA_EMAIL, QA_PROJECT, assertNoEmulatorEnv } from '../lib/lock.mjs';
+
+for (const v of ['FIREBASE_AUTH_EMULATOR_HOST', 'FIRESTORE_EMULATOR_HOST']) {
+  test(`refuses when ${v} is set (Auth and Firestore could reach different backends)`, () => {
+    assert.throws(() => assertNoEmulatorEnv({ [v]: '127.0.0.1:9099' }), QaLockError);
+  });
+}
+
+test('accepts an env with no emulator hosts', () => {
+  assert.doesNotThrow(() => assertNoEmulatorEnv({ PATH: 'x' }));
+});
 
 const fakeAuth = (impl) => {
   const calls = [];

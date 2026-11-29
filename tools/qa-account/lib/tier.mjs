@@ -16,8 +16,8 @@ export function tierFields(state, { now, days, existingProSince = null }) {
     case 'free':
       return { tier: 'free', trialEndsAt: DELETE, proSince: DELETE };
     case 'trial':
-      if (!Number.isInteger(days) || days < 1) {
-        throw new UsageError(`tier trial needs a whole number of days >= 1, got "${days}"`);
+      if (!Number.isInteger(days) || days < 1 || days > 3650) {
+        throw new UsageError(`tier trial needs a whole number of days from 1 to 3650, got "${days}"`);
       }
       return { tier: 'free', trialEndsAt: new Date(now.getTime() + days * DAY_MS), proSince: DELETE };
     case 'trial-expired':

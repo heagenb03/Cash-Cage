@@ -1,7 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tierFields, DELETE } from '../lib/tier.mjs';
+import { tierFields, DELETE, parseDays } from '../lib/tier.mjs';
 import { UsageError } from '../lib/lock.mjs';
+
+test('parseDays reads plain integer strings only', () => {
+  assert.equal(parseDays('3'), 3);
+  assert.equal(parseDays('-1'), -1);
+  assert.equal(parseDays(undefined), undefined);
+  for (const bad of ['3x', '2.5', '', ' 3', '1e3']) assert.ok(Number.isNaN(parseDays(bad)), bad);
+});
+
+test('trial days above ten years is a usage error', () => {
+  const at = new Date('2026-11-29T12:00:00Z');
+  assert.throws(() => tierFields('trial', { now: at, days: 3651 }), UsageError);
+  assert.doesNotThrow(() => tierFields('trial', { now: at, days: 3650 }));
+});
 
 const now = new Date('2026-11-29T12:00:00Z');
 const DAY = 86400000;
