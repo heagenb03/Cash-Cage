@@ -80,7 +80,7 @@ export function linkedMessage(name: string, n: number): string {
 }
 
 export function paymentConfirmMessage(name: string): string {
-  return `Also update ${name}'s saved payment for next time?`;
+  return `Use ${name}'s payment from their last linked game?`;
 }
 
 export function linkButtonLabel(n: number): string {

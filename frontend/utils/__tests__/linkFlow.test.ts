@@ -166,6 +166,9 @@ describe('copy', () => {
     expect(linkButtonLabel(5)).toBe('Link 5 games');
     expect(olderGamesLabel(4)).toBe('+4 older games');
     expect(olderGamesLabel(1)).toBe('+1 older game');
-    expect(paymentConfirmMessage('Mike')).toBe("Also update Mike's saved payment for next time?");
+    expect(paymentConfirmMessage('Mike')).toBe("Use Mike's payment from their last linked game?");
+    expect(offerMessage('Mike', 1)).toBe('Mike has 1 past game. Link it?');
+    expect(linkedMessage('Mike', 1)).toBe('Linked 1 game to Mike.');
+    expect(olderGamesLabel(1)).toBe('+1 older game');
   });
 });
