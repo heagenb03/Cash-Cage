@@ -217,6 +217,29 @@ describe('PlayerStatsSheet', () => {
     expect(blockTexts(r, 'AVG BUY-IN')).toEqual(['AVG BUY-IN', '$100 total', '$50']);
   });
 
+  it('sheet HOT STREAK card reads "N in a row" while the STREAK tile reads "W<n>"', async () => {
+    const rows = [row('a', 'A', new Date(2026, 6, 18), 10), row('b', 'B', new Date(2026, 6, 22), 30)];
+    const r = await render({
+      ...base,
+      games: 2,
+      rows,
+      currentStreak: streakOf('up', 2),
+      longestWinStreak: streakOf('up', 2),
+    });
+    expect(blockTexts(r, 'STREAK')).toEqual(['STREAK', 'W2']);
+    expect(blockTexts(r, 'HOT STREAK')[2]).toBe('2 in a row');
+  });
+
+  it('sheet COLD STREAK card reads "N in a row"', async () => {
+    const rows = [
+      row('a', 'A', new Date(2026, 6, 18), -10),
+      row('b', 'B', new Date(2026, 6, 22), -30),
+      row('c', 'C', new Date(2026, 6, 25), -5),
+    ];
+    const r = await render({ ...base, games: 3, rows, longestLossStreak: streakOf('down', 3) });
+    expect(blockTexts(r, 'COLD STREAK')[2]).toBe('3 in a row');
+  });
+
   it('streak card detail is the range; a length-1 streak shows one date', async () => {
     const rows = [
       row('a', 'A', new Date(2026, 6, 18), -20),
@@ -232,10 +255,10 @@ describe('PlayerStatsSheet', () => {
       longestLossStreak: { kind: 'down', length: 1, endIndex: 0 },
     });
     const d = (i: number) => formatShortDate(rows[i].date);
-    expect(blockTexts(r, 'HOT STREAK')).toEqual(['HOT STREAK', `${d(1)} – ${d(3)}`, 'W3']);
-    expect(colorOf(r, 'HOT STREAK', 'W3')).toBe(Colors.dark.success);
-    expect(blockTexts(r, 'COLD STREAK')).toEqual(['COLD STREAK', d(0), 'L1']);
-    expect(colorOf(r, 'COLD STREAK', 'L1')).toBe(Colors.dark.danger);
+    expect(blockTexts(r, 'HOT STREAK')).toEqual(['HOT STREAK', `${d(1)} – ${d(3)}`, '3 in a row']);
+    expect(colorOf(r, 'HOT STREAK', '3 in a row')).toBe(Colors.dark.success);
+    expect(blockTexts(r, 'COLD STREAK')).toEqual(['COLD STREAK', d(0), '1 in a row']);
+    expect(colorOf(r, 'COLD STREAK', '1 in a row')).toBe(Colors.dark.danger);
   });
 
   it('null cards show a dash with no title, no detail and no color', async () => {

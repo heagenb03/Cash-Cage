@@ -283,6 +283,16 @@ describe('record game names and streak dates', () => {
     expect(hot?.date).toEqual(new Date(Date.UTC(2026, 0, 4)));
   });
 
+  it('cold streak record value is its length', () => {
+    const games = [
+      game('g1', 1, [{ sp: 'riley', net: -5 }]),
+      game('g2', 2, [{ sp: 'riley', net: -5 }]),
+      game('g3', 3, [{ sp: 'riley', net: -5 }]),
+    ];
+    const cold = rec(tableView(games, saved('riley'), 'USD').records, 'coldStreak');
+    expect(cold?.value).toBe(3);
+  });
+
   it('streak dates do not change the active flag or visibleRecords order', () => {
     const games = [
       game('g1', 1, [{ sp: 'riley', net: 5 }]),
