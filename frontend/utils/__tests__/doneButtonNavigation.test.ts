@@ -14,7 +14,7 @@ import fs from 'fs';
 import path from 'path';
 
 const SUMMARY = path.join(
-  __dirname, '..', '..', 'app', '(tabs)', '(home)', 'game', 'summary.tsx'
+  __dirname, '..', '..', 'components', 'summary', 'GameSummaryContent.tsx'
 );
 
 function countOccurrences(haystack: string, needle: string): number {

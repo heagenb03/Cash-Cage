@@ -11,6 +11,7 @@ export default function AccountLayout() {
       <Stack.Screen name="settings" />
       <Stack.Screen name="saved-players" />
       <Stack.Screen name="about" />
+      <Stack.Screen name="played-game" />
     </Stack>
   );
 }
