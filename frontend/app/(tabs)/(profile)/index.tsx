@@ -202,10 +202,12 @@ export default function AccountScreen() {
 
         {/* Stats */}
         <HudSectionHeader label="Stats" centered={true} />
-        <StatTileGrid
-          width={windowWidth - 40}
-          tiles={stats.map((s) => ({ ...s, key: s.label }))}
-        />
+        <View style={styles.tileGridWrap} testID="stat-tile-grid-wrap">
+          <StatTileGrid
+            width={windowWidth - 40}
+            tiles={stats.map((s) => ({ ...s, key: s.label }))}
+          />
+        </View>
 
         {!ready ? (
           <Text style={styles.tableNote}>Loading your table…</Text>
@@ -343,6 +345,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
 
+  tileGridWrap: { marginBottom: 12, backgroundColor: 'transparent' },
   tableNote: {
     fontSize: 12,
     color: 'rgba(255,255,255,0.5)',

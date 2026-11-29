@@ -445,6 +445,13 @@ describe('account layout', () => {
     );
   });
 
+  it('keeps a 12pt gap below the tile grid', async () => {
+    const r = await render();
+    const { StyleSheet } = require('react-native');
+    const wrap = r.root.findAll((n: any) => n.props.testID === 'stat-tile-grid-wrap')[0];
+    expect(StyleSheet.flatten(wrap.props.style).marginBottom).toBe(12);
+  });
+
   it('tile values do not use SpaceMono', async () => {
     const r = await render();
     const { Text, StyleSheet } = require('react-native');
