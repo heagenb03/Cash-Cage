@@ -1,0 +1,49 @@
+{
+  "savedPlayers": [
+    {
+      "name": "Avery"
+    },
+    {
+      "name": "Blake"
+    },
+    {
+      "name": "Casey"
+    },
+    {
+      "name": "Drew"
+    }
+  ],
+  "games": [
+    {
+      "name": "Tonight",
+      "date": "-2h",
+      "status": "active",
+      "players": [
+        {
+          "name": "Avery",
+          "saved": true,
+          "buyin": 100
+        },
+        {
+          "name": "Blake",
+          "saved": true,
+          "buyin": 100
+        },
+        {
+          "name": "Casey",
+          "saved": true,
+          "buyin": 50
+        },
+        {
+          "name": "Drew",
+          "saved": true,
+          "buyin": 150
+        },
+        {
+          "name": "Sam",
+          "buyin": 50
+        }
+      ]
+    }
+  ]
+}

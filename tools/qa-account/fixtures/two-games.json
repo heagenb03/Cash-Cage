@@ -1,0 +1,74 @@
+{
+  "savedPlayers": [
+    {
+      "name": "Avery"
+    },
+    {
+      "name": "Blake"
+    },
+    {
+      "name": "Casey"
+    },
+    {
+      "name": "Drew"
+    },
+    {
+      "name": "Emerson"
+    },
+    {
+      "name": "Finley"
+    }
+  ],
+  "games": [
+    {
+      "name": "Second Game",
+      "date": "-2d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Avery",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 80
+        },
+        {
+          "name": "Blake",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 20
+        },
+        {
+          "name": "Casey",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 50
+        }
+      ]
+    },
+    {
+      "name": "First Game",
+      "date": "-30d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Drew",
+          "saved": true,
+          "buyin": 100,
+          "cashout": 160
+        },
+        {
+          "name": "Emerson",
+          "saved": true,
+          "buyin": 100,
+          "cashout": 40
+        },
+        {
+          "name": "Finley",
+          "saved": true,
+          "buyin": 100,
+          "cashout": 100
+        }
+      ]
+    }
+  ]
+}

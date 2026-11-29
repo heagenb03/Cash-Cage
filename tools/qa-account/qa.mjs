@@ -4,6 +4,7 @@
 import { getAdmin } from './lib/admin.mjs';
 import { resolveQaUid, QA_EMAIL, UsageError } from './lib/lock.mjs';
 import { tierFields, parseDays, DELETE } from './lib/tier.mjs';
+import { buildFixture, toFirestoreGame } from './lib/fixtures.mjs';
 
 const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v ?? null);
 
@@ -52,7 +53,40 @@ async function tier(ctx, [state, daysArg]) {
   return status(ctx);
 }
 
+async function seed(ctx, [name]) {
+  const { db, uid, FieldValue } = ctx;
+  // buildFixture throws UsageError on an unknown fixture, before anything is written.
+  const { games, savedPlayers } = buildFixture(name, new Date());
+  const userRef = db.collection('users').doc(uid);
+  const batch = db.batch();
+  for (const g of games) {
+    batch.set(userRef.collection('games').doc(g.id), {
+      ...toFirestoreGame(g),
+      syncedAt: FieldValue.serverTimestamp(),
+    });
+  }
+  await batch.commit();
+
+  const savedRef = userRef.collection('savedPlayers').doc('list');
+  await db.runTransaction(async (tx) => {
+    const snap = await tx.get(savedRef);
+    const data = snap.exists ? snap.data() : {};
+    const byId = new Map((Array.isArray(data.players) ? data.players : []).map((p) => [p.id, p]));
+    for (const p of savedPlayers) byId.set(p.id, p);
+    // Keep other tombstones; drop any for the ids being seeded so the union merge keeps them.
+    const tombstones = { ...(data.tombstones ?? {}) };
+    for (const p of savedPlayers) delete tombstones[p.id];
+    tx.set(savedRef, {
+      players: [...byId.values()],
+      tombstones,
+      syncedAt: FieldValue.serverTimestamp(),
+    });
+  });
+  return { seeded: name, gamesWritten: games.length, savedPlayersMerged: savedPlayers.length, ...(await status(ctx)) };
+}
+
 const COMMANDS = {
+  seed: async (ctx, args) => seed(ctx, args),
   status: async (ctx) => status(ctx),
   tier: async (ctx, args) => tier(ctx, args),
 };

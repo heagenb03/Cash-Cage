@@ -1,0 +1,110 @@
+{
+  "savedPlayers": [
+    {
+      "name": "Avery"
+    },
+    {
+      "name": "Blake"
+    },
+    {
+      "name": "Casey"
+    },
+    {
+      "name": "Drew"
+    }
+  ],
+  "games": [
+    {
+      "name": "USD Night 1",
+      "date": "-3d",
+      "status": "completed",
+      "currency": "USD",
+      "players": [
+        {
+          "name": "Avery",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 80
+        },
+        {
+          "name": "Blake",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 20
+        },
+        {
+          "name": "Casey",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 50
+        }
+      ]
+    },
+    {
+      "name": "EUR Night 1",
+      "date": "-10d",
+      "status": "completed",
+      "currency": "EUR",
+      "players": [
+        {
+          "name": "Avery",
+          "saved": true,
+          "buyin": 40,
+          "cashout": 70
+        },
+        {
+          "name": "Drew",
+          "saved": true,
+          "buyin": 40,
+          "cashout": 10
+        }
+      ]
+    },
+    {
+      "name": "USD Night 2",
+      "date": "-20d",
+      "status": "completed",
+      "currency": "USD",
+      "players": [
+        {
+          "name": "Blake",
+          "saved": true,
+          "buyin": 100,
+          "cashout": 130
+        },
+        {
+          "name": "Casey",
+          "saved": true,
+          "buyin": 100,
+          "cashout": 70
+        }
+      ]
+    },
+    {
+      "name": "EUR Night 2",
+      "date": "-40d",
+      "status": "completed",
+      "currency": "EUR",
+      "players": [
+        {
+          "name": "Casey",
+          "saved": true,
+          "buyin": 60,
+          "cashout": 30
+        },
+        {
+          "name": "Drew",
+          "saved": true,
+          "buyin": 60,
+          "cashout": 90
+        },
+        {
+          "name": "Avery",
+          "saved": true,
+          "buyin": 60,
+          "cashout": 60
+        }
+      ]
+    }
+  ]
+}

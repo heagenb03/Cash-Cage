@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  resolveOffset,
+  buildFixture,
+  toFirestoreGame,
+  FIXTURE_NAMES,
+  GAME_FIELDS,
+  PLAYER_FIELDS,
+} from '../lib/fixtures.mjs';
+
+const now = new Date('2026-11-29T12:00:00Z');
+const DAY = 86400000;
+
+const sum = (txs, type) => txs.filter((t) => t.type === type).reduce((s, t) => s + t.amount, 0);
+const pot = (g) => sum(g.transactions, 'buyin');
+const newestFirst = (games) =>
+  games.filter((g) => g.status === 'completed').sort((a, b) => b.date - a.date);
+
+test('resolveOffset handles days, hours and zero', () => {
+  assert.equal(resolveOffset('-120d', now).getTime(), now.getTime() - 120 * DAY);
+  assert.equal(resolveOffset('-3h', now).getTime(), now.getTime() - 3 * 3600000);
+  assert.equal(resolveOffset('0d', now).getTime(), now.getTime());
+});
+
+for (const bad of ['garbage', '', '-1.5d', '5x', '-d']) {
+  test(`resolveOffset rejects "${bad}"`, () => {
+    assert.throws(() => resolveOffset(bad, now));
+  });
+}
+
+test('the five fixtures exist', () => {
+  assert.deepEqual(
+    [...FIXTURE_NAMES].sort(),
+    ['active-game', 'history-15', 'mixed-currency', 'one-game', 'two-games'],
+  );
+});
+
+for (const name of ['one-game', 'two-games', 'history-15', 'mixed-currency', 'active-game']) {
+  test(`${name}: completed games balance, saved links resolve, ids unique, keys whitelisted`, () => {
+    const { games, savedPlayers } = buildFixture(name, now);
+    const savedIds = new Set(savedPlayers.map((p) => p.id));
+    assert.equal(savedIds.size, savedPlayers.length, 'saved ids unique');
+    const gameIds = new Set(games.map((g) => g.id));
+    assert.equal(gameIds.size, games.length, 'game ids unique');
+    for (const g of games) {
+      assert.match(g.id, new RegExp(`^qa_${name}_g[0-9]+$`));
+      if (g.status === 'completed') {
+        assert.equal(sum(g.transactions, 'cashout'), pot(g), `${g.name} balances`);
+        assert.equal(g.statsCounted, true);
+        assert.ok(g.players.every((p) => p.completedAt instanceof Date), 'players completed');
+      }
+      const playerIds = new Set(g.players.map((p) => p.id));
+      assert.equal(playerIds.size, g.players.length, 'player ids unique within game');
+      for (const p of g.players) {
+        if (p.savedPlayerId !== undefined) assert.ok(savedIds.has(p.savedPlayerId), p.savedPlayerId);
+        const mine = g.transactions.filter((t) => t.playerId === p.id);
+        assert.ok(mine.filter((t) => t.type === 'buyin').length === 1, 'one buyin per player');
+        assert.ok(mine.filter((t) => t.type === 'cashout').length <= 1, 'at most one cashout');
+      }
+      const doc = toFirestoreGame(g);
+      for (const k of Object.keys(doc)) assert.ok(GAME_FIELDS.includes(k), `game key ${k}`);
+      for (const p of doc.players) {
+        for (const k of Object.keys(p)) assert.ok(PLAYER_FIELDS.includes(k), `player key ${k}`);
+      }
+      assert.ok(!Object.values(doc).includes(undefined), 'no undefined values');
+    }
+  });
+}
+
+test('saved players come with a saved: true link in some game', () => {
+  const { games, savedPlayers } = buildFixture('history-15', now);
+  const linked = new Set(games.flatMap((g) => g.players.map((p) => p.savedPlayerId)));
+  assert.ok(savedPlayers.every((sp) => linked.has(sp.id)));
+  assert.ok(savedPlayers.every((sp) => /^sp_qa_[a-z0-9-]+$/.test(sp.id)));
+});
+
+test('history-15: 15 completed games in the last 200 days, $10,000 pot hidden from Free', () => {
+  const { games } = buildFixture('history-15', now);
+  const done = newestFirst(games);
+  assert.equal(done.length, 15);
+  assert.equal(games.length, 15);
+  for (const g of done) {
+    assert.ok(g.date <= now && g.date >= new Date(now.getTime() - 200 * DAY), g.name);
+  }
+  const biggest = Math.max(...done.map(pot));
+  assert.equal(biggest, 10000);
+  const idx = done.findIndex((g) => pot(g) === biggest);
+  assert.ok(idx >= 10, `biggest pot at newest-first index ${idx}`);
+  assert.equal(done.filter((g) => pot(g) === biggest).length, 1);
+});
+
+test('one-game and two-games have 1 and 2 completed games', () => {
+  assert.equal(newestFirst(buildFixture('one-game', now).games).length, 1);
+  assert.equal(newestFirst(buildFixture('two-games', now).games).length, 2);
+});
+
+test('mixed-currency has at least 2 EUR and 2 USD games', () => {
+  const { games } = buildFixture('mixed-currency', now);
+  assert.ok(games.filter((g) => g.currency === 'EUR').length >= 2);
+  assert.ok(games.filter((g) => g.currency === 'USD').length >= 2);
+});
+
+test('active-game has one active game with at least 3 bought-in players', () => {
+  const { games } = buildFixture('active-game', now);
+  assert.equal(games.length, 1);
+  assert.equal(games[0].status, 'active');
+  const buyers = new Set(games[0].transactions.filter((t) => t.type === 'buyin').map((t) => t.playerId));
+  assert.ok(buyers.size >= 3);
+});
+
+test('buildFixture rejects an unknown fixture', () => {
+  assert.throws(() => buildFixture('nope', now));
+});
+
+test('dates resolve against now, so a later now moves every game', () => {
+  const later = new Date(now.getTime() + 30 * DAY);
+  const a = buildFixture('history-15', now).games;
+  const b = buildFixture('history-15', later).games;
+  assert.equal(b[0].date.getTime() - a[0].date.getTime(), 30 * DAY);
+});
