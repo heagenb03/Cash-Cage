@@ -34,8 +34,10 @@ export default function TableLeaderboard({ rows, onPressPlayer }: Props) {
         >
           <View style={styles.left}>
             <Text style={[styles.rank, row.rank === 1 ? { color: GOLD } : null]}>{row.rank}</Text>
-            <Text style={styles.name} numberOfLines={1}>{row.name}</Text>
-            <Text style={styles.games}>{`${row.games} ${row.games === 1 ? 'game' : 'games'}`}</Text>
+            <View style={styles.nameCol}>
+              <Text style={styles.name} numberOfLines={1}>{row.name}</Text>
+              <Text style={styles.games}>{`${row.games} ${row.games === 1 ? 'game' : 'games'}`}</Text>
+            </View>
           </View>
           <Text
             style={[
@@ -85,10 +87,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     flexShrink: 1,
   },
+  nameCol: { flexShrink: 1, backgroundColor: 'transparent' },
   games: {
-    fontSize: 11,
+    fontSize: 12,
     color: 'rgba(255,255,255,0.5)',
-    marginLeft: 8,
+    marginTop: 2,
     backgroundColor: 'transparent',
   },
   net: {

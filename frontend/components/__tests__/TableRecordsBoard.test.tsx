@@ -1,0 +1,73 @@
+import React from 'react';
+import { Pressable } from 'react-native';
+import TestRenderer, { act } from 'react-test-renderer';
+
+(global as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ isPro: true }) }));
+jest.mock('@/contexts/CurrencyContext', () => ({
+  useCurrency: () => ({
+    formatAmount: (n: number) => `$${n}`,
+    formatAmountCompact: (n: number) => `$${n}`,
+  }),
+}));
+
+import TableRecordsBoard from '@/components/TableRecordsBoard';
+import { Text } from '@/components/Themed';
+import { formatDayRange, formatShortDate } from '@/utils/formatUtils';
+import type { TableRecord } from '@/utils/tableStats';
+
+function render(records: TableRecord[], onPressPlayer = jest.fn()) {
+  let r!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    r = TestRenderer.create(<TableRecordsBoard records={records} onPressPlayer={onPressPlayer} />);
+  });
+  return r.root;
+}
+const texts = (root: any) => root.findAllByType(Text).map((t: any) => t.props.children);
+
+const D1 = new Date(2026, 2, 4);
+const D2 = new Date(2026, 2, 9);
+
+describe('TableRecordsBoard', () => {
+  it('night record detail is "date · game name"', () => {
+    const root = render([
+      { id: 'biggestNight', savedPlayerId: 's1', name: 'Mike', value: 120, date: D1, gameName: 'Friday Game' },
+    ]);
+    expect(texts(root)).toContain(`${formatShortDate(D1)} · Friday Game`);
+  });
+
+  it('streak record detail is the date range; one date for a same-day range', () => {
+    const range = render([
+      { id: 'hotStreak', savedPlayerId: 's1', name: 'Mike', value: 3, startDate: D1, date: D2 },
+    ]);
+    expect(texts(range)).toContain(formatDayRange(D1, D2));
+    expect(formatDayRange(D1, D2)).not.toBe(formatShortDate(D2));
+    const same = render([
+      { id: 'hotStreak', savedPlayerId: 's1', name: 'Mike', value: 1, startDate: D1, date: new Date(2026, 2, 4, 20) },
+    ]);
+    expect(texts(same)).toContain(formatShortDate(D1));
+  });
+
+  it('biggest buy-in detail is the date only', () => {
+    const root = render([{ id: 'biggestBuyIn', savedPlayerId: 's1', name: 'Mike', value: 500, date: D1 }]);
+    expect(texts(root)).toContain(formatShortDate(D1));
+    expect(texts(root).some((t: any) => String(t).includes('·'))).toBe(false);
+  });
+
+  it('records without a date have no detail line', () => {
+    const root = render([{ id: 'mostGames', savedPlayerId: 's1', name: 'Mike', value: 9 }]);
+    // label, name, value only
+    expect(texts(root)).toHaveLength(3);
+  });
+
+  it('pressing the name calls onPressPlayer with the saved player id', () => {
+    const onPress = jest.fn();
+    const root = render([{ id: 'mostGames', savedPlayerId: 's1', name: 'Mike', value: 9 }], onPress);
+    const btn = root.findAllByType(Pressable)[0];
+    expect(btn.props.accessibilityLabel).toBe('Mike, MOST GAMES record');
+    act(() => btn.props.onPress());
+    expect(onPress).toHaveBeenCalledWith('s1');
+  });
+});

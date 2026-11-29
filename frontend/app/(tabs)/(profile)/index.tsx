@@ -1,10 +1,11 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { StyleSheet, ScrollView, Platform, TouchableOpacity } from 'react-native';
+import { StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
 import Button from '@/components/Button';
+import { StatTileGrid } from '@/components/StatTile';
 import PaywallModal from '@/components/PaywallModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatStatNumber, formatMonthYear } from '@/utils/formatUtils';
@@ -38,6 +39,7 @@ const DASH = '—';
 
 export default function AccountScreen() {
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
   const { user, userDoc, isPro, isTrialing, trialDaysRemaining } = useAuth();
   const { formatAmount, formatAmountCompact, meta, currency, currencySettled } = useCurrency();
   const { games, loading: gamesLoading, remoteSettled } = useGame();
@@ -200,38 +202,10 @@ export default function AccountScreen() {
 
         {/* Stats */}
         <HudSectionHeader label="Stats" centered={true} />
-        <View style={styles.statsGrid}>
-          {stats.map((s) => (
-            <View key={s.label} style={styles.statTile}>
-              <Text
-                style={styles.statLabel}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.7}
-              >
-                {s.label}
-              </Text>
-              <Text
-                style={styles.statValue}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.6}
-              >
-                {s.value}
-              </Text>
-              {s.sub ? (
-                <Text
-                  style={styles.statSub}
-                  numberOfLines={2}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                >
-                  {s.sub}
-                </Text>
-              ) : null}
-            </View>
-          ))}
-        </View>
+        <StatTileGrid
+          width={windowWidth - 40}
+          tiles={stats.map((s) => ({ ...s, key: s.label }))}
+        />
 
         {!ready ? (
           <Text style={styles.tableNote}>Loading your table…</Text>
@@ -369,37 +343,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
 
-  // Stats grid (3 columns, 2 rows)
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    backgroundColor: 'transparent',
-  },
-  statTile: {
-    width: '31.5%',
-    backgroundColor: '#1A1A1A',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#2A2A2A',
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    marginBottom: 12,
-  },
-  statLabel: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: 'rgba(176,114,187,0.65)',
-    letterSpacing: 1,
-    marginBottom: 6,
-    backgroundColor: 'transparent',
-  },
-  statSub: {
-    fontSize: 11,
-    color: 'rgba(255,255,255,0.5)',
-    marginTop: 4,
-    backgroundColor: 'transparent',
-  },
   tableNote: {
     fontSize: 12,
     color: 'rgba(255,255,255,0.5)',
@@ -408,16 +351,5 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     lineHeight: 18,
     backgroundColor: 'transparent',
-  },
-  statValue: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: 'rgba(255,255,255,0.92)',
-    backgroundColor: 'transparent',
-    ...Platform.select({
-      ios: { fontFamily: 'SpaceMono' },
-      android: { fontFamily: 'SpaceMono' },
-      default: { fontFamily: 'monospace' },
-    }),
   },
 });

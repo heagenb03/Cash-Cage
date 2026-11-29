@@ -445,7 +445,20 @@ describe('account layout', () => {
     );
   });
 
-  it('tile text shrinks to fit instead of truncating, including the TRACKED sub-line', async () => {
+  it('tile values do not use SpaceMono', async () => {
+    const r = await render();
+    const { Text, StyleSheet } = require('react-native');
+    const label: any = r.root.findAll((n: any) => n.type === Text && n.props.children === 'GAMES')[0];
+    let tile: any = label.parent;
+    while (tile.findAll((n: any) => n.type === Text).length < 2) tile = tile.parent;
+    const tileTexts = tile.findAll((n: any) => n.type === Text);
+    expect(tileTexts.length).toBeGreaterThan(1);
+    tileTexts.forEach((t: any) => {
+      expect(String((StyleSheet.flatten(t.props.style) || {}).fontFamily ?? '')).not.toMatch(/SpaceMono|monospace/);
+    });
+  });
+
+  it('tile text never scales and truncates instead, including the TRACKED sub-line', async () => {
     mockGame.games = [alexGame('g1', 1), alexGame('e1', 2, 'EUR'), alexGame('b1', 3, 'BRL'), alexGame('m1', 4, 'MXN')];
     const r = await render();
     const { Text } = require('react-native');
@@ -453,11 +466,12 @@ describe('account layout', () => {
       (n: any) => n.type === Text && typeof n.props.children === 'string' && n.props.children.startsWith('+ '),
     )[0];
     expect(sub).toBeDefined();
-    expect(sub.props.adjustsFontSizeToFit).toBe(true);
+    expect(sub.props.adjustsFontSizeToFit).toBeFalsy();
     expect(sub.props.numberOfLines).toBe(2);
     ['GAMES', 'HOSTING SINCE'].forEach((label) => {
       const node = r.root.findAll((n: any) => n.type === Text && n.props.children === label)[0];
-      expect(node.props.adjustsFontSizeToFit).toBe(true);
+      expect(node.props.adjustsFontSizeToFit).toBeFalsy();
+      expect(node.props.numberOfLines).toBe(1);
     });
   });
 
