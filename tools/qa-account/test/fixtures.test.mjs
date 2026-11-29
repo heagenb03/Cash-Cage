@@ -113,6 +113,11 @@ test('buildFixture rejects an unknown fixture', () => {
   assert.throws(() => buildFixture('nope', now));
 });
 
+test('history-15 stays within 135 days, so it is not older than the QA account (created mid-Jul 2026)', () => {
+  const { games } = buildFixture('history-15', now);
+  for (const g of games) assert.ok(g.date >= new Date(now.getTime() - 135 * DAY), g.name);
+});
+
 test('dates resolve against now, so a later now moves every game', () => {
   const later = new Date(now.getTime() + 30 * DAY);
   const a = buildFixture('history-15', now).games;
