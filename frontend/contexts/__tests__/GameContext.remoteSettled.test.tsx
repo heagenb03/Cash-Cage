@@ -38,6 +38,7 @@ jest.mock('@/services/syncService', () => ({
     ),
     clearPendingMutations: jest.fn(),
   },
+  withStorageLock: (op: () => Promise<unknown>) => op(),
 }));
 
 import { GameProvider, useGame, REMOTE_SETTLE_TIMEOUT_MS } from '@/contexts/GameContext';

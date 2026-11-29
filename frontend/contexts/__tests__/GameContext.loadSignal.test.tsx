@@ -20,12 +20,17 @@ jest.mock('@/contexts/CurrencyContext', () => ({
 }));
 jest.mock('@/services/storageService', () => ({
   StorageService: {
-    clearAll: jest.fn(() => Promise.resolve()),
+    clearAll: jest.fn(() => {
+      mockClearAllDepths.push(mockLockDepth);
+      return Promise.resolve();
+    }),
     loadActiveGameId: jest.fn(() => Promise.resolve(null)),
     saveActiveGameId: jest.fn(() => Promise.resolve()),
   },
 }));
 
+let mockLockDepth = 0;
+let mockClearAllDepths: number[] = [];
 const loads: Array<{ uid: string | null; signal?: AbortSignal }> = [];
 jest.mock('@/services/syncService', () => ({
   SyncService: {
@@ -35,6 +40,15 @@ jest.mock('@/services/syncService', () => ({
     }),
     clearPendingMutations: jest.fn(),
   },
+  // Records entry/exit so a test can see what ran inside the lock.
+  withStorageLock: jest.fn(async (op: () => Promise<unknown>) => {
+    mockLockDepth += 1;
+    try {
+      return await op();
+    } finally {
+      mockLockDepth -= 1;
+    }
+  }),
 }));
 
 import { GameProvider, useGame } from '@/contexts/GameContext';
@@ -61,6 +75,8 @@ async function mount() {
 beforeEach(() => {
   jest.useFakeTimers();
   loads.length = 0;
+  mockLockDepth = 0;
+  mockClearAllDepths = [];
   mockUser = { uid: 'u1' };
   mockOnline = true;
   seen = null;
@@ -102,6 +118,18 @@ describe('GameContext load abort signal', () => {
     const reconnect = loads[loads.length - 1];
     expect(reconnect.signal).toBeDefined();
     expect(reconnect.signal).toBe(mountSignal);
+    r.unmount();
+  });
+});
+
+describe('GameContext user switch', () => {
+  it('clears storage under the storage lock', async () => {
+    const r = await mount();
+    mockUser = { uid: 'u2' };
+    await act(async () => {
+      r.update(tree());
+    });
+    expect(mockClearAllDepths).toEqual([1]);
     r.unmount();
   });
 });

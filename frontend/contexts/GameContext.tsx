@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { Game } from '@/types/game';
 import { GameService } from '@/services/gameService';
 import { StorageService } from '@/services/storageService';
-import { SyncService } from '@/services/syncService';
+import { SyncService, withStorageLock } from '@/services/syncService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { useGameDefaults } from '@/contexts/GameDefaultsContext';
@@ -149,7 +149,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setActiveGameState(null);
         SyncService.clearPendingMutations();
         try {
-          await StorageService.clearAll();
+          // Under the storage lock so it runs after any in-flight merge's write, not before.
+          await withStorageLock(() => StorageService.clearAll());
         } catch (err) {
           console.warn('GameContext: failed to clear storage on user switch', err);
         }

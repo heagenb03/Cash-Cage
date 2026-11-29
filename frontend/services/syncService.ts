@@ -432,6 +432,9 @@ export class SyncService {
               new Set(pendingSaves.keys()),
               new Set(pendingDeletes.keys()),
             );
+            // Last check, no await between it and the write: the abort can land during
+            // the read above, after sign-out has already cleared the shared key.
+            if (signal?.aborted) return null;
             await StorageService.saveGames(next);
             return next;
           });

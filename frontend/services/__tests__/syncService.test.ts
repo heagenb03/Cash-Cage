@@ -137,6 +137,45 @@ describe('an aborted load does not write the merge to storage', () => {
   });
 });
 
+describe('an abort during the locked read does not save the merge', () => {
+  it('skips saveGames when the abort lands while the in-lock loadGames is pending', async () => {
+    await StorageService.saveGames([makeGame([{ id: 'A', name: 'Alice' }])]);
+    (fetchGamesFromFirestore as jest.Mock).mockResolvedValue([
+      makeGame([{ id: 'A', name: 'Alice' }, { id: 'B', name: 'Bob' }]),
+    ]);
+    const controller = new AbortController();
+    const onRemoteUpdate = jest.fn();
+
+    // Warm-up so uid hydration is done first.
+    await SyncService.loadGames(UID);
+    await flush();
+
+    // Call 1 is loadGames' own read (real); call 2 is the merge's read inside the lock (held open).
+    const realLoad = StorageService.loadGames.bind(StorageService);
+    let releaseRead!: () => void;
+    let calls = 0;
+    const loadSpy = jest.spyOn(StorageService, 'loadGames').mockImplementation(async () => {
+      calls += 1;
+      if (calls === 2) await new Promise<void>(res => { releaseRead = res; });
+      return realLoad();
+    });
+    const saveSpy = jest.spyOn(StorageService, 'saveGames');
+
+    await SyncService.loadGames(UID, onRemoteUpdate, controller.signal);
+    await flush(); // the merge is inside the lock, waiting on its read
+    expect(calls).toBe(2);
+
+    controller.abort(); // account switch during the read
+    releaseRead();
+    await flush();
+
+    expect(saveSpy).not.toHaveBeenCalled();
+    expect(onRemoteUpdate).not.toHaveBeenCalled();
+    loadSpy.mockRestore();
+    saveSpy.mockRestore();
+  });
+});
+
 describe('applyPendingMutations (pure reconciliation)', () => {
   const g = (id: string, players: { id: string; name: string }[]) => {
     const base = makeGame(players);
