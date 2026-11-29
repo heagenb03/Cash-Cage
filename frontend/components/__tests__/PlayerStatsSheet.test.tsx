@@ -84,27 +84,91 @@ const base: PlayerStats = {
 };
 
 describe('PlayerStatsSheet', () => {
-  it('tiles are GAMES, WIN RATE and STREAK; no NET tile', async () => {
-    const stats: PlayerStats = { ...base, currentStreak: { kind: 'up', length: 3, endIndex: 2 } };
-    const all = texts((await render(stats)).toJSON());
-    expect(all).toEqual(expect.arrayContaining(['GAMES', 'WIN RATE', 'STREAK', '9', '56%', 'W3']));
-    expect(all).not.toContain('NET');
+  const streakOf = (kind: 'up' | 'down', length: number) => ({ kind, length, endIndex: length - 1 });
+  const textNode = (r: ReactTestRenderer, value: string) =>
+    r.root.findAllByType(ThemedText).filter((n: any) => n.props.children === value)[0];
+
+  it('the name is left-aligned', async () => {
+    const r = await render(base);
+    expect(StyleSheet.flatten(textNode(r, 'Alex').props.style).textAlign).not.toBe('center');
+  });
+
+  it('summary line: 2+ streak reads "Won/Lost N straight" in green/red, then the win rate', async () => {
+    const up = await render({ ...base, currentStreak: streakOf('up', 3) });
+    expect(texts(up.toJSON())).toEqual(expect.arrayContaining(['Won 3 straight', ' · wins 56%']));
+    expect(StyleSheet.flatten(textNode(up, 'Won 3 straight').props.style).color).toBe(Colors.dark.success);
+    const down = await render({ ...base, currentStreak: streakOf('down', 2) });
+    expect(texts(down.toJSON())).toEqual(expect.arrayContaining(['Lost 2 straight', ' · wins 56%']));
+    expect(StyleSheet.flatten(textNode(down, 'Lost 2 straight').props.style).color).toBe(Colors.dark.danger);
+  });
+
+  it('summary line: 1-game streak reads "Won/Lost last game"', async () => {
+    const up = texts((await render({ ...base, currentStreak: streakOf('up', 1) })).toJSON());
+    expect(up).toContain('Won last game');
+    expect(up.some((t) => t.includes('straight'))).toBe(false);
+    const down = texts((await render({ ...base, currentStreak: streakOf('down', 1) })).toJSON());
+    expect(down).toContain('Lost last game');
+    expect(down.some((t) => t.includes('straight'))).toBe(false);
+  });
+
+  it('summary line: no streak reads "Wins X%" with no dangling separator', async () => {
+    const all = texts((await render({ ...base, currentStreak: null })).toJSON());
+    expect(all).toContain('Wins 56%');
+    expect(all.some((t) => t.startsWith(' · '))).toBe(false);
+  });
+
+  it('summary line: no streak and no win rate renders nothing', async () => {
+    const all = texts((await render({ ...base, currentStreak: null, winRate: null })).toJSON());
+    expect(all.some((t) => /wins|Wins|straight|last game/.test(t))).toBe(false);
+  });
+
+  it('no tiles', async () => {
+    const all = texts((await render({ ...base, currentStreak: streakOf('up', 3) })).toJSON());
+    ['GAMES', 'WIN RATE', 'STREAK', 'NET'].forEach((t) => expect(all).not.toContain(t));
     expect(all).not.toContain('$145');
   });
 
-  it('PlayerNetChart renders before the tiles and receives the oldest-first rows', async () => {
+  it('PlayerNetChart renders before the summary line and receives the oldest-first rows', async () => {
     const rows = [
       row('a', 'EarlyGame', new Date(2026, 9, 1), 10),
       row('b', 'LateGame', new Date(2026, 9, 8), -5),
     ];
-    const tree = await render({ ...base, games: 2, rows });
+    const tree = await render({ ...base, games: 2, rows, currentStreak: streakOf('up', 3) });
     const chart = tree.root.findAllByType('PlayerNetChart' as any)[0];
     expect(chart.props.rows).toEqual(rows);
-    const all = texts(tree.toJSON());
     const json = JSON.stringify(tree.toJSON());
     expect(json.indexOf('PlayerNetChart')).toBeGreaterThan(-1);
-    expect(json.indexOf('PlayerNetChart')).toBeLessThan(json.indexOf('GAMES'));
-    expect(all).toContain('GAMES');
+    expect(json.indexOf('PlayerNetChart')).toBeLessThan(json.indexOf('Won 3 straight'));
+  });
+
+  it('sections are Nights, Streaks, Averages, Game history in that order', async () => {
+    const all = texts((await render(base)).toJSON());
+    const idx = ['Nights', 'Streaks', 'Averages', 'Game history'].map((l) => all.indexOf(l));
+    expect(idx[0]).toBeGreaterThan(-1);
+    for (let i = 1; i < idx.length; i++) expect(idx[i]).toBeGreaterThan(idx[i - 1]);
+  });
+
+  it('section labels are plain', async () => {
+    const r = await render(base);
+    const st = StyleSheet.flatten(textNode(r, 'Nights').props.style);
+    expect(st.color).toBe('rgba(255,255,255,0.8)');
+    expect(st.fontWeight).toBe('600');
+    expect(st.fontSize).toBe(13);
+    expect(st.textTransform).toBeUndefined();
+    expect(st.letterSpacing).toBeUndefined();
+    const purpleLines = r.root
+      .findAllByType(ThemedView)
+      .filter((n: any) => StyleSheet.flatten(n.props.style)?.backgroundColor === 'rgba(176,114,187,0.2)');
+    expect(purpleLines).toHaveLength(0);
+  });
+
+  it('no purple text in the sheet', async () => {
+    const r = await render({ ...base, currentStreak: streakOf('up', 3) });
+    r.root.findAllByType(ThemedText).forEach((n: any) => {
+      const c = StyleSheet.flatten(n.props.style)?.color;
+      expect(c).not.toBe(Colors.dark.purp);
+      if (typeof c === 'string') expect(c.startsWith('rgba(176,114,187')).toBe(false);
+    });
   });
 
   it('the chart gets the full content width', async () => {
@@ -113,27 +177,37 @@ describe('PlayerStatsSheet', () => {
     expect(r.root.findAllByType('PlayerNetChart' as any)[0].props.width).toBe(400 - 48);
   });
 
-  it('Biggest win sits under Averages next to Biggest loss', async () => {
+  it('Biggest night and Worst night sit under Nights, before Streaks', async () => {
     const stats: PlayerStats = {
       ...base,
       biggestLoss: row('g2', 'Bad One', new Date(2026, 9, 2), -40),
     };
     const all = texts((await render(stats)).toJSON());
-    const avg = all.indexOf('Averages');
-    const win = all.indexOf('Biggest win');
-    const loss = all.indexOf('Biggest loss');
-    expect(win).toBeGreaterThan(avg);
+    const big = all.indexOf('Biggest night');
+    const worst = all.indexOf('Worst night');
+    expect(big).toBeGreaterThan(all.indexOf('Nights'));
+    expect(big).toBeLessThan(all.indexOf('Streaks'));
     // Each row reads label, context line, value.
-    expect(loss).toBe(win + 3);
-    expect(all[win + 2]).toBe('$90');
-    expect(all[loss + 2]).toBe('$-40');
-    expect(all).not.toContain('BIGGEST WIN');
+    expect(worst).toBe(big + 3);
+    expect(all[big + 2]).toBe('$90');
+    expect(all[worst + 2]).toBe('$-40');
+    ['Biggest win', 'Biggest loss', 'Longest win', 'Longest loss', 'Avg net'].forEach((t) =>
+      expect(all).not.toContain(t),
+    );
   });
 
-  it('Streaks lists Longest win and Longest loss, not Current', async () => {
+  it('Streaks lists Hot streak and Cold streak, not Current', async () => {
     const all = texts((await render(base)).toJSON());
-    expect(all).toEqual(expect.arrayContaining(['Streaks', 'Longest win', 'Longest loss']));
+    expect(all).toEqual(expect.arrayContaining(['Streaks', 'Hot streak', 'Cold streak']));
     expect(all).not.toContain('Current');
+  });
+
+  it('Averages lists Avg night and Avg buy-in', async () => {
+    const all = texts((await render(base)).toJSON());
+    const avg = all.indexOf('Averages');
+    expect(avg).toBeGreaterThan(-1);
+    expect(all.indexOf('Avg night')).toBeGreaterThan(avg);
+    expect(all.indexOf('Avg buy-in')).toBeGreaterThan(avg);
   });
 
   it('history is newest first', async () => {
@@ -183,14 +257,14 @@ describe('PlayerStatsSheet', () => {
       await update(tree, { visible: false, name: '', stats: null });
       const closing = texts(tree.toJSON());
       expect(closing).toContain('Alex');
-      expect(closing).toContain('GAMES');
+      expect(closing).toContain('Biggest night');
       expect(closing).not.toContain('No completed games yet');
 
-      await update(tree, { visible: true, name: 'Blair', stats: { ...base, games: 3 } });
+      await update(tree, { visible: true, name: 'Blair', stats: { ...base, games: 3, winRate: 1 / 3 } });
       const reopened = texts(tree.toJSON());
       expect(reopened).toContain('Blair');
       expect(reopened).not.toContain('Alex');
-      expect(reopened).toContain('3');
+      expect(reopened).toContain('Wins 33%');
     });
 
     it('a genuine 0-game player opened while visible still shows the empty state', async () => {
@@ -247,17 +321,17 @@ describe('PlayerStatsSheet stat rows', () => {
   it('a length-1 streak shows one date, not a range', async () => {
     const all = texts((await render(full)).toJSON());
     expect(all).not.toContain(`${d(0)} – ${d(0)}`);
-    const i = all.indexOf('Longest loss');
+    const i = all.indexOf('Cold streak');
     expect(all[i + 1]).toBe(d(0));
   });
 
-  it('Avg net is green when up, red when down, even grey at 0', async () => {
+  it('Avg night is green when up, red when down, even grey at 0', async () => {
     expect(colorOf(await render(full), '$30')).toBe(Colors.dark.success);
     expect(colorOf(await render({ ...full, avgNet: -12 }), '$-12')).toBe(Colors.dark.danger);
     expect(colorOf(await render({ ...full, avgNet: 0 }), '$0')).toBe('rgba(255,255,255,0.6)');
   });
 
-  it('Longest win value is success green and Longest loss is danger red', async () => {
+  it('Hot streak value is success green and Cold streak is danger red', async () => {
     const r = await render(full);
     expect(colorOf(r, 'W3')).toBe(Colors.dark.success);
     expect(colorOf(r, 'L1')).toBe(Colors.dark.danger);

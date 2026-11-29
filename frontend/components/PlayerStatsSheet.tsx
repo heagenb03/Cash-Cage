@@ -53,23 +53,15 @@ const outcomeColor = (net: number): string => {
   return o === 'up' ? Colors.dark.success : o === 'down' ? Colors.dark.danger : EVEN;
 };
 
-function SectionLabel({ label }: { label: string }) {
-  return (
-    <View style={styles.sectionLabelRow}>
-      <View style={styles.sectionLine} />
-      <Text style={styles.sectionLabel}>{label}</Text>
-      <View style={styles.sectionLine} />
-    </View>
-  );
-}
+/** "Won 3 straight" / "Lost last game"; undefined with no current streak. */
+const streakPhrase = (s: Streak | null): string | undefined => {
+  if (!s) return undefined;
+  const verb = s.kind === 'up' ? 'Won' : 'Lost';
+  return s.length === 1 ? `${verb} last game` : `${verb} ${s.length} straight`;
+};
 
-function Tile({ label, value, color }: { label: string; value: string; color?: string }) {
-  return (
-    <View style={styles.tile}>
-      <Text style={styles.tileLabel}>{label}</Text>
-      <Text style={[styles.tileValue, color ? { color } : null]}>{value}</Text>
-    </View>
-  );
+function SectionLabel({ label }: { label: string }) {
+  return <Text style={styles.sectionLabel}>{label}</Text>;
 }
 
 function LedgerRow({
@@ -125,6 +117,10 @@ export default function PlayerStatsSheet({
       ? Colors.dark.success
       : Colors.dark.danger
     : undefined;
+  const streakPart = streakPhrase(streak);
+  const winPct = stats?.winRate != null ? Math.round(stats.winRate * 100) : null;
+  const winPart =
+    winPct == null ? undefined : streakPart ? ` · wins ${winPct}%` : `Wins ${winPct}%`;
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
@@ -162,22 +158,54 @@ export default function PlayerStatsSheet({
                     <PlayerNetChart rows={stats.rows} width={Math.max(0, width - H_PAD * 2)} />
                   )}
 
-                  {show('sheet.summary') && (
-                    <View style={styles.grid}>
-                      <Tile label="GAMES" value={String(stats.games)} />
-                      <Tile
-                        label="WIN RATE"
-                        value={stats.winRate != null ? `${Math.round(stats.winRate * 100)}%` : DASH}
+                  {show('sheet.summary') && (streakPart || winPart) ? (
+                    <Text style={styles.summary}>
+                      {streakPart ? <Text style={{ color: streakColor }}>{streakPart}</Text> : null}
+                      {winPart ?? null}
+                    </Text>
+                  ) : null}
+
+                  {show('sheet.averages') && (
+                    <>
+                      <SectionLabel label="Nights" />
+                      <LedgerRow
+                        label="Biggest night"
+                        value={money(stats.biggestWin?.net)}
+                        color={stats.biggestWin ? Colors.dark.success : undefined}
+                        context={gameContext(stats.biggestWin)}
                       />
-                      <Tile label="STREAK" value={formatStreak(streak)} color={streakColor} />
-                    </View>
+                      <LedgerRow
+                        label="Worst night"
+                        value={money(stats.biggestLoss?.net)}
+                        color={stats.biggestLoss ? Colors.dark.danger : undefined}
+                        context={gameContext(stats.biggestLoss)}
+                      />
+                    </>
+                  )}
+
+                  {show('sheet.streaks') && (
+                    <>
+                      <SectionLabel label="Streaks" />
+                      <LedgerRow
+                        label="Hot streak"
+                        value={formatStreak(stats.longestWinStreak)}
+                        color={stats.longestWinStreak ? Colors.dark.success : undefined}
+                        context={streakRange(stats.rows, stats.longestWinStreak)}
+                      />
+                      <LedgerRow
+                        label="Cold streak"
+                        value={formatStreak(stats.longestLossStreak)}
+                        color={stats.longestLossStreak ? Colors.dark.danger : undefined}
+                        context={streakRange(stats.rows, stats.longestLossStreak)}
+                      />
+                    </>
                   )}
 
                   {show('sheet.averages') && (
                     <>
                       <SectionLabel label="Averages" />
                       <LedgerRow
-                        label="Avg net"
+                        label="Avg night"
                         value={money(stats.avgNet)}
                         color={stats.avgNet != null ? outcomeColor(stats.avgNet) : undefined}
                         context={
@@ -194,36 +222,6 @@ export default function PlayerStatsSheet({
                             ? `${formatAmount(stats.rows.reduce((sum, r) => sum + r.buyIn, 0))} total`
                             : undefined
                         }
-                      />
-                      <LedgerRow
-                        label="Biggest win"
-                        value={money(stats.biggestWin?.net)}
-                        color={stats.biggestWin ? Colors.dark.success : undefined}
-                        context={gameContext(stats.biggestWin)}
-                      />
-                      <LedgerRow
-                        label="Biggest loss"
-                        value={money(stats.biggestLoss?.net)}
-                        color={stats.biggestLoss ? Colors.dark.danger : undefined}
-                        context={gameContext(stats.biggestLoss)}
-                      />
-                    </>
-                  )}
-
-                  {show('sheet.streaks') && (
-                    <>
-                      <SectionLabel label="Streaks" />
-                      <LedgerRow
-                        label="Longest win"
-                        value={formatStreak(stats.longestWinStreak)}
-                        color={stats.longestWinStreak ? Colors.dark.success : undefined}
-                        context={streakRange(stats.rows, stats.longestWinStreak)}
-                      />
-                      <LedgerRow
-                        label="Longest loss"
-                        value={formatStreak(stats.longestLossStreak)}
-                        color={stats.longestLossStreak ? Colors.dark.danger : undefined}
-                        context={streakRange(stats.rows, stats.longestLossStreak)}
                       />
                     </>
                   )}
@@ -279,52 +277,16 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: 'bold',
     color: '#FFFFFF',
-    textAlign: 'center',
     marginBottom: 16,
     backgroundColor: 'transparent',
   },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 8,
-    backgroundColor: 'transparent',
-  },
-  tile: {
-    flexBasis: 0,
-    flexGrow: 1,
-    backgroundColor: '#1A1A1A',
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-  },
-  tileLabel: {
-    fontSize: 9,
-    letterSpacing: 1.5,
-    color: 'rgba(176,114,187,0.65)',
-    backgroundColor: 'transparent',
-  },
-  tileValue: {
-    fontSize: 18,
-    fontWeight: 'bold',
-    color: 'rgba(255,255,255,0.92)',
-    marginTop: 4,
-    backgroundColor: 'transparent',
-  },
-  sectionLabelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginTop: 24,
-    marginBottom: 8,
-    backgroundColor: 'transparent',
-  },
-  sectionLine: { flex: 1, height: 1, backgroundColor: 'rgba(176,114,187,0.2)' },
+  summary: { fontSize: 15, color: MUTED, marginTop: 16, backgroundColor: 'transparent' },
   sectionLabel: {
-    fontSize: 12,
-    letterSpacing: 2,
-    color: '#B072BB',
-    textTransform: 'uppercase',
+    fontSize: 13,
+    fontWeight: '600',
+    color: 'rgba(255,255,255,0.8)',
+    marginTop: 24,
+    marginBottom: 4,
     backgroundColor: 'transparent',
   },
   ledgerRow: {
@@ -362,7 +324,6 @@ const styles = StyleSheet.create({
   lastPlayed: {
     fontSize: 12,
     color: MUTED,
-    textAlign: 'center',
     marginTop: 24,
     backgroundColor: 'transparent',
   },
