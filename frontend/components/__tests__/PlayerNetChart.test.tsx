@@ -126,10 +126,10 @@ describe('PlayerNetChart', () => {
   beforeEach(() => {
     mockLocale = 'en-US';
   });
-  it('headline shows the all-games total and caption "over 12 games"', () => {
+  it('headline shows the all-games total and the date-span caption', () => {
     const r = render();
     expect(has(r, '+$59')).toBe(true);
-    expect(has(r, 'over 12 games')).toBe(true);
+    expect(has(r, 'Oct 2024 – Sep 2025')).toBe(true);
   });
 
   it('pan onUpdate at gameX(4) shows game 5 running net, its date, name and signed night net', () => {
@@ -137,7 +137,7 @@ describe('PlayerNetChart', () => {
     pan('onStart', 0);
     pan('onUpdate', gameX(4, INNER, 12));
     expect(has(r, '+$30')).toBe(true); // running net after game 5
-    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
   });
 
   it('onFinalize clears the readout and restores the total', () => {
@@ -152,9 +152,9 @@ describe('PlayerNetChart', () => {
   it('a pan finalize with no prior onStart (a plain tap) keeps the tapped selection', () => {
     const r = render();
     tapAt(gameX(4, INNER, 12));
-    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
     pan('onFinalize');
-    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
   });
 
   it('an emptied range window falls back to All games instead of throwing', () => {
@@ -165,14 +165,14 @@ describe('PlayerNetChart', () => {
     act(() => {
       buttons(r)[1].props.onPress();
     });
-    expect(has(r, 'over 12 games · past year')).toBe(true);
+    expect(has(r, 'Oct 2024 – Sep 2025')).toBe(true);
     const old = rows12.map((row, i) => ({ ...row, date: new Date(2015, i, 14) }));
     expect(() => {
       act(() => {
         r.update(<PlayerNetChart rows={old} width={WIDTH} now={NOW} />);
       });
     }).not.toThrow();
-    expect(has(r, 'over 12 games')).toBe(true);
+    expect(has(r, 'Jan 2015 – Dec 2015')).toBe(true);
     expect(has(r, '+$59')).toBe(true);
   });
 
@@ -197,9 +197,9 @@ describe('PlayerNetChart', () => {
   it('a tap selects a game; the next tap, on a different game, clears it', () => {
     const r = render();
     tapAt(gameX(4, INNER, 12));
-    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
     tapAt(gameX(9, INNER, 12));
-    expect(readout(r)).toBe('over 12 games');
+    expect(readout(r)).toBe('Oct 2024 – Sep 2025');
     expect(has(r, '+$59')).toBe(true);
   });
 
@@ -225,10 +225,27 @@ describe('PlayerNetChart', () => {
 
   it('idle, the readout row shows the range caption; selecting a game replaces it', () => {
     const r = render();
-    expect(readout(r)).toBe('over 12 games');
+    expect(readout(r)).toBe('Oct 2024 – Sep 2025');
     tapAt(gameX(4, INNER, 12));
-    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
-    expect(all(r).filter((t) => t === 'over 12 games')).toHaveLength(0);
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
+    expect(all(r).filter((t) => t === 'Oct 2024 – Sep 2025')).toHaveLength(0);
+  });
+
+  it('idle readout follows a range change', () => {
+    const r = render();
+    expect(readout(r)).toBe('Oct 2024 – Sep 2025');
+    act(() => {
+      buttons(r)[0].props.onPress();
+    });
+    expect(readout(r)).toBe('Dec 2024 – Sep 2025');
+  });
+
+  it('selected readout has no separator before the amount', () => {
+    const r = render();
+    tapAt(gameX(4, INNER, 12));
+    const t = readoutBox(r).findAllByType(Text).map((x) => x.props.children);
+    expect(t[t.length - 1]).toBe('+$15');
+    expect(t[0]).toBe('Feb 14, 2025 · ');
   });
 
   it('range buttons are text only; the active label is purp and semibold', () => {
@@ -273,17 +290,17 @@ describe('PlayerNetChart', () => {
     expect(parts[1].props.children).toBe(name);
     expect(parts[1].props.numberOfLines).toBe(1);
     expect(StyleSheet.flatten(parts[1].props.style).flex).toBe(1);
-    expect(parts[2].props.children).toBe(' · +$15');
+    expect(parts[2].props.children).toBe('+$15');
     expect(StyleSheet.flatten(parts[2].props.style).flexShrink).toBe(0);
   });
 
-  it('Last 10 rebases: headline equals the sum of the last 10 nets, caption "over the last 10 games"', () => {
+  it('Last 10 rebases: headline equals the sum of the last 10 nets, date-span caption', () => {
     const r = render();
     act(() => {
       buttons(r)[0].props.onPress();
     });
     expect(has(r, '+$69')).toBe(true);
-    expect(has(r, 'over the last 10 games')).toBe(true);
+    expect(has(r, 'Dec 2024 – Sep 2025')).toBe(true);
   });
 
   it('1 year is disabled when no game is within 365 days', () => {
@@ -296,7 +313,7 @@ describe('PlayerNetChart', () => {
   it('changing range clears the selection', () => {
     const r = render();
     tapAt(gameX(4, INNER, 12));
-    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
     act(() => {
       buttons(r)[0].props.onPress();
     });
@@ -370,7 +387,7 @@ describe('PlayerNetChart', () => {
     pan('onFinalize');
     tapAt(gameX(4, INNER, 12));
     pan('onFinalize');
-    expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
   });
 
   it('cursor Line x equals gameX(i, innerWidth, n) and feeding that x back selects i', () => {
@@ -385,7 +402,7 @@ describe('PlayerNetChart', () => {
     expect(cursor.props.x1).toBeCloseTo(x, 5);
     // running net after game 8: 10-20+30-5+15-8+12+40 = 74
     expect(has(r, '+$74')).toBe(true);
-    expect(readout(r)).toBe('May 14, 2025 · Game 8 · +$40');
+    expect(readout(r)).toBe('May 14, 2025 · Game 8+$40');
   });
 
   it('a11y dates use the same en-US format as the visible dates, whatever the currency locale', () => {

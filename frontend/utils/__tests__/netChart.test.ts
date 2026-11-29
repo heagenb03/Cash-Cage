@@ -3,7 +3,7 @@ import {
   formatAxisDate,
   gameIndexAtX,
   gameX,
-  rangeCaption,
+  windowSpanCaption,
   windowRows,
   windowRunningNet,
   xLabelIndices,
@@ -120,17 +120,20 @@ describe('formatAxisDate / axisSameYear', () => {
   });
 });
 
-describe('rangeCaption', () => {
-  it('all', () => {
-    expect(rangeCaption('all', 12)).toBe('over 12 games');
-    expect(rangeCaption('all', 1)).toBe('over 1 game');
+describe('windowSpanCaption', () => {
+  it('multi-month window -> "Mar 2025 – Nov 2026"', () => {
+    expect(windowSpanCaption([row(1, new Date(2025, 2, 5)), row(2, new Date(2026, 10, 9))], 'en-US')).toBe('Mar 2025 – Nov 2026');
   });
-  it('year', () => {
-    expect(rangeCaption('year', 8)).toBe('over 8 games · past year');
-    expect(rangeCaption('year', 1)).toBe('over 1 game · past year');
+  it('same month and year -> one month', () => {
+    expect(windowSpanCaption([row(1, new Date(2026, 10, 2)), row(2, new Date(2026, 10, 20))], 'en-US')).toBe('Nov 2026');
   });
-  it('last10', () => {
-    expect(rangeCaption('last10', 10)).toBe('over the last 10 games');
-    expect(rangeCaption('last10', 4)).toBe('over the last 4 games');
+  it('same month, different years -> both ends', () => {
+    expect(windowSpanCaption([row(1, new Date(2025, 10, 2)), row(2, new Date(2026, 10, 20))], 'en-US')).toBe('Nov 2025 – Nov 2026');
+  });
+  it('one game -> its short date', () => {
+    expect(windowSpanCaption([row(1, new Date(2026, 10, 2))], 'en-US')).toBe('Nov 2, 2026');
+  });
+  it('empty -> ""', () => {
+    expect(windowSpanCaption([], 'en-US')).toBe('');
   });
 });

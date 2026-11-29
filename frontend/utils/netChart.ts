@@ -1,3 +1,4 @@
+import { formatMonthYear, formatShortDate } from './formatUtils';
 import { PlayerGameRow, round2 } from './tableStats';
 
 /** Vertical padding callers pass to `yScale`. */
@@ -15,12 +16,16 @@ export const RANGE_BUTTON_LABEL: Record<ChartRange, string> = {
   all: 'All',
 };
 
-/** Idle caption for a window of `n` games in `range`, e.g. "over 8 games · past year". */
-export function rangeCaption(range: ChartRange, n: number): string {
-  const games = `${n} ${n === 1 ? 'game' : 'games'}`;
-  if (range === 'last10') return `over the last ${games}`;
-  if (range === 'year') return `over ${games} · past year`;
-  return `over ${games}`;
+/** Idle caption: the window's date span, e.g. "Mar 2025 – Nov 2026"; one game shows its short date. */
+export function windowSpanCaption(win: PlayerGameRow[], locale: string): string {
+  if (win.length === 0) return '';
+  const first = win[0].date;
+  const last = win[win.length - 1].date;
+  if (win.length === 1) return formatShortDate(first);
+  if (first.getFullYear() === last.getFullYear() && first.getMonth() === last.getMonth()) {
+    return formatMonthYear(first, locale);
+  }
+  return `${formatMonthYear(first, locale)} – ${formatMonthYear(last, locale)}`;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

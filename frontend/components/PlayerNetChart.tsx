@@ -16,8 +16,8 @@ import {
   gameX,
   PAD,
   RANGE_BUTTON_LABEL,
-  rangeCaption,
   windowRows,
+  windowSpanCaption,
   windowRunningNet,
   X_INSET_RIGHT,
   xLabelIndices,
@@ -40,7 +40,7 @@ const outcomeColor = (net: number): string => {
 
 /** Draggable net-over-time block: headline, readout, y axis + chart, x dates, range buttons. rows are oldest first. */
 export default function PlayerNetChart({ rows, width, now }: Props) {
-  const { formatAmount, formatAmountCompact } = useCurrency();
+  const { formatAmount, formatAmountCompact, meta } = useCurrency();
   const [range, setRange] = useState<ChartRange>('all');
   const [selected, setSelected] = useState<number | null>(null);
   const selectedRef = useRef<number | null>(null);
@@ -131,10 +131,10 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
             <Text style={styles.readoutName} numberOfLines={1}>
               {row.gameName}
             </Text>
-            <Text style={styles.readoutFixed}>{` · ${signed(row.net)}`}</Text>
+            <Text style={styles.readoutFixed}>{signed(row.net)}</Text>
           </>
         ) : (
-          <Text style={styles.caption}>{rangeCaption(effectiveRange, n)}</Text>
+          <Text style={styles.caption}>{windowSpanCaption(win, meta.locale)}</Text>
         )}
       </View>
       <View style={styles.chartRow}>
