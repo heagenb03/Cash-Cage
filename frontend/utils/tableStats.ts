@@ -258,6 +258,10 @@ export interface TableRecord {
   /** Money for nights/totals/buy-in, a count for games/streaks, 0-1 for sharpest. */
   value: number;
   date?: Date;
+  /** Streaks only: the first game of the run (`date` is the last). */
+  startDate?: Date;
+  /** Biggest/worst night only: the game it happened in. */
+  gameName?: string;
   active?: boolean;
 }
 
@@ -319,6 +323,7 @@ export function tableView(
 
   const rowCands = (
     pick: (row: PlayerGameRow) => number | null,
+    withGameName = false,
   ): Candidate[] => {
     const out: Candidate[] = [];
     for (const { sp, stats } of people) {
@@ -326,7 +331,14 @@ export function tableView(
         const value = pick(row);
         if (value === null) continue;
         out.push({
-          record: { id: 'biggestNight', savedPlayerId: sp.id, name: sp.name, value, date: row.date },
+          record: {
+            id: 'biggestNight',
+            savedPlayerId: sp.id,
+            name: sp.name,
+            value,
+            date: row.date,
+            ...(withGameName ? { gameName: row.gameName } : {}),
+          },
           tieGame: gameOf(row),
         });
       }
@@ -359,6 +371,8 @@ export function tableView(
           savedPlayerId: sp.id,
           name: sp.name,
           value: streak.length,
+          startDate: stats.rows[streak.endIndex - streak.length + 1].date,
+          date: stats.rows[streak.endIndex].date,
           active: !!cur && cur.kind === kind && cur.endIndex === streak.endIndex,
         },
         tieGame: gameOf(stats.rows[streak.endIndex]),
@@ -372,8 +386,8 @@ export function tableView(
     if (rec) records.push({ ...rec, id });
   };
 
-  add('biggestNight', pickBest(rowCands((r) => (r.net > 0 ? r.net : null)), 1));
-  add('worstNight', pickBest(rowCands((r) => (r.net < 0 ? r.net : null)), -1));
+  add('biggestNight', pickBest(rowCands((r) => (r.net > 0 ? r.net : null), true), 1));
+  add('worstNight', pickBest(rowCands((r) => (r.net < 0 ? r.net : null), true), -1));
   add('upMost', pickBest(playerCands((s) => (s.net > 0 ? s.net : null)), 1));
   add('downMost', pickBest(playerCands((s) => (s.net < 0 ? s.net : null)), -1));
   add('mostGames', pickBest(playerCands((s) => s.games), 1));

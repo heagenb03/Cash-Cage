@@ -8,6 +8,7 @@ import {
   tableView,
   TableRecord,
 } from '../tableStats';
+import { visibleRecords } from '../accountSections';
 
 const tx = (
   id: string,
@@ -254,5 +255,45 @@ describe('tableView', () => {
     tableView(games, saved('alex'), 'USD');
     hostStats(games, 'USD');
     expect(JSON.stringify(games)).toBe(before);
+  });
+});
+
+describe('record game names and streak dates', () => {
+  it('biggestNight and worstNight carry the game name; biggestBuyIn does not', () => {
+    const games = [
+      game('gA', 1, [{ sp: 'alex', net: 50 }, { sp: 'sam', net: -30 }]),
+      game('gB', 2, [{ sp: 'alex', net: 10 }, { sp: 'sam', net: -5 }]),
+    ];
+    const { records } = tableView(games, saved('alex', 'sam'), 'USD');
+    expect(rec(records, 'biggestNight')?.gameName).toBe('gA');
+    expect(rec(records, 'worstNight')?.gameName).toBe('gA');
+    expect(rec(records, 'biggestBuyIn')?.gameName).toBeUndefined();
+  });
+
+  it('hotStreak carries startDate (first game of the run) and date (last game)', () => {
+    const games = [
+      game('g1', 1, [{ sp: 'riley', net: -5 }]),
+      game('g2', 2, [{ sp: 'riley', net: 5 }]),
+      game('g3', 3, [{ sp: 'riley', net: 5 }]),
+      game('g4', 4, [{ sp: 'riley', net: 5 }]),
+    ];
+    const hot = rec(tableView(games, saved('riley'), 'USD').records, 'hotStreak');
+    expect(hot?.value).toBe(3);
+    expect(hot?.startDate).toEqual(new Date(Date.UTC(2026, 0, 2)));
+    expect(hot?.date).toEqual(new Date(Date.UTC(2026, 0, 4)));
+  });
+
+  it('streak dates do not change the active flag or visibleRecords order', () => {
+    const games = [
+      game('g1', 1, [{ sp: 'riley', net: 5 }]),
+      game('g2', 2, [{ sp: 'riley', net: 5 }]),
+      game('g3', 3, [{ sp: 'riley', net: 5 }]),
+    ];
+    const { records } = tableView(games, saved('riley'), 'USD');
+    expect(rec(records, 'hotStreak')?.active).toBe(true);
+    const present = new Set(records.map((r) => r.id));
+    expect(visibleRecords(records, true).map((r) => r.id)).toEqual(
+      RECORD_ORDER.filter((id) => present.has(id)),
+    );
   });
 });

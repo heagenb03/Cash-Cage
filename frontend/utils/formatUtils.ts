@@ -28,6 +28,14 @@ export const formatShortDate = (date: Date, invalidFallback = ''): string => {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
+/** "Feb 2, 2026 – Mar 4, 2026"; one date when both ends fall on the same day. */
+export const formatDayRange = (start: Date, end: Date, invalidFallback = ''): string => {
+  const a = formatShortDate(start, invalidFallback);
+  const b = formatShortDate(end, invalidFallback);
+  if (isNaN(start.getTime()) || isNaN(end.getTime())) return invalidFallback;
+  return a === b ? a : `${a} – ${b}`;
+};
+
 /**
  * Returns color based on net balance value
  * @param netBalance - The player's net balance (positive = profit, negative = loss)

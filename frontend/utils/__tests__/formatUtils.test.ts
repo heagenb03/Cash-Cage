@@ -1,4 +1,4 @@
-import { getNetBalanceColor, netBalanceDisplay, formatStatNumber, formatShortDate } from '../formatUtils';
+import { getNetBalanceColor, netBalanceDisplay, formatStatNumber, formatShortDate, formatDayRange } from '../formatUtils';
 
 describe('getNetBalanceColor', () => {
   it('returns green (#4CAF50) for positive balance', () => {
@@ -71,5 +71,21 @@ describe('formatShortDate', () => {
   it('returns the fallback for an invalid date (empty by default)', () => {
     expect(formatShortDate(new Date('nope'))).toBe('');
     expect(formatShortDate(new Date('nope'), '—')).toBe('—');
+  });
+});
+
+describe('formatDayRange', () => {
+  it('two days → "Feb 2, 2026 – Mar 4, 2026"', () => {
+    expect(formatDayRange(new Date(2026, 1, 2), new Date(2026, 2, 4)))
+      .toBe(`${formatShortDate(new Date(2026, 1, 2))} – ${formatShortDate(new Date(2026, 2, 4))}`);
+  });
+  it('same day → one date', () => {
+    expect(formatDayRange(new Date(2026, 2, 4, 9), new Date(2026, 2, 4, 22))).toBe(formatShortDate(new Date(2026, 2, 4)));
+  });
+  it('invalid end → fallback', () => {
+    expect(formatDayRange(new Date(2026, 2, 4), new Date('x'), '—')).toBe('—');
+  });
+  it('invalid start → fallback', () => {
+    expect(formatDayRange(new Date('x'), new Date(2026, 2, 4), '—')).toBe('—');
   });
 });
