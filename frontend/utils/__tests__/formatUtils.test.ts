@@ -88,4 +88,7 @@ describe('formatDayRange', () => {
   it('invalid start → fallback', () => {
     expect(formatDayRange(new Date('x'), new Date(2026, 2, 4), '—')).toBe('—');
   });
+  it('both invalid → fallback', () => {
+    expect(formatDayRange(new Date('x'), new Date('y'), '—')).toBe('—');
+  });
 });

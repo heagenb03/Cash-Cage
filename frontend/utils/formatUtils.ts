@@ -30,9 +30,9 @@ export const formatShortDate = (date: Date, invalidFallback = ''): string => {
 
 /** "Feb 2, 2026 – Mar 4, 2026"; one date when both ends fall on the same day. */
 export const formatDayRange = (start: Date, end: Date, invalidFallback = ''): string => {
-  const a = formatShortDate(start, invalidFallback);
-  const b = formatShortDate(end, invalidFallback);
   if (isNaN(start.getTime()) || isNaN(end.getTime())) return invalidFallback;
+  const a = formatShortDate(start);
+  const b = formatShortDate(end);
   return a === b ? a : `${a} – ${b}`;
 };
 
