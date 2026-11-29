@@ -91,6 +91,10 @@ const GameCard: React.FC<GameCardProps> = ({ game, onPress, onDelete, isComplete
   // Recomputed every render on purpose — see calculateBuyinTotal. Mutators
   // rewrite game.transactions in place, so its reference is not a change signal.
   const totalPot = calculateBuyinTotal(game.transactions);
+  const potText = formatAmount(totalPot);
+  const playerCount = game.players.length;
+  const playersText = `${playerCount} ${playerCount === 1 ? 'player' : 'players'}`;
+  const metaLine = `${playersText} · ${formatDate(game.date)}`;
 
   return (
     <Swipeable
@@ -118,7 +122,7 @@ const GameCard: React.FC<GameCardProps> = ({ game, onPress, onDelete, isComplete
         <Animated.View
           accessible={true}
           accessibilityRole="button"
-          accessibilityLabel={`${game.name}, ${formatDate(game.date)}, ${game.players.length} players`}
+          accessibilityLabel={`${game.name}, ${formatDate(game.date)}, ${playersText}, pot ${potText}`}
           accessibilityHint={isCompleted ? "View game summary" : "Open active game"}
           style={[
             styles.gameCard,
@@ -137,26 +141,18 @@ const GameCard: React.FC<GameCardProps> = ({ game, onPress, onDelete, isComplete
             }
           ]}
         >
-          <RNView style={styles.gameCardHeader}>
-            <Text style={styles.gameCardTitle}>{game.name}</Text>
-            {isCompleted && <Ionicons name="checkmark-circle" size={18} color="rgba(176,114,187,0.5)" />}
-          </RNView>
-
-          {/* Data row */}
-          <RNView style={styles.dataRow}>
-            <RNView style={styles.dataItem}>
-              <Text style={styles.dataLabel}>Players</Text>
-              <Text style={styles.dataValue}>{game.players.length}</Text>
+          <RNView style={styles.cardRow}>
+            <RNView style={styles.leftCol}>
+              <RNView style={styles.gameCardHeader}>
+                <Text style={styles.gameCardTitle} numberOfLines={1}>{game.name}</Text>
+                {isCompleted && <Ionicons name="checkmark-circle" size={18} color="rgba(176,114,187,0.5)" />}
+              </RNView>
+              <Text style={styles.metaLine} numberOfLines={1}>{metaLine}</Text>
             </RNView>
-            <RNView style={styles.dataDivider} />
-            <RNView style={styles.dataItem}>
+            {/* The pot never shrinks or wraps; the name gives way instead (bug-501). */}
+            <RNView style={styles.potCol}>
               <Text style={styles.dataLabel}>Pot</Text>
-              <Text style={styles.dataValue}>{formatAmount(totalPot)}</Text>
-            </RNView>
-            <RNView style={styles.dataDivider} />
-            <RNView style={[styles.dataItem, styles.dateDataItem]}>
-              <Text style={styles.dataLabel}>Date</Text>
-              <Text style={styles.dataValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{formatDate(game.date)}</Text>
+              <Text style={styles.potValue} numberOfLines={1}>{potText}</Text>
             </RNView>
           </RNView>
         </Animated.View>
@@ -180,29 +176,40 @@ const styles = StyleSheet.create({
     backgroundColor: '#111111',
     borderTopColor: 'rgba(176,114,187,0.1)',
   },
+  cardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  leftCol: {
+    flex: 1,
+    minWidth: 0,
+    marginRight: 12,
+  },
   gameCardHeader: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    gap: 6,
   },
   gameCardTitle: {
     fontSize: 17,
     fontWeight: '600',
     color: '#FFFFFF',
     letterSpacing: 0.3,
+    flexShrink: 1,
   },
-  dataRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 0,
+  metaLine: {
+    fontSize: 13,
+    color: 'rgba(255,255,255,0.55)',
+    marginTop: 4,
   },
-  dataItem: {
-    flex: 1,
-    alignItems: 'flex-start',
+  potCol: {
+    flexShrink: 0,
+    alignItems: 'flex-end',
   },
-  dateDataItem: {
-    flex: 1.5,
+  potValue: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#FFFFFF',
   },
   dataLabel: {
     fontSize: 9,
@@ -210,17 +217,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     letterSpacing: 1.5,
     marginBottom: 3,
-  },
-  dataValue: {
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.9)',
-    fontFamily: 'SpaceMono',
-  },
-  dataDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: '#2A2A2A',
-    marginHorizontal: 12,
   },
   deleteAction: {
     backgroundColor: '#1A1414',

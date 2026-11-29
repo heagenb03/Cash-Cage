@@ -1,0 +1,132 @@
+import React from 'react';
+import { StyleSheet } from 'react-native';
+import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
+
+type ReactTestInstance = any;
+
+(global as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
+jest.mock('react-native-reanimated', () => ({ runOnJS: (fn: any) => fn }));
+jest.mock('react-native-gesture-handler', () => {
+  const R = require('react');
+  const chain: any = new Proxy({}, { get: () => () => chain });
+  return {
+    Gesture: { Tap: () => chain },
+    GestureDetector: ({ children }: any) => R.createElement(R.Fragment, null, children),
+  };
+});
+jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => {
+  const R = require('react');
+  return {
+    __esModule: true,
+    default: R.forwardRef(({ children }: any, _ref: any) => R.createElement(R.Fragment, null, children)),
+  };
+});
+jest.mock('@/contexts/CurrencyContext', () => ({
+  useCurrency: () => ({
+    formatAmount: (n: number) =>
+      '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+  }),
+}));
+
+import GameCard from '@/components/GameCard';
+import { Text } from '@/components/Themed';
+import { Game } from '@/types/game';
+
+const DATE = new Date(2026, 7, 6);
+
+const makeGame = (players: number, buyins: number[], name = 'Untitled Game'): Game => ({
+  id: 'g1',
+  name,
+  date: DATE,
+  status: 'active',
+  createdAt: DATE,
+  players: Array.from({ length: players }, (_, i) => ({ id: `p${i}`, name: `P${i}` })) as any,
+  transactions: buyins.map((amount, i) => ({
+    id: `t${i}`,
+    playerId: `p${i % players}`,
+    type: 'buyin' as const,
+    amount,
+    timestamp: DATE,
+  })),
+});
+
+const POT_GAME = makeGame(12, [5000, 110]);
+
+const render = (game: Game, isCompleted = false): ReactTestRenderer => {
+  let r!: ReactTestRenderer;
+  act(() => {
+    r = TestRenderer.create(
+      <GameCard game={game} onPress={() => {}} onDelete={() => {}} isCompleted={isCompleted} reduceMotion />,
+    );
+  });
+  return r;
+};
+
+const textNodes = (r: ReactTestRenderer): ReactTestInstance[] =>
+  r.root.findAll((n: any) => typeof n.type === 'string' && n.props.children !== undefined).filter((n: any) => {
+    const c = n.props.children;
+    return typeof c === 'string' || typeof c === 'number' || (Array.isArray(c) && c.every((x) => typeof x === 'string' || typeof x === 'number'));
+  });
+const textOf = (n: ReactTestInstance): string => {
+  const c = n.props.children;
+  return Array.isArray(c) ? c.join('') : String(c);
+};
+const texts = (r: ReactTestRenderer): string[] => textNodes(r).map(textOf);
+const nodeWithText = (r: ReactTestRenderer, t: string): ReactTestInstance => {
+  const hits = textNodes(r).filter((n) => textOf(n) === t);
+  expect(hits.length).toBeGreaterThan(0);
+  return hits[0];
+};
+const labels = (r: ReactTestRenderer): string[] =>
+  r.root
+    .findAll((n: any) => typeof n.type === 'string')
+    .map((n: any) => n.props.accessibilityLabel ?? n.props['aria-label'])
+    .filter((l): l is string => typeof l === 'string');
+
+describe('GameCard (design C)', () => {
+  it('shows the full pot under a POT label', () => {
+    const t = texts(render(POT_GAME));
+    expect(t).toContain('Pot');
+    expect(t).toContain('$5,110.00');
+    expect(t).not.toContain('Players');
+    expect(t).not.toContain('Date');
+  });
+
+  it('muted line is "N players · date"', () => {
+    expect(texts(render(POT_GAME))).toContain('12 players · Aug 6, 2026');
+  });
+
+  it('singular player', () => {
+    expect(texts(render(makeGame(1, [20])))).toContain('1 player · Aug 6, 2026');
+  });
+
+  it('long name truncates, pot stays one line', () => {
+    const name = 'A very long game name that goes on and on okay';
+    expect(name.length).toBeGreaterThanOrEqual(45);
+    const r = render(makeGame(12, [5000, 110], name));
+    // numberOfLines lives on the Themed Text element; react-native-web drops it from the host node.
+    const themedText = (t: string) => {
+      const hits = r.root.findAll((n: any) => n.type === Text && n.props.children === t);
+      expect(hits).toHaveLength(1);
+      return hits[0];
+    };
+    expect(themedText(name).props.numberOfLines).toBe(1);
+    const pot = themedText('$5,110.00');
+    expect(pot.props.numberOfLines).toBe(1);
+    expect(pot.props.adjustsFontSizeToFit).toBeFalsy();
+    let wrap: any = (pot as any).parent;
+    while (wrap && !wrap.props.style) wrap = wrap.parent;
+    expect(StyleSheet.flatten(wrap!.props.style).flexShrink).toBe(0);
+  });
+
+  it('a11y label includes the pot', () => {
+    expect(labels(render(POT_GAME))).toContain('Untitled Game, Aug 6, 2026, 12 players, pot $5,110.00');
+  });
+
+  it('completed card keeps the checkmark', () => {
+    const r = render(POT_GAME, true);
+    expect(r.root.findAll((n: any) => n.type === ('Ionicons' as any) && n.props.name === 'checkmark-circle')).toHaveLength(1);
+  });
+});
