@@ -91,7 +91,9 @@ export function buildFixture(name, now) {
       imbalanceTolerance: 2.5,
       settlementMode: 'optimal',
       currency: g.currency,
-      statsCounted: completed ? true : undefined,
+      // false: seeding never raises the user-doc counters, so reopening a seeded game must not
+      // subtract it. Re-completing it then counts it once, like any uncounted game.
+      statsCounted: completed ? false : undefined,
     };
   });
   return { games, savedPlayers };

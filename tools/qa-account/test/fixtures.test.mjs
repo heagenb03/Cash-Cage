@@ -47,8 +47,12 @@ for (const name of ['one-game', 'two-games', 'history-15', 'mixed-currency', 'ac
       assert.match(g.id, new RegExp(`^qa_${name}_g[0-9]+$`));
       if (g.status === 'completed') {
         assert.equal(sum(g.transactions, 'cashout'), pot(g), `${g.name} balances`);
-        assert.equal(g.statsCounted, true);
+        // Seeding never raises the user-doc counters, so a reopen must not subtract this game.
+        assert.equal(g.statsCounted, false);
+        assert.equal(toFirestoreGame(g).statsCounted, false);
         assert.ok(g.players.every((p) => p.completedAt instanceof Date), 'players completed');
+      } else {
+        assert.ok(!('statsCounted' in toFirestoreGame(g)), 'active game has no statsCounted');
       }
       const playerIds = new Set(g.players.map((p) => p.id));
       assert.equal(playerIds.size, g.players.length, 'player ids unique within game');

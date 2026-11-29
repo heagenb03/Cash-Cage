@@ -12,3 +12,21 @@ export async function runWipe(steps, { verify, log = () => {} }) {
     }
   }
 }
+
+/**
+ * The user-doc update a wipe makes: currency back to USD, the four game defaults cleared, and the
+ * profile stat counters zeroed (biggestPot is a running max, so it is deleted, not zeroed).
+ */
+export function wipeUserDocUpdate(FieldValue) {
+  return {
+    currency: 'USD',
+    defaultCashUnit: FieldValue.delete(),
+    defaultSettlementMode: FieldValue.delete(),
+    defaultTolerance: FieldValue.delete(),
+    defaultBuyIn: FieldValue.delete(),
+    totalGamesPlayed: 0,
+    totalMoneyTracked: 0,
+    totalPlayersHosted: 0,
+    biggestPot: FieldValue.delete(),
+  };
+}

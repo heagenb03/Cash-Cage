@@ -6,7 +6,7 @@ import { resolveQaUid, QA_EMAIL, UsageError } from './lib/lock.mjs';
 import { tierFields, parseDays, DELETE } from './lib/tier.mjs';
 import { buildFixture, toFirestoreGame } from './lib/fixtures.mjs';
 import { wipeDevice, preflightDevice } from './lib/deviceStorage.mjs';
-import { runWipe } from './lib/wipe.mjs';
+import { runWipe, wipeUserDocUpdate } from './lib/wipe.mjs';
 
 const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v ?? null);
 
@@ -110,14 +110,7 @@ async function wipe(ctx) {
     ['firestore saved players', async () => userRef.collection('savedPlayers').doc('list').delete()],
     [
       'firestore prefs',
-      async () =>
-        userRef.update({
-          currency: 'USD',
-          defaultCashUnit: FieldValue.delete(),
-          defaultSettlementMode: FieldValue.delete(),
-          defaultTolerance: FieldValue.delete(),
-          defaultBuyIn: FieldValue.delete(),
-        }),
+      async () => userRef.update(wipeUserDocUpdate(FieldValue)),
     ],
     // Last: with Firestore empty, a device copy left behind would keep showing the games on this device
     // (and push them back on the next edit), so this must not fail quietly.

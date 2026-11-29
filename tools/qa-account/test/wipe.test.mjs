@@ -35,3 +35,18 @@ test('a failing final check fails the wipe', async () => {
     /wipe failed at verify; rerun wipe\. Cause: 1 game doc left/,
   );
 });
+
+test('wipeUserDocUpdate resets prefs and zeroes the stat counters', async () => {
+  const { wipeUserDocUpdate } = await import('../lib/wipe.mjs');
+  assert.deepEqual(wipeUserDocUpdate({ delete: () => 'DEL' }), {
+    currency: 'USD',
+    defaultCashUnit: 'DEL',
+    defaultSettlementMode: 'DEL',
+    defaultTolerance: 'DEL',
+    defaultBuyIn: 'DEL',
+    totalGamesPlayed: 0,
+    totalMoneyTracked: 0,
+    totalPlayersHosted: 0,
+    biggestPot: 'DEL',
+  });
+});
