@@ -20,4 +20,8 @@ export function checkArgs(cmd, args) {
   if (args.length < min || args.length > max) {
     throw new UsageError(`${USAGE[cmd]} (got ${args.length} argument${args.length === 1 ? '' : 's'})`);
   }
+  // tierFields ignores days for every other state, so `tier free 30` would silently write plain free.
+  if (cmd === 'tier' && args.length === 2 && args[0] !== 'trial') {
+    throw new UsageError(`only tier trial takes days; got "tier ${args.join(' ')}"`);
+  }
 }

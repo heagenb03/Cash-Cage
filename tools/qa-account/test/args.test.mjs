@@ -40,3 +40,12 @@ for (const cmd of ['nope', undefined]) {
     );
   });
 }
+
+for (const state of ['free', 'pro', 'lapsed', 'trial-expired']) {
+  test(`rejects tier ${state} with a days argument (only trial takes days)`, () => {
+    assert.throws(
+      () => checkArgs('tier', [state, '5']),
+      (e) => e instanceof UsageError && /only tier trial takes days/.test(e.message),
+    );
+  });
+}
