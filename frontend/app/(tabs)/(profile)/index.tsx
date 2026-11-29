@@ -15,11 +15,12 @@ import { useGame } from '@/contexts/GameContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { profileGamesReady } from '@/utils/profileReady';
 import { loadSavedPlayers, type SavedPlayer } from '@/services/savedPlayersService';
-import { hostStats, skippedByCurrency, tableView } from '@/utils/tableStats';
+import { hostStats, potRows, skippedByCurrency, tableView } from '@/utils/tableStats';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@/constants/Currencies';
 import { createCurrencyFormatters } from '@/utils/currencyFormat';
 import TableRecordsBoard from '@/components/TableRecordsBoard';
 import TableLeaderboard from '@/components/TableLeaderboard';
+import TablePotChart from '@/components/TablePotChart';
 import PlayerStatsSheet from '@/components/PlayerStatsSheet';
 import ShowAllLink from '@/components/ShowAllLink';
 import { useSectionsExpanded } from '@/hooks/useSectionsExpanded';
@@ -30,6 +31,7 @@ import {
   visibleRecords,
 } from '@/utils/accountSections';
 import { isStatLocked } from '@/utils/statGate';
+import { FREE_HISTORY_LIMIT, visibleHistoryIds } from '@/utils/tierLimits';
 
 const DASH = '—';
 
@@ -96,6 +98,21 @@ export default function AccountScreen() {
   );
 
   const [showPaywall, setShowPaywall] = useState(false);
+  const [paywallMessage, setPaywallMessage] = useState<string | undefined>(undefined);
+
+  // Gate seam: the screen owns the rows, so a later gate can slice them here.
+  const chartRows = useMemo(() => potRows(games, currency), [games, currency]);
+
+  const handleViewGame = (gameId: string) => {
+    if (isPro || visibleHistoryIds(games, isPro).has(gameId)) {
+      router.push({ pathname: '/played-game', params: { gameId } } as any);
+      return;
+    }
+    setPaywallMessage(
+      `Free accounts can open their ${FREE_HISTORY_LIMIT} most recent games. Upgrade to open every game.`,
+    );
+    setShowPaywall(true);
+  };
 
   const isFree = !isPro && !isTrialing;
 
@@ -200,6 +217,12 @@ export default function AccountScreen() {
           </View>
         )}
 
+        {ready && !isStatLocked('account.chart', isPro) && chartRows.length > 0 ? (
+          <View style={styles.chartWrap}>
+            <TablePotChart rows={chartRows} width={windowWidth - 40} onViewGame={handleViewGame} />
+          </View>
+        ) : null}
+
         {/* Stats */}
         <HudSectionHeader label="Stats" centered={true} />
         <View style={styles.tileGridWrap} testID="stat-tile-grid-wrap">
@@ -258,7 +281,11 @@ export default function AccountScreen() {
 
       <PaywallModal
         visible={showPaywall}
-        onClose={() => setShowPaywall(false)}
+        onClose={() => {
+          setShowPaywall(false);
+          setPaywallMessage(undefined);
+        }}
+        triggerMessage={paywallMessage}
       />
     </View>
   );
@@ -345,6 +372,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
 
+  chartWrap: { marginBottom: 20, backgroundColor: 'transparent' },
   tileGridWrap: { marginBottom: 12, backgroundColor: 'transparent' },
   tableNote: {
     fontSize: 12,

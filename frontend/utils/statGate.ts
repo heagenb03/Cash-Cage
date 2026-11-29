@@ -3,6 +3,7 @@ import type { RecordId } from '@/utils/tableStats';
 export type StatId =
   | RecordId
   | 'leaderboard'
+  | 'account.chart'
   | 'sheet.summary'
   | 'sheet.averages'
   | 'sheet.streaks'

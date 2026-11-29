@@ -26,7 +26,33 @@ jest.mock('react-native-purchases', () => ({
   default: { configure: jest.fn(), setLogLevel: jest.fn(), getOfferings: jest.fn(), getCustomerInfo: jest.fn() },
   LOG_LEVEL: { DEBUG: 'DEBUG' },
 }));
-jest.mock('@/components/PaywallModal', () => ({ __esModule: true, default: () => null }));
+const mockPaywallProps: any[] = [];
+jest.mock('@/components/PaywallModal', () => ({
+  __esModule: true,
+  default: (props: any) => {
+    mockPaywallProps.push(props);
+    return null;
+  },
+}));
+
+// Stub the chart: record its props and expose them as text plus a View-less callback.
+const mockChartProps: any[] = [];
+jest.mock('@/components/TablePotChart', () => {
+  const { Text } = require('react-native');
+  return {
+    __esModule: true,
+    default: (props: any) => {
+      mockChartProps.push(props);
+      return <Text>POTCHART</Text>;
+    },
+  };
+});
+
+// Only 'account.chart' can be locked; every other id stays unlocked.
+let mockChartLocked = false;
+jest.mock('@/utils/statGate', () => ({
+  isStatLocked: (id: string) => id === 'account.chart' && mockChartLocked,
+}));
 jest.mock('@/components/HudSectionHeader', () => {
   const { Text } = require('react-native');
   return {
@@ -67,12 +93,13 @@ jest.mock('@/components/PlayerStatsSheet', () => ({
 
 // The focus mock runs the callback once on mount and keeps it, so a test can
 // simulate the tab regaining focus (previous cleanup first, as expo-router does).
+const mockPush = jest.fn();
 let mockFocusCb: (() => (() => void) | void) | null = null;
 let mockFocusCleanup: (() => void) | void = undefined;
 jest.mock('expo-router', () => {
   const R = require('react');
   return {
-    useRouter: () => ({ push: jest.fn() }),
+    useRouter: () => ({ push: mockPush }),
     useFocusEffect: (cb: () => (() => void) | void) => {
       mockFocusCb = cb;
       R.useEffect(() => {
@@ -218,6 +245,12 @@ beforeEach(async () => {
   getItemMock.mockImplementation(realGetItem);
   await AsyncStorage.clear();
   mockSheetProps.length = 0;
+  mockChartProps.length = 0;
+  mockPaywallProps.length = 0;
+  mockPush.mockClear();
+  mockChartLocked = false;
+  mockAuth.isPro = true;
+  mockAuth.isTrialing = false;
   mockGame.games = [];
   mockGame.loading = false;
   mockCurrency.currencyReady = true;
@@ -734,5 +767,82 @@ describe('section previews', () => {
     const t = texts(r.toJSON());
     expect(t).toContain('HOT STREAK');
     expect(t.some((s) => /\p{Extended_Pictographic}/u.test(s))).toBe(false);
+  });
+});
+
+describe('Account pot chart', () => {
+  const lastChart = () => mockChartProps[mockChartProps.length - 1];
+
+  it('the chart renders above the Stats header and below the upgrade card', async () => {
+    mockAuth.isPro = false;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    const t = texts(r.toJSON());
+    const up = t.indexOf('CASH CAGE PRO');
+    const chart = t.indexOf('POTCHART');
+    const stats = t.indexOf('Stats');
+    expect(up).toBeGreaterThanOrEqual(0);
+    expect(chart).toBeGreaterThan(up);
+    expect(stats).toBeGreaterThan(chart);
+  });
+
+  it('the chart is not rendered while loading', async () => {
+    mockGame.loading = true;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect(texts(r.toJSON())).not.toContain('POTCHART');
+  });
+
+  it('not rendered with 0 counted games', async () => {
+    mockGame.games = [alexGame('e1', 1, 'EUR')];
+    const r = await render();
+    expect(texts(r.toJSON())).not.toContain('POTCHART');
+  });
+
+  it('the chart gets only account-currency completed games', async () => {
+    mockGame.games = [alexGame('g1', 1), alexGame('e1', 2, 'EUR'), { ...alexGame('a1', 3), status: 'active' }];
+    await render();
+    expect(lastChart().rows.map((x: any) => x.gameId ?? x.id)).toEqual(['g1']);
+  });
+
+  it('locked gate hides the chart', async () => {
+    mockChartLocked = true;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect(texts(r.toJSON())).not.toContain('POTCHART');
+  });
+
+  it('View game as Pro pushes /played-game with the gameId', async () => {
+    mockGame.games = [alexGame('g1', 1)];
+    await render();
+    lastChart().onViewGame('g1');
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/played-game', params: { gameId: 'g1' } });
+  });
+
+  it("View game as free on one of Home's 10 pushes the route", async () => {
+    mockAuth.isPro = false;
+    mockGame.games = [alexGame('g1', 1)];
+    await render();
+    lastChart().onViewGame('g1');
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/played-game', params: { gameId: 'g1' } });
+  });
+
+  it('View game as free on an older game opens the paywall and does not navigate', async () => {
+    mockAuth.isPro = false;
+    mockGame.games = [
+      ...Array.from({ length: 10 }, (_, i) => alexGame(`g${i + 1}`, i + 1)),
+      alexGame('e1', 11, 'EUR'),
+      alexGame('e2', 12, 'EUR'),
+    ];
+    await render();
+    await act(async () => {
+      lastChart().onViewGame('g1');
+    });
+    expect(mockPush).not.toHaveBeenCalled();
+    const p = mockPaywallProps[mockPaywallProps.length - 1];
+    expect(p.visible).toBe(true);
+    expect(p.triggerMessage).toBe(
+      'Free accounts can open their 10 most recent games. Upgrade to open every game.',
+    );
   });
 });
