@@ -29,6 +29,7 @@ const DASH = '—';
 const MUTED = 'rgba(255,255,255,0.5)';
 const EVEN = 'rgba(255,255,255,0.6)';
 const H_PAD = 24;
+const SHEET_BORDER = 1;
 
 interface PlayerStatsSheetProps {
   visible: boolean;
@@ -134,13 +135,13 @@ export default function PlayerStatsSheet({
                   <Text style={styles.subline}>{subline}</Text>
 
                   {show('sheet.chart') && (
-                    <PlayerNetChart rows={stats.rows} width={Math.max(0, width - H_PAD * 2)} />
+                    <PlayerNetChart rows={stats.rows} width={Math.max(0, width - H_PAD * 2 - SHEET_BORDER * 2)} />
                   )}
 
                   {show('sheet.summary') && (
                     <View style={styles.tiles}>
                       <StatTileGrid
-                        width={width - H_PAD * 2}
+                        width={width - H_PAD * 2 - SHEET_BORDER * 2}
                         tiles={[
                           {
                             key: 'win',
@@ -174,7 +175,7 @@ export default function PlayerStatsSheet({
                       {stats.biggestWin ? (
                         <StatCard
                           label="BIGGEST NIGHT"
-                          value={formatAmount(stats.biggestWin.net)}
+                          value={netBalanceDisplay(stats.biggestWin.net, formatAmount)}
                           valueColor={Colors.dark.success}
                           title={stats.biggestWin.gameName}
                           detail={formatDate(stats.biggestWin.date)}
@@ -185,7 +186,7 @@ export default function PlayerStatsSheet({
                       {stats.biggestLoss ? (
                         <StatCard
                           label="WORST NIGHT"
-                          value={formatAmount(stats.biggestLoss.net)}
+                          value={netBalanceDisplay(stats.biggestLoss.net, formatAmount)}
                           valueColor={Colors.dark.danger}
                           title={stats.biggestLoss.gameName}
                           detail={formatDate(stats.biggestLoss.date)}
@@ -257,7 +258,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#0A0A0A',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    borderWidth: 1,
+    borderWidth: SHEET_BORDER,
     borderColor: '#242424',
     overflow: 'hidden',
     paddingBottom: 40,

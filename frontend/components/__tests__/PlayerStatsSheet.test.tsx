@@ -41,6 +41,7 @@ import PlayerStatsSheet from '@/components/PlayerStatsSheet';
 import { StyleSheet } from 'react-native';
 import { PlayerStats, playerStats } from '@/utils/tableStats';
 import { Text as ThemedText } from '@/components/Themed';
+import StatTile from '@/components/StatTile';
 import Colors from '@/constants/Colors';
 import { formatShortDate } from '@/utils/formatUtils';
 
@@ -204,8 +205,8 @@ describe('PlayerStatsSheet', () => {
       biggestLoss: row('g2', 'Bad One', new Date(2026, 9, 2), -40),
     });
     const d = (day: number) => formatShortDate(new Date(2026, 9, day));
-    expect(blockTexts(r, 'BIGGEST NIGHT')).toEqual(['BIGGEST NIGHT', 'Big One', d(1), '$90']);
-    expect(colorOf(r, 'BIGGEST NIGHT', '$90')).toBe(Colors.dark.success);
+    expect(blockTexts(r, 'BIGGEST NIGHT')).toEqual(['BIGGEST NIGHT', 'Big One', d(1), '+$90']);
+    expect(colorOf(r, 'BIGGEST NIGHT', '+$90')).toBe(Colors.dark.success);
     expect(blockTexts(r, 'WORST NIGHT')).toEqual(['WORST NIGHT', 'Bad One', d(2), '$-40']);
     expect(colorOf(r, 'WORST NIGHT', '$-40')).toBe(Colors.dark.danger);
   });
@@ -262,10 +263,19 @@ describe('PlayerStatsSheet', () => {
     expect(json.indexOf('PlayerNetChart')).toBeLessThan(json.indexOf('WIN RATE'));
   });
 
-  it('the chart gets the full content width', async () => {
+  it('the chart gets the bordered content width', async () => {
     const stats: PlayerStats = { ...base, rows: [row('a', 'A', new Date(2026, 9, 1), 10)] };
     const r = await render(stats);
-    expect(r.root.findAllByType('PlayerNetChart' as any)[0].props.width).toBe(400 - 48);
+    expect(r.root.findAllByType('PlayerNetChart' as any)[0].props.width).toBe(400 - 48 - 2);
+  });
+
+  it('the three tiles plus gaps fit the bordered content box', async () => {
+    const r = await render(base);
+    const widths = r.root
+      .findAllByType(StatTile)
+      .map((t) => t.props.width as number);
+    expect(widths).toHaveLength(3);
+    expect(widths.reduce((a, b) => a + b, 0) + 16).toBeLessThanOrEqual(400 - 2 - 48);
   });
 
   it('history is newest first', async () => {
