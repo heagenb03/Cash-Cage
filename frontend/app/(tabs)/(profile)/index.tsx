@@ -57,8 +57,13 @@ export default function AccountScreen() {
   // Reset during render on an account change so account B never paints a frame
   // with account A's choice. Keyed on uid alone, never userDoc.
   const lastUidRef = useRef<string | undefined>(uid);
+  // Which uid the page has already been ready for. A same-account reload (every
+  // reconnect re-sync flips gamesLoading true) must not close the gate, or the chart
+  // unmounts and loses its range and selection. Cleared on an account change.
+  const readyUidRef = useRef<string | undefined>(undefined);
   if (lastUidRef.current !== uid) {
     lastUidRef.current = uid;
+    readyUidRef.current = undefined;
     setExpanded(SECTIONS_PREVIEW);
   }
   const toggle = useCallback(
@@ -98,8 +103,10 @@ export default function AccountScreen() {
 
   // currencySettled, not currencyReady: on an offline new device the currency can
   // stay unresolved; the table then classifies with the default (display only).
-  const ready =
+  const readyNow =
     profileGamesReady(gamesLoading, games.length, remoteSettled, isOnline) && currencySettled && savedLoaded;
+  if (readyNow && uid) readyUidRef.current = uid;
+  const ready = readyNow || (uid !== undefined && readyUidRef.current === uid);
 
   const host = useMemo(() => hostStats(games, currency), [games, currency]);
   const skipped = useMemo(() => skippedByCurrency(games, currency), [games, currency]);

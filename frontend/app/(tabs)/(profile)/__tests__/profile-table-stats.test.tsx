@@ -37,11 +37,16 @@ jest.mock('@/components/PaywallModal', () => ({
 
 // Stub the chart: record its props and expose them as text plus a View-less callback.
 const mockChartProps: any[] = [];
+let mockChartMounts = 0;
 jest.mock('@/components/TablePotChart', () => {
   const { Text } = require('react-native');
+  const { useEffect } = require('react');
   return {
     __esModule: true,
     default: (props: any) => {
+      useEffect(() => {
+        mockChartMounts += 1;
+      }, []);
       mockChartProps.push(props);
       return <Text>POTCHART</Text>;
     },
@@ -246,6 +251,7 @@ beforeEach(async () => {
   await AsyncStorage.clear();
   mockSheetProps.length = 0;
   mockChartProps.length = 0;
+  mockChartMounts = 0;
   mockPaywallProps.length = 0;
   mockPush.mockClear();
   mockChartLocked = false;
@@ -787,6 +793,40 @@ describe('Account pot chart', () => {
     expect(up).toBeGreaterThanOrEqual(0);
     expect(chart).toBeGreaterThan(up);
     expect(stats).toBeGreaterThan(chart);
+  });
+
+  it('a reload of the same account keeps the chart mounted (range and selection survive)', async () => {
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect(mockChartMounts).toBe(1);
+    mockGame.loading = true;
+    await act(async () => {
+      r.update(<AccountScreen />);
+    });
+    expect(texts(r.toJSON())).toContain('POTCHART');
+    mockGame.loading = false;
+    await act(async () => {
+      r.update(<AccountScreen />);
+    });
+    expect(texts(r.toJSON())).toContain('POTCHART');
+    expect(mockChartMounts).toBe(1);
+  });
+
+  it('an account switch closes the gate until the new account is ready', async () => {
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect(texts(r.toJSON())).toContain('POTCHART');
+    const prevUser = mockAuth.user;
+    try {
+      mockAuth.user = { ...prevUser, uid: 'u2' };
+      mockGame.loading = true;
+      await act(async () => {
+        r.update(<AccountScreen />);
+      });
+      expect(texts(r.toJSON())).not.toContain('POTCHART');
+    } finally {
+      mockAuth.user = prevUser;
+    }
   });
 
   it('the chart is not rendered while loading', async () => {
