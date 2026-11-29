@@ -13,7 +13,7 @@ jest.mock('@/services/sharedGameService', () => ({
 }));
 
 import { Game, Player } from '@/types/game';
-import { SyncService } from '@/services/syncService';
+import { SyncService, withStorageLock } from '@/services/syncService';
 import { StorageService } from '@/services/storageService';
 import {
   fetchGamesFromFirestore,
@@ -91,17 +91,14 @@ describe('SyncService.linkEntries', () => {
     expect(pushedIds().sort()).toEqual(['g1', 'g2']);
   });
 
-  it('skips living-linked, active, missing and queued-delete entries', async () => {
+  it('skips living-linked, active and missing entries', async () => {
     await StorageService.saveGames([
       game('live', {}, [{ id: 'A', name: 'Alice', savedPlayerId: 'sp_live' }]),
       game('act', { status: 'active' }),
-      game('del'),
     ]);
-    (deleteGameFromFirestore as jest.Mock).mockReturnValue(new Promise<void>(() => {}));
-    void SyncService.deleteGame(UID, 'del');
     const receipt = await SyncService.linkEntries(
       UID, 'sp_new',
-      ['live', 'act', 'gone', 'del'].map(gameId => ({ gameId, playerId: 'A' })),
+      ['live', 'act', 'gone'].map(gameId => ({ gameId, playerId: 'A' })),
       LIVE,
     );
     expect(receipt.changed).toEqual([]);
@@ -110,6 +107,29 @@ describe('SyncService.linkEntries', () => {
     expect(saveGameToFirestore).not.toHaveBeenCalled();
     expect((await entry('live')).savedPlayerId).toBe('sp_live');
     expect((await entry('act')).savedPlayerId).toBeUndefined();
+  });
+
+  it('skips a game whose delete is queued, and does not re-create it in Firestore', async () => {
+    await StorageService.saveGames([game('a'), game('del')]);
+    // Hold the storage lock so the link and the delete queue behind it, link first.
+    // deleteGame marks pendingDeletes synchronously, before the link's pick runs, while
+    // the 'del' row is still in storage.
+    const gate = deferred();
+    const held = withStorageLock(() => gate.promise);
+    const linkP = SyncService.linkEntries(
+      UID, 'sp_new', ['a', 'del'].map(gameId => ({ gameId, playerId: 'A' })), LIVE,
+    );
+    const deleteP = SyncService.deleteGame(UID, 'del');
+    gate.resolve();
+    await held;
+    const receipt = await linkP;
+    await deleteP;
+    await flush();
+    expect(receipt.changed.map(c => c.ref.gameId)).toEqual(['a']);
+    expect(receipt.games.map(g => g.id)).toEqual(['a']);
+    expect(pushedIds()).toEqual(['a']);
+    expect(deleteGameFromFirestore).toHaveBeenCalledWith(UID, 'del');
+    expect((await StorageService.loadGames()).map(g => g.id)).toEqual(['a']);
   });
 
   it('with livingIds null, an orphaned entry is not written', async () => {
