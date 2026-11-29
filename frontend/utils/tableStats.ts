@@ -61,11 +61,30 @@ export interface HostStats {
   avgPot: number | null;
 }
 
-function gamePot(game: Game): number {
+export function gamePot(game: Game): number {
   return GameService.calculateBalances(game).reduce(
     (sum, b) => sum + b.totalBuyins,
     0,
   );
+}
+
+export interface PotRow {
+  gameId: string;
+  date: Date;
+  name: string;
+  players: number;
+  pot: number;
+}
+
+/** One row per counted game, oldest first: the table pot (sum of buy-ins) and head count. */
+export function potRows(games: Game[], accountCurrency: string): PotRow[] {
+  return countedGames(games, accountCurrency).map((g) => ({
+    gameId: g.id,
+    date: new Date(g.date),
+    name: g.name,
+    players: g.players.length,
+    pot: round2(gamePot(g)),
+  }));
 }
 
 export function hostStats(games: Game[], accountCurrency: string): HostStats {

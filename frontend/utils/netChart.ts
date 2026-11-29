@@ -17,7 +17,7 @@ export const RANGE_BUTTON_LABEL: Record<ChartRange, string> = {
 };
 
 /** Idle caption: the window's date span, e.g. "Mar 2025 – Nov 2026"; one game shows its short date. */
-export function windowSpanCaption(win: PlayerGameRow[], locale: string): string {
+export function windowSpanCaption(win: { date: Date }[], locale: string): string {
   if (win.length === 0) return '';
   const first = win[0].date;
   const last = win[win.length - 1].date;
@@ -31,11 +31,7 @@ export function windowSpanCaption(win: PlayerGameRow[], locale: string): string 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Rows (oldest first) inside the range. `year` keeps games up to exactly 365 days old. */
-export function windowRows(
-  rows: PlayerGameRow[],
-  range: ChartRange,
-  now: Date,
-): PlayerGameRow[] {
+export function windowRows<T extends { date: Date }>(rows: T[], range: ChartRange, now: Date): T[] {
   if (range === 'all') return rows;
   if (range === 'last10') return rows.slice(-10);
   const cutoff = now.getTime() - 365 * DAY_MS;
