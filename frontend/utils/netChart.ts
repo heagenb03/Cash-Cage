@@ -15,11 +15,13 @@ export const RANGE_BUTTON_LABEL: Record<ChartRange, string> = {
   all: 'All',
 };
 
-export const RANGE_CAPTION: Record<ChartRange, string> = {
-  last10: 'Last 10 games',
-  year: 'Past year',
-  all: 'All games',
-};
+/** Idle caption for a window of `n` games in `range`, e.g. "over 8 games · past year". */
+export function rangeCaption(range: ChartRange, n: number): string {
+  const games = `${n} ${n === 1 ? 'game' : 'games'}`;
+  if (range === 'last10') return `over the last ${games}`;
+  if (range === 'year') return `over ${games} · past year`;
+  return `over ${games}`;
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 

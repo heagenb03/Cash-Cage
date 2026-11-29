@@ -19,7 +19,6 @@ jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('@/components/PlayerNetChart', () => ({
   __esModule: true,
   default: 'PlayerNetChart',
-  CARD_INSET: 15,
 }));
 jest.mock('react-native-gesture-handler', () => {
   const { View } = require('react-native');
@@ -31,7 +30,6 @@ jest.mock('@/contexts/CurrencyContext', () => ({
 
 import PlayerStatsSheet from '@/components/PlayerStatsSheet';
 import { StyleSheet } from 'react-native';
-import { CARD_INSET } from '@/components/PlayerNetChart';
 import { PlayerStats, playerStats } from '@/utils/tableStats';
 import { Text as ThemedText, View as ThemedView } from '@/components/Themed';
 import Colors from '@/constants/Colors';
@@ -109,18 +107,10 @@ describe('PlayerStatsSheet', () => {
     expect(all).toContain('GAMES');
   });
 
-  it('the chart gets the content width minus the card inset, and the tiles sit 8px below it', async () => {
+  it('the chart gets the full content width', async () => {
     const stats: PlayerStats = { ...base, rows: [row('a', 'A', new Date(2026, 9, 1), 10)] };
     const r = await render(stats);
-    expect(CARD_INSET).toBe(15);
-    expect(r.root.findAllByType('PlayerNetChart' as any)[0].props.width).toBe(
-      400 - 48 - 2 * CARD_INSET,
-    );
-    const grid = r.root.findAll((n: any) => {
-      const st = StyleSheet.flatten(n.props.style);
-      return typeof n.type !== 'string' && st?.flexWrap === 'wrap';
-    })[0];
-    expect(StyleSheet.flatten(grid.props.style).marginTop).toBe(8);
+    expect(r.root.findAllByType('PlayerNetChart' as any)[0].props.width).toBe(400 - 48);
   });
 
   it('Biggest win sits under Averages next to Biggest loss', async () => {

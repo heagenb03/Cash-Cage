@@ -126,10 +126,10 @@ describe('PlayerNetChart', () => {
   beforeEach(() => {
     mockLocale = 'en-US';
   });
-  it('headline shows the all-games total and caption "All games"', () => {
+  it('headline shows the all-games total and caption "over 12 games"', () => {
     const r = render();
     expect(has(r, '+$59')).toBe(true);
-    expect(has(r, 'All games')).toBe(true);
+    expect(has(r, 'over 12 games')).toBe(true);
   });
 
   it('pan onUpdate at gameX(4) shows game 5 running net, its date, name and signed night net', () => {
@@ -165,14 +165,14 @@ describe('PlayerNetChart', () => {
     act(() => {
       buttons(r)[1].props.onPress();
     });
-    expect(has(r, 'Past year')).toBe(true);
+    expect(has(r, 'over 12 games · past year')).toBe(true);
     const old = rows12.map((row, i) => ({ ...row, date: new Date(2015, i, 14) }));
     expect(() => {
       act(() => {
         r.update(<PlayerNetChart rows={old} width={WIDTH} now={NOW} />);
       });
     }).not.toThrow();
-    expect(has(r, 'All games')).toBe(true);
+    expect(has(r, 'over 12 games')).toBe(true);
     expect(has(r, '+$59')).toBe(true);
   });
 
@@ -199,22 +199,25 @@ describe('PlayerNetChart', () => {
     tapAt(gameX(4, INNER, 12));
     expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
     tapAt(gameX(9, INNER, 12));
-    expect(readout(r)).toBe('All games');
+    expect(readout(r)).toBe('over 12 games');
     expect(has(r, '+$59')).toBe(true);
   });
 
-  it('the block is a card: #141414 fill, 1px #242424 border, radius 10, padding 14', () => {
+  it('the block has no card: no fill, border, radius or padding', () => {
     const s = StyleSheet.flatten(render().root.findAllByType(View)[0].props.style);
-    expect(s).toMatchObject({
-      backgroundColor: '#141414',
-      borderWidth: 1,
-      borderColor: '#242424',
-      borderRadius: 10,
-      padding: 14,
-    });
+    expect(s.backgroundColor).toBe('transparent');
+    expect(s.borderWidth).toBeUndefined();
+    expect(s.borderRadius).toBeUndefined();
+    expect(s.padding).toBeUndefined();
   });
 
-  it('no view inside the card paints its own background over the card fill', () => {
+  it('headline is 28pt', () => {
+    const r = render();
+    const head = r.root.findAll((n: any) => n.type === Text && n.props.children === '+$59')[0];
+    expect(StyleSheet.flatten(head.props.style).fontSize).toBe(28);
+  });
+
+  it('no view inside the block paints its own background over the sheet', () => {
     const inner = render().root.findAllByType(View).slice(1);
     expect(inner.length).toBeGreaterThan(0);
     inner.forEach((v) => expect(StyleSheet.flatten(v.props.style).backgroundColor).toBe('transparent'));
@@ -222,18 +225,27 @@ describe('PlayerNetChart', () => {
 
   it('idle, the readout row shows the range caption; selecting a game replaces it', () => {
     const r = render();
-    expect(readout(r)).toBe('All games');
+    expect(readout(r)).toBe('over 12 games');
     tapAt(gameX(4, INNER, 12));
     expect(readout(r)).toBe('Feb 14, 2025 · Game 5 · +$15');
-    expect(all(r).filter((t) => t === 'All games')).toHaveLength(0);
+    expect(all(r).filter((t) => t === 'over 12 games')).toHaveLength(0);
   });
 
-  it('inactive range buttons have no fill; the active one is purpAccent', () => {
+  it('range buttons are text only; the active label is purp and semibold', () => {
     const r = render();
-    const bg = (i: number) => StyleSheet.flatten(buttons(r)[i].props.style).backgroundColor;
-    expect(bg(0)).toBeUndefined();
-    expect(bg(1)).toBeUndefined();
-    expect(bg(2)).toBe(Colors.dark.purpAccent);
+    const btns = buttons(r);
+    btns.forEach((b) => expect(StyleSheet.flatten(b.props.style).backgroundColor).toBeUndefined());
+    const label = (i: number) => StyleSheet.flatten(btns[i].findAllByType(Text)[0].props.style);
+    expect(label(2).color).toBe(Colors.dark.purp);
+    expect(label(2).fontWeight).toBe('600');
+    expect(label(0).color).toBe('rgba(255,255,255,0.5)');
+    expect(label(1).color).toBe('rgba(255,255,255,0.5)');
+  });
+
+  it('each range button is at least 44pt tall', () => {
+    const btns = buttons(render());
+    expect(btns).toHaveLength(3);
+    btns.forEach((b) => expect(StyleSheet.flatten(b.props.style).minHeight).toBe(44));
   });
 
   it('the readout row is mounted with the same height whether or not a game is selected', () => {
@@ -260,13 +272,13 @@ describe('PlayerNetChart', () => {
     expect(StyleSheet.flatten(parts[2].props.style).flexShrink).toBe(0);
   });
 
-  it('Last 10 rebases: headline equals the sum of the last 10 nets, caption "Last 10 games"', () => {
+  it('Last 10 rebases: headline equals the sum of the last 10 nets, caption "over the last 10 games"', () => {
     const r = render();
     act(() => {
       buttons(r)[0].props.onPress();
     });
     expect(has(r, '+$69')).toBe(true);
-    expect(has(r, 'Last 10 games')).toBe(true);
+    expect(has(r, 'over the last 10 games')).toBe(true);
   });
 
   it('1 year is disabled when no game is within 365 days', () => {

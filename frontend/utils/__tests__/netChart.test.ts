@@ -3,6 +3,7 @@ import {
   formatAxisDate,
   gameIndexAtX,
   gameX,
+  rangeCaption,
   windowRows,
   windowRunningNet,
   xLabelIndices,
@@ -116,5 +117,20 @@ describe('formatAxisDate / axisSameYear', () => {
   it('axisSameYear true when every row shares a calendar year, false otherwise', () => {
     expect(axisSameYear([row(1, new Date(2026, 0, 2)), row(1, new Date(2026, 11, 30))])).toBe(true);
     expect(axisSameYear([row(1, new Date(2025, 11, 30)), row(1, new Date(2026, 0, 2))])).toBe(false);
+  });
+});
+
+describe('rangeCaption', () => {
+  it('all', () => {
+    expect(rangeCaption('all', 12)).toBe('over 12 games');
+    expect(rangeCaption('all', 1)).toBe('over 1 game');
+  });
+  it('year', () => {
+    expect(rangeCaption('year', 8)).toBe('over 8 games · past year');
+    expect(rangeCaption('year', 1)).toBe('over 1 game · past year');
+  });
+  it('last10', () => {
+    expect(rangeCaption('last10', 10)).toBe('over the last 10 games');
+    expect(rangeCaption('last10', 4)).toBe('over the last 4 games');
   });
 });

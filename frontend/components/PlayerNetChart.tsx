@@ -16,7 +16,7 @@ import {
   gameX,
   PAD,
   RANGE_BUTTON_LABEL,
-  RANGE_CAPTION,
+  rangeCaption,
   windowRows,
   windowRunningNet,
   X_INSET_RIGHT,
@@ -30,10 +30,6 @@ const Y_LABEL_W = 48;
 const CHART_HEIGHT = 180;
 const X_LABEL_W = 56;
 const MUTED = 'rgba(255,255,255,0.5)';
-const CARD_PAD = 14;
-const CARD_BORDER = 1;
-/** Card padding + border on each side. `width` is the content width inside the card. */
-export const CARD_INSET = CARD_PAD + CARD_BORDER;
 
 type Props = { rows: PlayerGameRow[]; width: number; now?: Date };
 
@@ -138,7 +134,7 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
             <Text style={styles.readoutFixed}>{` · ${signed(row.net)}`}</Text>
           </>
         ) : (
-          <Text style={styles.caption}>{RANGE_CAPTION[effectiveRange]}</Text>
+          <Text style={styles.caption}>{rangeCaption(effectiveRange, n)}</Text>
         )}
       </View>
       <View style={styles.chartRow}>
@@ -195,7 +191,7 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
                 accessibilityState={{ selected: active, disabled }}
                 disabled={disabled}
                 onPress={() => changeRange(r)}
-                style={[styles.rangeBtn, active && styles.rangeBtnActive, disabled && styles.rangeBtnOff]}
+                style={[styles.rangeBtn, disabled && styles.rangeBtnOff]}
               >
                 <Text style={[styles.rangeText, active && styles.rangeTextActive]}>
                   {RANGE_BUTTON_LABEL[r]}
@@ -210,15 +206,9 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
 }
 
 const styles = StyleSheet.create({
-  block: {
-    backgroundColor: '#141414',
-    borderWidth: CARD_BORDER,
-    borderColor: '#242424',
-    borderRadius: 10,
-    padding: CARD_PAD,
-  },
+  block: { backgroundColor: 'transparent' },
   headRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: 'transparent' },
-  headline: { fontSize: 24, fontWeight: 'bold' },
+  headline: { fontSize: 28, fontWeight: 'bold' },
   caption: { fontSize: 13, color: MUTED },
   // Always mounted at a fixed height so the plot never shifts when a game is selected.
   readoutRow: { flexDirection: 'row', alignItems: 'center', height: 18, marginTop: 2, backgroundColor: 'transparent' },
@@ -238,15 +228,10 @@ const styles = StyleSheet.create({
   },
   xRow: { height: 16, marginTop: 4, backgroundColor: 'transparent' },
   xLabel: { position: 'absolute', top: 0, width: X_LABEL_W, fontSize: 10, textAlign: 'center', color: MUTED },
-  rangeRow: { flexDirection: 'row', gap: 8, marginTop: 12, backgroundColor: 'transparent' },
-  rangeBtn: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  rangeBtnActive: { backgroundColor: Colors.dark.purpAccent },
+  rangeRow: { flexDirection: 'row', gap: 20, marginTop: 4, backgroundColor: 'transparent' },
+  // Text-only buttons; minHeight keeps a 44pt tap target without a pill.
+  rangeBtn: { minHeight: 44, justifyContent: 'center' },
   rangeBtnOff: { opacity: 0.35 },
-  rangeText: { fontSize: 13, color: 'rgba(255,255,255,0.7)' },
-  rangeTextActive: { color: Colors.dark.text, fontWeight: '600' },
+  rangeText: { fontSize: 13, color: MUTED },
+  rangeTextActive: { color: Colors.dark.purp, fontWeight: '600' },
 });
