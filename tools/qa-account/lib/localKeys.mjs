@@ -10,6 +10,9 @@ export function localWipeKeys(uid) {
     '@cashcage:activeGameId',
     '@cashcage:pendingMutations',
     `saved_player_names:${uid}`,
+    // Legacy unnamespaced key; savedPlayersService migrates it into saved_player_names:<uid> on read,
+    // so one left behind would bring old saved players back after a wipe.
+    'saved_player_names',
     `saved_player_tombstones:${uid}`,
     `cc.currency:${uid}`,
     `cc.defaultCashUnit:${uid}`,

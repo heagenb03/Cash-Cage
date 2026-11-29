@@ -35,9 +35,9 @@ const keysIn = (path) => {
 
 const tmp = (p) => mkdtempSync(join(tmpdir(), p));
 
-test('removeKeysFromDb deletes the 10 keys and keeps the rest', () => {
+test('removeKeysFromDb deletes the 11 keys and keeps the rest', () => {
   const path = makeDb(tmp('qa-rm-'), [...localWipeKeys('u1'), ...KEEP]);
-  assert.equal(removeKeysFromDb(path, localWipeKeys('u1')), 10);
+  assert.equal(removeKeysFromDb(path, localWipeKeys('u1')), 11);
   assert.deepEqual(keysIn(path), [...KEEP].sort());
 });
 
@@ -98,7 +98,7 @@ test('wipeDevice force-stops the app before reading the db, then removes the key
   const res = await wipeDevice('u1', { adb: fake.adb, workDir: dir });
   assert.equal(fake.calls[0], `shell am force-stop ${PKG}`);
   assert.equal(fake.state.dbReadWhileRunning, false);
-  assert.equal(res.removed, 10);
+  assert.equal(res.removed, 11);
   const out = join(dir, 'device-after');
   writeFileSync(out, fake.device.db);
   assert.deepEqual(keysIn(out), [...KEEP].sort());
