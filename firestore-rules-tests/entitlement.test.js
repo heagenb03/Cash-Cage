@@ -6,6 +6,7 @@ const {
   isValidAppUserId,
   lookupProEntitlementDetailed,
   checkWebhookAppUserId,
+  webhookPreflight,
 } = require('../functions/lib/entitlement.js');
 
 const NOW = new Date('2026-11-27T12:00:00Z');
@@ -100,4 +101,44 @@ test('checkWebhookAppUserId', () => {
   assert.equal(checkWebhookAppUserId('a/games/g').status, 200);
   assert.equal(checkWebhookAppUserId('$RCAnonymousID:abc').status, 200);
   assert.deepEqual(checkWebhookAppUserId('aB3dE5gH7jK9mN1pQ3sT5vX7zA2c'), { ok: true, id: 'aB3dE5gH7jK9mN1pQ3sT5vX7zA2c' });
+});
+
+test('webhookPreflight', async (t) => {
+  const UID = 'aB3dE5gH7jK9mN1pQ3sT5vX7zA2c';
+  const unauthorized = {
+    ok: false,
+    status: 401,
+    body: { error: 'Unauthorized' },
+    warn: 'revenuecatWebhook: unauthorized request',
+  };
+  await t.test('401 without a token configured', () => {
+    assert.deepEqual(webhookPreflight('secret', undefined, { event: {} }), unauthorized);
+    assert.deepEqual(webhookPreflight('', '', { event: {} }), unauthorized);
+  });
+  await t.test('401 on wrong or missing header', () => {
+    assert.deepEqual(webhookPreflight('nope', 'secret', { event: {} }), unauthorized);
+    assert.deepEqual(webhookPreflight(undefined, 'secret', { event: {} }), unauthorized);
+  });
+  await t.test('400 without event', () => {
+    for (const body of [undefined, null, {}]) {
+      assert.deepEqual(webhookPreflight('secret', 'secret', body), {
+        ok: false,
+        status: 400,
+        body: { error: 'Missing event payload' },
+      });
+    }
+  });
+  await t.test("rejects a bad app_user_id with checkWebhookAppUserId's status and body", () => {
+    for (const id of [undefined, 'a/games/g']) {
+      const expected = checkWebhookAppUserId(id);
+      assert.deepEqual(webhookPreflight('secret', 'secret', { event: { app_user_id: id } }), expected);
+    }
+  });
+  await t.test('ok with id and eventType', () => {
+    assert.deepEqual(
+      webhookPreflight('secret', 'secret', { event: { app_user_id: UID, type: 'RENEWAL' } }),
+      { ok: true, id: UID, eventType: 'RENEWAL' },
+    );
+    assert.equal(webhookPreflight('secret', 'secret', { event: { app_user_id: UID } }).eventType, '');
+  });
 });

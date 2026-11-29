@@ -96,3 +96,35 @@ export function checkWebhookAppUserId(appUserId: unknown): WebhookIdCheck {
   }
   return {ok: true, id: appUserId};
 }
+
+export type WebhookPreflight =
+  | {ok: true; id: string; eventType: string}
+  | {ok: false; status: number; body: {error: string} | Record<string, string>; warn?: string};
+
+/**
+ * Every decision the webhook makes before touching RevenueCat or Firestore, in
+ * the handler's order: token (401), event present (400), app_user_id.
+ */
+export function webhookPreflight(
+  authHeader: string | undefined,
+  expectedToken: string | undefined,
+  body: unknown,
+): WebhookPreflight {
+  if (!expectedToken || !authHeader || authHeader !== expectedToken) {
+    return {
+      ok: false,
+      status: 401,
+      body: {error: 'Unauthorized'},
+      warn: 'revenuecatWebhook: unauthorized request',
+    };
+  }
+  const event = (body as {event?: {app_user_id?: unknown; type?: unknown}} | null | undefined)?.event;
+  if (!event) {
+    return {ok: false, status: 400, body: {error: 'Missing event payload'}};
+  }
+  const check = checkWebhookAppUserId(event.app_user_id);
+  if (!check.ok) {
+    return {ok: false, status: check.status, body: check.body, warn: check.warn};
+  }
+  return {ok: true, id: check.id, eventType: (event.type as string | undefined) ?? ''};
+}
