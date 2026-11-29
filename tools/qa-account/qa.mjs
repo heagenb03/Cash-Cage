@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // QA account admin tool. Run from the repo root in Git Bash:
-//   env -u GOOGLE_APPLICATION_CREDENTIALS node tools/qa-account/qa.mjs <command> [args]
+//   env -u GOOGLE_APPLICATION_CREDENTIALS node --no-deprecation --no-warnings tools/qa-account/qa.mjs <command> [args]
+// (--no-warnings hides node:sqlite's ExperimentalWarning; --no-deprecation hides firebase-admin's.)
 import { getAdmin } from './lib/admin.mjs';
 import { resolveQaUid, QA_EMAIL } from './lib/lock.mjs';
 import { checkArgs } from './lib/args.mjs';
