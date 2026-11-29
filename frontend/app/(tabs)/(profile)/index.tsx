@@ -195,6 +195,11 @@ export default function AccountScreen() {
   if (!handoffRef.current) {
     handoffRef.current = createPickerHandoff<SavedPlayer>(Platform.OS, (t) => openPickerRef.current(t));
   }
+  // Opening the sheet for a player invalidates any hand-off still waiting on an earlier dismiss.
+  const openStatsSheet = (id: string) => {
+    handoffRef.current?.reset();
+    setSelectedId(id);
+  };
   const handleLinkPastGames = () => {
     const target = savedPlayers.find((p) => p.id === selectedId);
     if (!target) return;
@@ -284,7 +289,7 @@ export default function AccountScreen() {
         ) : (
           <>
             <HudSectionHeader label="Table records" centered={true} />
-            <TableRecordsBoard records={records.shown} onPressPlayer={setSelectedId} />
+            <TableRecordsBoard records={records.shown} onPressPlayer={openStatsSheet} />
             {records.hasMore ? (
               <ShowAllLink
                 expanded={expanded.records}
@@ -294,7 +299,7 @@ export default function AccountScreen() {
               />
             ) : null}
             <HudSectionHeader label="Leaderboard" centered={true} />
-            <TableLeaderboard rows={board.shown} onPressPlayer={setSelectedId} />
+            <TableLeaderboard rows={board.shown} onPressPlayer={openStatsSheet} />
             {board.hasMore && !leaderboardLocked ? (
               <ShowAllLink
                 expanded={expanded.leaderboard}

@@ -116,6 +116,38 @@ describe('performLink', () => {
   });
 });
 
+describe('performLink with a stale saved snapshot', () => {
+  it('reads the current saved player for the payment decision and paymentBefore', async () => {
+    // The caller's row snapshot has no payment; storage already holds Venmo.
+    const deps = makeDeps({
+      receipt: receipt([refA, refB]),
+      games: [
+        game('g1', '2026-01-01', 'p1', venmo('@old')),
+        game('g2', '2026-02-01', 'p2', { methods: { paypal: 'p@x.com' }, defaultMethod: 'paypal' }),
+      ],
+      current: saved(venmo('@mine')),
+      confirm: true,
+    });
+    const out = await performLink(deps, saved(), [refA, refB]);
+    expect(deps.getSaved).toHaveBeenCalledWith('s1');
+    expect(deps.confirmPayment).toHaveBeenCalledWith('Mike');
+    expect(out.paymentBefore).toEqual(venmo('@mine'));
+    expect(out.paymentWritten).toEqual({ methods: { paypal: 'p@x.com' }, defaultMethod: 'paypal' });
+
+    // Undo restores the fresh Venmo, not an empty payment.
+    const undoDeps = makeDeps({ receipt: receipt([refA]), current: saved(out.paymentWritten) });
+    await performUndo(undoDeps, out);
+    expect(undoDeps.updateSaved).toHaveBeenCalledWith('s1', venmo('@mine'));
+  });
+
+  it('falls back to the passed player when the saved player is gone', async () => {
+    const deps = makeDeps({ receipt: receipt([refA, refB]), games, current: undefined });
+    const out = await performLink(deps, saved(), [refA, refB]);
+    expect(deps.confirmPayment).not.toHaveBeenCalled();
+    expect(out.paymentBefore).toEqual({});
+  });
+});
+
 describe('performUndo', () => {
   const rec = receipt([refA]);
 

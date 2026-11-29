@@ -47,13 +47,15 @@ export async function performLink(
   const source = latestPaymentAmong(deps.games(), changedRefs);
   if (!source) return outcome;
 
-  const action = paymentWriteBackAction(saved, source);
+  // The caller's snapshot may predate an earlier link or edit; decide from what is stored now.
+  const current = (await deps.getSaved(saved.id)) ?? saved;
+  const action = paymentWriteBackAction(current, source);
   if (action === 'skip') return outcome;
-  if (action === 'confirm' && !(await deps.confirmPayment(saved.name))) return outcome;
+  if (action === 'confirm' && !(await deps.confirmPayment(current.name))) return outcome;
 
   const before: PaymentCarrier =
-    saved.methods || saved.defaultMethod
-      ? { methods: saved.methods, defaultMethod: saved.defaultMethod }
+    current.methods || current.defaultMethod
+      ? { methods: current.methods, defaultMethod: current.defaultMethod }
       : {};
   await deps.updateSaved(saved.id, paymentWriteBackPatch(source));
   return { ...outcome, paymentBefore: before, paymentWritten: source };

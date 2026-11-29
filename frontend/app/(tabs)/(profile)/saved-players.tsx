@@ -127,8 +127,6 @@ export default function SavedPlayersScreen() {
   const uid = user?.uid ?? null;
   const cap = savedCapFor(isPro);
   const reduceMotion = useReduceMotion();
-  const { openPicker, offerAfterSave, sheet: linkSheet } = useLinkPastGames(uid);
-
   const [players, setPlayers] = useState<SavedPlayer[]>([]);
   const reload = useCallback(() => {
     if (!uid) return;
@@ -142,6 +140,11 @@ export default function SavedPlayersScreen() {
   // [uid], so this runs on first focus and again on each refocus. (bug: stale list until
   // backing out and re-entering.)
   useFocusEffect(reload);
+
+  // A link or undo can rewrite a saved player's payment; re-read so the row badge follows.
+  const { openPicker, offerAfterSave, sheet: linkSheet } = useLinkPastGames(uid, {
+    onSavedChanged: reload,
+  });
 
   const listData = useMemo(() => buildSavedPlayersListData(players), [players]);
 

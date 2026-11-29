@@ -33,13 +33,16 @@ import { visibleHistoryIds } from '@/utils/tierLimits';
 interface PickerState {
   saved: SavedPlayer;
   groups: LinkGroup[];
-  livingIds: ReadonlySet<string> | null;
   open: boolean;
 }
 
 interface Prepared {
   groups: LinkGroup[];
-  livingIds: ReadonlySet<string> | null;
+}
+
+export interface UseLinkPastGamesOptions {
+  /** Called after a link wrote games and after an undo, so a screen can re-read saved players. */
+  onSavedChanged?: () => void;
 }
 
 export interface UseLinkPastGames {
@@ -70,7 +73,10 @@ function askPaymentConfirm(name: string): Promise<boolean> {
  * Entry points for linking past games to a saved player: the picker sheet and
  * the offer shown right after a new saved player is created.
  */
-export function useLinkPastGames(uid: string | null): UseLinkPastGames {
+export function useLinkPastGames(
+  uid: string | null,
+  options: UseLinkPastGamesOptions = {},
+): UseLinkPastGames {
   const { games, loading, remoteSettled, linkPastEntries, undoLinkPastEntries } = useGame();
   const { isPro } = useAuth();
   const { currency } = useCurrency();
@@ -81,6 +87,8 @@ export function useLinkPastGames(uid: string | null): UseLinkPastGames {
     games, loading, remoteSettled, isPro, linkPastEntries, undoLinkPastEntries,
   });
   latest.current = { games, loading, remoteSettled, isPro, linkPastEntries, undoLinkPastEntries };
+  const onSavedChangedRef = useRef(options.onSavedChanged);
+  onSavedChangedRef.current = options.onSavedChanged;
 
   const [picker, setPicker] = useState<PickerState | null>(null);
   const [busy, setBusy] = useState(false);
@@ -93,7 +101,7 @@ export function useLinkPastGames(uid: string | null): UseLinkPastGames {
       const { games: current, isPro: pro } = latest.current;
       const visible = pro ? null : visibleHistoryIds(current, false);
       const groups = orderForTarget(linkGroups(current, living, visible), saved.name);
-      return { groups, livingIds: living };
+      return { groups };
     },
     [uid],
   );
@@ -132,9 +140,11 @@ export function useLinkPastGames(uid: string | null): UseLinkPastGames {
         {
           text: 'Undo',
           onPress: () => {
-            performUndo(deps, outcome).catch(() =>
-              Alert.alert(ERROR_TITLE, 'Could not undo the link. Please try again.'),
-            );
+            performUndo(deps, outcome)
+              .then(() => onSavedChangedRef.current?.())
+              .catch(() =>
+                Alert.alert(ERROR_TITLE, 'Could not undo the link. Please try again.'),
+              );
           },
         },
         { text: 'OK' },
@@ -145,23 +155,27 @@ export function useLinkPastGames(uid: string | null): UseLinkPastGames {
 
   /** Returns true when the link call itself succeeded. */
   const runLink = useCallback(
-    async (
-      saved: SavedPlayer,
-      refs: EntryRef[],
-      livingIds: ReadonlySet<string> | null,
-    ): Promise<boolean> => {
-      const deps = makeDeps(livingIds);
+    async (saved: SavedPlayer, refs: EntryRef[]): Promise<boolean> => {
       let outcome: LinkOutcome;
+      let deps: LinkFlowDeps;
       try {
+        // Re-read the saved list at write time, not when the picker or offer opened.
+        const living = uid
+          ? livingIdsOrNull(await getSavedPlayers(uid), hasMergedRemote(uid))
+          : null;
+        deps = makeDeps(living);
         outcome = await performLink(deps, saved, refs);
       } catch {
         Alert.alert(ERROR_TITLE, LINK_ERROR);
         return false;
       }
-      if (outcome.linkedGames > 0) showLinked(saved, outcome, deps);
+      if (outcome.linkedGames > 0) {
+        showLinked(saved, outcome, deps);
+        onSavedChangedRef.current?.();
+      }
       return true;
     },
-    [makeDeps, showLinked],
+    [uid, makeDeps, showLinked],
   );
 
   const ready = () => !latest.current.loading && latest.current.remoteSettled;
@@ -174,7 +188,7 @@ export function useLinkPastGames(uid: string | null): UseLinkPastGames {
       }
       prepare(saved)
         .then(p => {
-          if (p) setPicker({ saved, groups: p.groups, livingIds: p.livingIds, open: true });
+          if (p) setPicker({ saved, groups: p.groups, open: true });
         })
         .catch(() => Alert.alert(ERROR_TITLE, LINK_ERROR));
     },
@@ -198,7 +212,7 @@ export function useLinkPastGames(uid: string | null): UseLinkPastGames {
               ...(opts.allowChoose
                 ? [{ text: 'Choose…', onPress: () => openPicker(saved) }]
                 : []),
-              { text: 'Link', onPress: () => { void runLink(saved, refs, p.livingIds); } },
+              { text: 'Link', onPress: () => { void runLink(saved, refs); } },
             ],
           );
         })
@@ -217,7 +231,7 @@ export function useLinkPastGames(uid: string | null): UseLinkPastGames {
       busyRef.current = true;
       setBusy(true);
       try {
-        const ok = await runLink(picker.saved, refs, picker.livingIds);
+        const ok = await runLink(picker.saved, refs);
         if (ok) close();
       } finally {
         busyRef.current = false;

@@ -16,6 +16,10 @@ export function createPickerHandoff<T>(os: string, open: (target: T) => void) {
         open(target);
       }
     },
+    /** Drop a pending target, e.g. when the stats sheet is reopened before its dismiss fired. */
+    reset(): void {
+      pending = null;
+    },
     /** Wire to the sheet's Modal onDismiss. A plain close has no pending target and opens nothing. */
     onDismiss(): void {
       const target = pending;

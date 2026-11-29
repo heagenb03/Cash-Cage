@@ -69,8 +69,9 @@ const flush = async () => {
 const lastSheetProps = () => mockSheet.mock.calls[mockSheet.mock.calls.length - 1][0];
 
 let hook!: UseLinkPastGames;
+const onSavedChanged = jest.fn();
 function Probe() {
-  hook = useLinkPastGames('uid1');
+  hook = useLinkPastGames('uid1', { onSavedChanged });
   return hook.sheet;
 }
 const mount = async () => {
@@ -277,5 +278,39 @@ describe('useLinkPastGames failures', () => {
     expect(title).toBe('Games linked');
     expect(message).toBe('Linked 1 game to Mike.');
     warn.mockRestore();
+  });
+});
+
+describe('useLinkPastGames re-reads at confirm', () => {
+  it('passes the saved list read at confirm, not the one from when the offer opened', async () => {
+    await mount();
+    hook.offerAfterSave(mike, { allowChoose: true });
+    await flush();
+    // Another saved player appears between the offer and the tap.
+    mockSaved.list = [mike, { id: 'sp_sam', name: 'Sam' }];
+    await press((lastAlert() as any)[2], 'Link');
+    const living = mockGame.linkPastEntries.mock.calls[0][2];
+    expect(living).toEqual(new Set(['sp_mike', 'sp_sam']));
+  });
+});
+
+describe('useLinkPastGames onSavedChanged', () => {
+  it('fires after a link that wrote games and after an undo', async () => {
+    await mount();
+    hook.offerAfterSave(mike, { allowChoose: true });
+    await flush();
+    await press((lastAlert() as any)[2], 'Link');
+    expect(onSavedChanged).toHaveBeenCalledTimes(1);
+    await press((lastAlert() as any)[2], 'Undo');
+    expect(onSavedChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not fire when nothing was written', async () => {
+    mockGame.linkPastEntries.mockResolvedValue({ savedPlayerId: 'sp_mike', changed: [], games: [] });
+    await mount();
+    hook.offerAfterSave(mike, { allowChoose: true });
+    await flush();
+    await press((lastAlert() as any)[2], 'Link');
+    expect(onSavedChanged).not.toHaveBeenCalled();
   });
 });

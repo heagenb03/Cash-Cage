@@ -28,6 +28,15 @@ describe('createPickerHandoff', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
+  it('a reset (sheet reopened) drops the pending target so the later dismiss opens nothing', () => {
+    const open = jest.fn();
+    const h = createPickerHandoff<string>('ios', open);
+    h.request('mike', () => {});
+    h.reset();
+    h.onDismiss();
+    expect(open).not.toHaveBeenCalled();
+  });
+
   it('on Android closes the sheet and opens right away; a later dismiss is a no-op', () => {
     const open = jest.fn();
     const close = jest.fn();
