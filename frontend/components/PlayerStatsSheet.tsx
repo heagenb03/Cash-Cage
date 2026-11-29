@@ -10,12 +10,20 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Text, View } from '@/components/Themed';
+import HudSectionHeader from '@/components/HudSectionHeader';
 import PlayerNetChart from '@/components/PlayerNetChart';
+import StatCard from '@/components/StatCard';
+import { StatTileGrid } from '@/components/StatTile';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { isStatLocked, StatId } from '@/utils/statGate';
 import { outcomeOf, PlayerGameRow, PlayerStats, Streak } from '@/utils/tableStats';
-import { formatShortDate } from '@/utils/formatUtils';
+import {
+  formatDayRange,
+  formatMonthYear,
+  formatShortDate,
+  netBalanceDisplay,
+} from '@/utils/formatUtils';
 
 const DASH = '—';
 const MUTED = 'rgba(255,255,255,0.5)';
@@ -40,53 +48,25 @@ const streakRange = (rows: PlayerGameRow[], s: Streak | null): string | undefine
   const end = s ? rows[s.endIndex] : undefined;
   const start = s ? rows[s.endIndex - s.length + 1] : undefined;
   if (!s || !end || !start) return undefined;
-  const last = formatDate(end.date);
-  if (s.length === 1) return last;
-  return `${formatDate(start.date)} – ${last}`;
+  return formatDayRange(start.date, end.date, DASH);
 };
-
-const gameContext = (r: PlayerGameRow | null): string | undefined =>
-  r ? `${formatDate(r.date)} · ${r.gameName}` : undefined;
 
 const outcomeColor = (net: number): string => {
   const o = outcomeOf(net);
   return o === 'up' ? Colors.dark.success : o === 'down' ? Colors.dark.danger : EVEN;
 };
 
-/** "Won 3 straight" / "Lost last game"; undefined with no current streak. */
-const streakPhrase = (s: Streak | null): string | undefined => {
-  if (!s) return undefined;
-  const verb = s.kind === 'up' ? 'Won' : 'Lost';
-  return s.length === 1 ? `${verb} last game` : `${verb} ${s.length} straight`;
-};
+const streakColor = (s: Streak | null): string | undefined =>
+  s ? (s.kind === 'up' ? Colors.dark.success : Colors.dark.danger) : undefined;
 
-function SectionLabel({ label }: { label: string }) {
-  return <Text style={styles.sectionLabel}>{label}</Text>;
-}
-
-function LedgerRow({
-  label,
-  value,
-  color,
-  context,
-}: {
-  label: string;
-  value: string;
-  color?: string;
-  context?: string;
-}) {
+function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <View style={styles.ledgerRow}>
-      <View style={styles.ledgerLeft}>
-        <Text style={styles.ledgerLabel}>{label}</Text>
-        {context ? (
-          <Text style={styles.ledgerContext} numberOfLines={1}>
-            {context}
-          </Text>
-        ) : null}
+    <>
+      <View style={styles.section}>
+        <HudSectionHeader label={label} centered />
       </View>
-      <Text style={[styles.ledgerValue, color ? { color } : null]}>{value}</Text>
-    </View>
+      {children}
+    </>
   );
 }
 
@@ -103,24 +83,21 @@ export default function PlayerStatsSheet({
   const lastShown = useRef({ name: nameProp, stats: statsProp });
   if (visible) lastShown.current = { name: nameProp, stats: statsProp };
   const { name, stats } = visible ? { name: nameProp, stats: statsProp } : lastShown.current;
-  const { formatAmount } = useCurrency();
+  const { formatAmount, formatAmountCompact, meta } = useCurrency();
   const { width } = useWindowDimensions();
   const show = (id: StatId) => !isStatLocked(id, isPro);
 
-  const money = (n: number | null | undefined): string =>
-    n == null ? DASH : formatAmount(n);
   const played = !!stats && stats.games > 0;
   const rowsNewestFirst = stats ? [...stats.rows].reverse() : [];
   const streak = stats?.currentStreak ?? null;
-  const streakColor = streak
-    ? streak.kind === 'up'
-      ? Colors.dark.success
-      : Colors.dark.danger
-    : undefined;
-  const streakPart = streakPhrase(streak);
-  const winPct = stats?.winRate != null ? Math.round(stats.winRate * 100) : null;
-  const winPart =
-    winPct == null ? undefined : streakPart ? ` · wins ${winPct}%` : `Wins ${winPct}%`;
+  const first = stats?.rows[0];
+  const subline = stats
+    ? `${stats.games} ${stats.games === 1 ? 'game' : 'games'}${
+        first ? ` · since ${formatMonthYear(first.date, meta.locale)}` : ''
+      }`
+    : '';
+  const hotStreak = stats?.longestWinStreak ?? null;
+  const coldStreak = stats?.longestLossStreak ?? null;
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
@@ -154,81 +131,101 @@ export default function PlayerStatsSheet({
                 <Text style={styles.empty}>No completed games yet</Text>
               ) : (
                 <>
+                  <Text style={styles.subline}>{subline}</Text>
+
                   {show('sheet.chart') && (
                     <PlayerNetChart rows={stats.rows} width={Math.max(0, width - H_PAD * 2)} />
                   )}
 
-                  {show('sheet.summary') && (streakPart || winPart) ? (
-                    <Text style={styles.summary}>
-                      {streakPart ? <Text style={{ color: streakColor }}>{streakPart}</Text> : null}
-                      {winPart ?? null}
-                    </Text>
-                  ) : null}
+                  {show('sheet.summary') && (
+                    <View style={styles.tiles}>
+                      <StatTileGrid
+                        width={width - H_PAD * 2}
+                        tiles={[
+                          {
+                            key: 'win',
+                            label: 'WIN RATE',
+                            value:
+                              stats.winRate != null ? `${Math.round(stats.winRate * 100)}%` : DASH,
+                          },
+                          {
+                            key: 'streak',
+                            label: 'STREAK',
+                            value: formatStreak(streak),
+                            valueColor: streakColor(streak),
+                          },
+                          {
+                            key: 'avg',
+                            label: 'AVG NIGHT',
+                            value:
+                              stats.avgNet != null
+                                ? netBalanceDisplay(stats.avgNet, formatAmountCompact)
+                                : DASH,
+                            valueColor:
+                              stats.avgNet != null ? outcomeColor(stats.avgNet) : undefined,
+                          },
+                        ]}
+                      />
+                    </View>
+                  )}
 
                   {show('sheet.averages') && (
-                    <>
-                      <SectionLabel label="Nights" />
-                      <LedgerRow
-                        label="Biggest night"
-                        value={money(stats.biggestWin?.net)}
-                        color={stats.biggestWin ? Colors.dark.success : undefined}
-                        context={gameContext(stats.biggestWin)}
-                      />
-                      <LedgerRow
-                        label="Worst night"
-                        value={money(stats.biggestLoss?.net)}
-                        color={stats.biggestLoss ? Colors.dark.danger : undefined}
-                        context={gameContext(stats.biggestLoss)}
-                      />
-                    </>
+                    <Section label="Nights">
+                      {stats.biggestWin ? (
+                        <StatCard
+                          label="BIGGEST NIGHT"
+                          value={formatAmount(stats.biggestWin.net)}
+                          valueColor={Colors.dark.success}
+                          title={stats.biggestWin.gameName}
+                          detail={formatDate(stats.biggestWin.date)}
+                        />
+                      ) : (
+                        <StatCard label="BIGGEST NIGHT" value={DASH} />
+                      )}
+                      {stats.biggestLoss ? (
+                        <StatCard
+                          label="WORST NIGHT"
+                          value={formatAmount(stats.biggestLoss.net)}
+                          valueColor={Colors.dark.danger}
+                          title={stats.biggestLoss.gameName}
+                          detail={formatDate(stats.biggestLoss.date)}
+                        />
+                      ) : (
+                        <StatCard label="WORST NIGHT" value={DASH} />
+                      )}
+                      {stats.avgBuyIn != null ? (
+                        <StatCard
+                          label="AVG BUY-IN"
+                          value={formatAmount(stats.avgBuyIn)}
+                          detail={`${formatAmount(
+                            stats.rows.reduce((sum, r) => sum + r.buyIn, 0),
+                          )} total`}
+                        />
+                      ) : (
+                        <StatCard label="AVG BUY-IN" value={DASH} />
+                      )}
+                    </Section>
                   )}
 
                   {show('sheet.streaks') && (
-                    <>
-                      <SectionLabel label="Streaks" />
-                      <LedgerRow
-                        label="Hot streak"
-                        value={formatStreak(stats.longestWinStreak)}
-                        color={stats.longestWinStreak ? Colors.dark.success : undefined}
-                        context={streakRange(stats.rows, stats.longestWinStreak)}
+                    <Section label="Streaks">
+                      <StatCard
+                        label="HOT STREAK"
+                        value={formatStreak(hotStreak)}
+                        valueColor={hotStreak ? Colors.dark.success : undefined}
+                        detail={streakRange(stats.rows, hotStreak)}
                       />
-                      <LedgerRow
-                        label="Cold streak"
-                        value={formatStreak(stats.longestLossStreak)}
-                        color={stats.longestLossStreak ? Colors.dark.danger : undefined}
-                        context={streakRange(stats.rows, stats.longestLossStreak)}
+                      <StatCard
+                        label="COLD STREAK"
+                        value={formatStreak(coldStreak)}
+                        valueColor={coldStreak ? Colors.dark.danger : undefined}
+                        detail={streakRange(stats.rows, coldStreak)}
                       />
-                    </>
-                  )}
-
-                  {show('sheet.averages') && (
-                    <>
-                      <SectionLabel label="Averages" />
-                      <LedgerRow
-                        label="Avg night"
-                        value={money(stats.avgNet)}
-                        color={stats.avgNet != null ? outcomeColor(stats.avgNet) : undefined}
-                        context={
-                          stats.avgNet != null
-                            ? `across ${stats.games} ${stats.games === 1 ? 'game' : 'games'}`
-                            : undefined
-                        }
-                      />
-                      <LedgerRow
-                        label="Avg buy-in"
-                        value={money(stats.avgBuyIn)}
-                        context={
-                          stats.avgBuyIn != null
-                            ? `${formatAmount(stats.rows.reduce((sum, r) => sum + r.buyIn, 0))} total`
-                            : undefined
-                        }
-                      />
-                    </>
+                    </Section>
                   )}
 
                   {show('sheet.history') && (
-                    <>
-                      <SectionLabel label="Game history" />
+                    <Section label="Game history">
                       {rowsNewestFirst.map((r) => (
                         <View key={r.gameId} style={styles.historyRow}>
                           <View style={styles.historyLeft}>
@@ -242,12 +239,8 @@ export default function PlayerStatsSheet({
                           </Text>
                         </View>
                       ))}
-                    </>
+                    </Section>
                   )}
-
-                  <Text style={styles.lastPlayed}>
-                    {`Last played ${stats.lastPlayed ? formatDate(stats.lastPlayed) : DASH}`}
-                  </Text>
                 </>
               )}
             </ScrollView>
@@ -277,36 +270,12 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: 'bold',
     color: '#FFFFFF',
-    marginBottom: 16,
+    marginBottom: 2,
     backgroundColor: 'transparent',
   },
-  summary: { fontSize: 15, color: MUTED, marginTop: 16, backgroundColor: 'transparent' },
-  sectionLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.8)',
-    marginTop: 24,
-    marginBottom: 4,
-    backgroundColor: 'transparent',
-  },
-  ledgerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#242424',
-    backgroundColor: 'transparent',
-  },
-  ledgerLeft: { flex: 1, marginRight: 12, backgroundColor: 'transparent' },
-  ledgerLabel: { fontSize: 14, color: MUTED, backgroundColor: 'transparent' },
-  ledgerContext: { fontSize: 12, color: MUTED, marginTop: 2, backgroundColor: 'transparent' },
-  ledgerValue: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.92)',
-    backgroundColor: 'transparent',
-  },
+  subline: { fontSize: 13, color: MUTED, marginBottom: 20, backgroundColor: 'transparent' },
+  tiles: { marginTop: 16, backgroundColor: 'transparent' },
+  section: { marginTop: 24, backgroundColor: 'transparent' },
   historyRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -321,10 +290,4 @@ const styles = StyleSheet.create({
   historyDate: { fontSize: 12, color: MUTED, marginTop: 2, backgroundColor: 'transparent' },
   historyNet: { fontSize: 14, fontWeight: '600', backgroundColor: 'transparent' },
   empty: { fontSize: 14, color: MUTED, paddingVertical: 8, backgroundColor: 'transparent' },
-  lastPlayed: {
-    fontSize: 12,
-    color: MUTED,
-    marginTop: 24,
-    backgroundColor: 'transparent',
-  },
 });
