@@ -5,6 +5,7 @@ import { getAdmin } from './lib/admin.mjs';
 import { resolveQaUid, QA_EMAIL, UsageError } from './lib/lock.mjs';
 import { tierFields, parseDays, DELETE } from './lib/tier.mjs';
 import { buildFixture, toFirestoreGame } from './lib/fixtures.mjs';
+import { wipeDevice } from './lib/deviceStorage.mjs';
 
 const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v ?? null);
 
@@ -85,7 +86,52 @@ async function seed(ctx, [name]) {
   return { seeded: name, gamesWritten: games.length, savedPlayersMerged: savedPlayers.length, ...(await status(ctx)) };
 }
 
+const log = (msg) => process.stderr.write(`wipe: ${msg}\n`);
+
+async function wipe(ctx) {
+  const { db, uid, FieldValue } = ctx;
+  const userRef = db.collection('users').doc(uid);
+  const steps = [
+    [
+      'firestore games',
+      async () => {
+        const snap = await userRef.collection('games').get();
+        for (let i = 0; i < snap.docs.length; i += 400) {
+          const batch = db.batch();
+          for (const d of snap.docs.slice(i, i + 400)) batch.delete(d.ref);
+          await batch.commit();
+        }
+        log(`deleted ${snap.size} game docs`);
+      },
+    ],
+    ['firestore saved players', async () => userRef.collection('savedPlayers').doc('list').delete()],
+    [
+      'firestore prefs',
+      async () =>
+        userRef.update({
+          currency: 'USD',
+          defaultCashUnit: FieldValue.delete(),
+          defaultSettlementMode: FieldValue.delete(),
+          defaultTolerance: FieldValue.delete(),
+          defaultBuyIn: FieldValue.delete(),
+        }),
+    ],
+    // Last: with Firestore empty, a device copy left behind would re-upload, so this must not fail quietly.
+    ['device storage', async () => wipeDevice(uid, { log })],
+  ];
+  for (const [name, run] of steps) {
+    log(name);
+    try {
+      await run();
+    } catch (err) {
+      throw new Error(`wipe failed at ${name}; rerun wipe. Cause: ${err?.message ?? err}`);
+    }
+  }
+  return { wiped: true, ...(await status(ctx)) };
+}
+
 const COMMANDS = {
+  wipe: async (ctx) => wipe(ctx),
   seed: async (ctx, args) => seed(ctx, args),
   status: async (ctx) => status(ctx),
   tier: async (ctx, args) => tier(ctx, args),
