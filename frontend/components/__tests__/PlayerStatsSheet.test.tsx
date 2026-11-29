@@ -5,10 +5,14 @@ import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
 
 // react-native-web's Modal renders through a portal, which react-test-renderer
 // cannot see; render its children inline instead.
+const mockModalProps = jest.fn();
 jest.mock('react-native-web/dist/exports/Modal', () => ({
   __esModule: true,
   // Always render children: the real Modal keeps them mounted while it slides out.
-  default: ({ children }: any) => children,
+  default: (props: any) => {
+    mockModalProps(props);
+    return props.children;
+  },
 }));
 // Pin the window width: the jest default made the chart-width assertion pass with or without the card inset.
 jest.mock('react-native-web/dist/exports/useWindowDimensions', () => ({
@@ -363,6 +367,17 @@ describe('PlayerStatsSheet', () => {
       await update(tree, { visible: true, name: 'Casey', stats: playerStats([], 'sp_c', 'USD') });
       expect(texts(tree.toJSON())).toEqual(['Casey', 'No completed games yet']);
     });
+  });
+
+  it('forwards onDismiss to the Modal', async () => {
+    const onDismiss = jest.fn();
+    await act(async () => {
+      TestRenderer.create(
+        <PlayerStatsSheet visible onClose={() => {}} name="Alex" stats={base} isPro onDismiss={onDismiss} />,
+      );
+    });
+    const last = mockModalProps.mock.calls[mockModalProps.mock.calls.length - 1][0];
+    expect(last.onDismiss).toBe(onDismiss);
   });
 
   describe('Link past games row', () => {

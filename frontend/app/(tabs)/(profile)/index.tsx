@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Text, View } from '@/components/Themed';
@@ -23,6 +23,7 @@ import TableLeaderboard from '@/components/TableLeaderboard';
 import TablePotChart, { TablePotChartPlaceholder } from '@/components/TablePotChart';
 import PlayerStatsSheet from '@/components/PlayerStatsSheet';
 import { useLinkPastGames } from '@/hooks/useLinkPastGames';
+import { createPickerHandoff } from '@/utils/linkPickerHandoff';
 import ShowAllLink from '@/components/ShowAllLink';
 import {
   LEADERBOARD_PREVIEW,
@@ -186,12 +187,18 @@ export default function AccountScreen() {
     LEADERBOARD_PREVIEW,
   );
 
-  // Close the stats sheet first, then open the picker: two stacked Modals misbehave on iOS.
+  // Close the stats sheet first, then open the picker: two stacked Modals misbehave on iOS,
+  // so there the picker waits for the sheet's onDismiss (see createPickerHandoff).
+  const openPickerRef = useRef(openPicker);
+  openPickerRef.current = openPicker;
+  const handoffRef = useRef<ReturnType<typeof createPickerHandoff<SavedPlayer>> | null>(null);
+  if (!handoffRef.current) {
+    handoffRef.current = createPickerHandoff<SavedPlayer>(Platform.OS, (t) => openPickerRef.current(t));
+  }
   const handleLinkPastGames = () => {
     const target = savedPlayers.find((p) => p.id === selectedId);
     if (!target) return;
-    setSelectedId(null);
-    openPicker(target);
+    handoffRef.current?.request(target, () => setSelectedId(null));
   };
 
   const selectedName = selectedId
@@ -312,6 +319,7 @@ export default function AccountScreen() {
         stats={selectedId ? view.statsById[selectedId] ?? null : null}
         isPro={isPro}
         onLinkPastGames={handleLinkPastGames}
+        onDismiss={() => handoffRef.current?.onDismiss()}
       />
       {linkSheet}
 

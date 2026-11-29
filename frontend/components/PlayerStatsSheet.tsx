@@ -39,6 +39,8 @@ interface PlayerStatsSheetProps {
   isPro: boolean;
   /** Opens the link-past-games picker for this player. The row shows only when passed. */
   onLinkPastGames?: () => void;
+  /** Forwarded to the Modal; RN fires it on iOS only, once the slide-out has finished. */
+  onDismiss?: () => void;
 }
 
 const formatDate = (d: Date): string => formatShortDate(d, DASH);
@@ -80,6 +82,7 @@ export default function PlayerStatsSheet({
   stats: statsProp,
   isPro,
   onLinkPastGames,
+  onDismiss,
 }: PlayerStatsSheetProps) {
   // The Modal keeps its children mounted while it slides out, but callers clear
   // name/stats the moment they close it. Remember what was shown while visible
@@ -104,7 +107,7 @@ export default function PlayerStatsSheet({
   const coldStreak = stats?.longestLossStreak ?? null;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose} onDismiss={onDismiss}>
       <GestureHandlerRootView style={{ flex: 1 }}>
         <View style={styles.overlay}>
           <Pressable
