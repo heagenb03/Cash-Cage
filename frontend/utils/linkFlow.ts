@@ -1,0 +1,92 @@
+import type { Game, PaymentCarrier } from '@/types/game';
+import type { SavedPlayer } from '@/services/savedPlayersService';
+import type { LinkReceipt } from '@/services/syncService';
+import { distinctGameCount, latestPaymentAmong, type EntryRef } from './linkPastGames';
+import {
+  paymentWriteBackAction,
+  paymentWriteBackPatch,
+  samePaymentSet,
+} from './paymentMethods';
+
+export interface LinkFlowDeps {
+  link: (savedPlayerId: string, refs: EntryRef[]) => Promise<LinkReceipt>;
+  undo: (receipt: LinkReceipt) => Promise<unknown>;
+  games: () => Game[];
+  getSaved: (id: string) => Promise<SavedPlayer | undefined>;
+  updateSaved: (id: string, patch: PaymentCarrier) => Promise<unknown>;
+  confirmPayment: (name: string) => Promise<boolean>;
+}
+
+export interface LinkOutcome {
+  receipt: LinkReceipt;
+  linkedGames: number;
+  paymentBefore: PaymentCarrier | undefined;
+  paymentWritten: PaymentCarrier | undefined;
+}
+
+/**
+ * Link the refs, then carry the newest linked entry's payment onto the saved
+ * player (silently, or after a confirm when it would replace something).
+ * Saved payment is never written into games.
+ */
+export async function performLink(
+  deps: LinkFlowDeps,
+  saved: SavedPlayer,
+  refs: EntryRef[],
+): Promise<LinkOutcome> {
+  const receipt = await deps.link(saved.id, refs);
+  const changedRefs = receipt.changed.map(c => c.ref);
+  const outcome: LinkOutcome = {
+    receipt,
+    linkedGames: distinctGameCount(changedRefs),
+    paymentBefore: undefined,
+    paymentWritten: undefined,
+  };
+  if (changedRefs.length === 0) return outcome;
+
+  const source = latestPaymentAmong(deps.games(), changedRefs);
+  if (!source) return outcome;
+
+  const action = paymentWriteBackAction(saved, source);
+  if (action === 'skip') return outcome;
+  if (action === 'confirm' && !(await deps.confirmPayment(saved.name))) return outcome;
+
+  const before: PaymentCarrier =
+    saved.methods || saved.defaultMethod
+      ? { methods: saved.methods, defaultMethod: saved.defaultMethod }
+      : {};
+  await deps.updateSaved(saved.id, paymentWriteBackPatch(source));
+  return { ...outcome, paymentBefore: before, paymentWritten: source };
+}
+
+/** Undo the link; restore the saved payment only if it is still what the link wrote. */
+export async function performUndo(deps: LinkFlowDeps, outcome: LinkOutcome): Promise<void> {
+  await deps.undo(outcome.receipt);
+  if (!outcome.paymentWritten) return;
+  const id = outcome.receipt.savedPlayerId;
+  const current = await deps.getSaved(id);
+  if (!current || !samePaymentSet(current, outcome.paymentWritten)) return;
+  await deps.updateSaved(id, paymentWriteBackPatch(outcome.paymentBefore ?? {}));
+}
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
+
+export function offerMessage(name: string, n: number): string {
+  return `${name} has ${n} past ${plural(n, 'game', 'games')}. Link ${plural(n, 'it', 'them')}?`;
+}
+
+export function linkedMessage(name: string, n: number): string {
+  return `Linked ${n} ${plural(n, 'game', 'games')} to ${name}.`;
+}
+
+export function paymentConfirmMessage(name: string): string {
+  return `Also update ${name}'s saved payment for next time?`;
+}
+
+export function linkButtonLabel(n: number): string {
+  return `Link ${n} ${plural(n, 'game', 'games')}`;
+}
+
+export function olderGamesLabel(k: number): string {
+  return `+${k} older ${plural(k, 'game', 'games')}`;
+}
