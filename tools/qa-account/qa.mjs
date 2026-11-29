@@ -8,16 +8,18 @@ import { tierFields, parseDays, DELETE } from './lib/tier.mjs';
 import { buildFixture, toFirestoreGame } from './lib/fixtures.mjs';
 import { wipeDevice, preflightDevice } from './lib/deviceStorage.mjs';
 import { runWipe, wipeUserDocUpdate } from './lib/wipe.mjs';
+import { sharedGamesQuery, deleteSharedGamesForOwner } from './lib/sharedGames.mjs';
 
 const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v ?? null);
 
 async function status(ctx) {
   const { db, uid } = ctx;
   const userRef = db.collection('users').doc(uid);
-  const [userSnap, gamesAgg, savedSnap] = await Promise.all([
+  const [userSnap, gamesAgg, savedSnap, sharedAgg] = await Promise.all([
     userRef.get(),
     userRef.collection('games').count().get(),
     userRef.collection('savedPlayers').doc('list').get(),
+    sharedGamesQuery(db, uid).count().get(),
   ]);
   const u = userSnap.data() ?? {};
   const saved = savedSnap.exists ? savedSnap.data()?.players ?? [] : [];
@@ -30,6 +32,7 @@ async function status(ctx) {
     currency: u.currency ?? null,
     games: gamesAgg.data().count,
     savedPlayers: saved.length,
+    sharedGames: sharedAgg.data().count,
   };
 }
 
@@ -108,6 +111,10 @@ async function wipe(ctx) {
         log(`deleted ${snap.size} game docs`);
       },
     ],
+    [
+      'firestore shared games',
+      async () => log(`deleted ${await deleteSharedGamesForOwner(db, uid)} share docs`),
+    ],
     ['firestore saved players', async () => userRef.collection('savedPlayers').doc('list').delete()],
     [
       'firestore prefs',
@@ -123,8 +130,11 @@ async function wipe(ctx) {
     // The app could have flushed a pending save between the preflight's force-stop and the deletes.
     verify: async () => {
       final = await status(ctx);
-      if (final.games !== 0 || final.savedPlayers !== 0) {
-        throw new Error(`Firestore still has ${final.games} games and ${final.savedPlayers} saved players`);
+      if (final.games !== 0 || final.savedPlayers !== 0 || final.sharedGames !== 0) {
+        throw new Error(
+          `Firestore still has ${final.games} games, ${final.savedPlayers} saved players and ` +
+            `${final.sharedGames} share docs`,
+        );
       }
     },
   });
