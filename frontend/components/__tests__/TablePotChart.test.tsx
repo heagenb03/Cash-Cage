@@ -1,0 +1,301 @@
+import React from 'react';
+import { Pressable, StyleSheet } from 'react-native';
+import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
+
+(global as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock('react-native-svg', () => {
+  const R = require('react');
+  const mk = (n: string) => (p: any) => R.createElement(n, p, p.children);
+  return {
+    __esModule: true,
+    default: mk('Svg'),
+    Svg: mk('Svg'),
+    Path: mk('Path'),
+    Line: mk('Line'),
+    Rect: mk('Rect'),
+    Circle: mk('Circle'),
+  };
+});
+
+const mockRec: { pan: any; tap: any } = { pan: null, tap: null };
+jest.mock('react-native-gesture-handler', () => {
+  const R = require('react');
+  const chain = (kind: 'pan' | 'tap') => {
+    const g: any = { config: {}, cb: {} };
+    const cfg = (name: string) => (...args: any[]) => {
+      g.config[name] = args;
+      return g;
+    };
+    const cb = (name: string) => (fn: any) => {
+      g.cb[name] = fn;
+      return g;
+    };
+    for (const k of ['runOnJS', 'activeOffsetX', 'failOffsetY', 'maxDistance']) g[k] = cfg(k);
+    for (const k of ['onBegin', 'onStart', 'onUpdate', 'onFinalize', 'onEnd']) g[k] = cb(k);
+    mockRec[kind] = g;
+    return g;
+  };
+  return {
+    Gesture: {
+      Pan: () => chain('pan'),
+      Tap: () => chain('tap'),
+      Race: (...g: any[]) => ({ race: g }),
+    },
+    GestureDetector: ({ children }: any) => R.createElement(R.Fragment, null, children),
+    GestureHandlerRootView: 'View',
+  };
+});
+
+jest.mock('@/contexts/CurrencyContext', () => ({
+  useCurrency: () => ({
+    formatAmount: (n: number) => '$' + n,
+    formatAmountCompact: (n: number) => '$' + n,
+    meta: { locale: 'en-US' },
+  }),
+}));
+
+import TablePotChart from '@/components/TablePotChart';
+import { Text, View } from '@/components/Themed';
+import { PAD } from '@/utils/netChart';
+import { PotRow } from '@/utils/tableStats';
+
+const row = (i: number, pot: number, players = 5, date = new Date(2025, i, 10)): PotRow => ({
+  gameId: `g${i}`,
+  date,
+  name: `Game ${i + 1}`,
+  players,
+  pot,
+});
+const rows3 = [row(0, 100), row(1, 200), row(2, 300)];
+const NOW = new Date(2025, 9, 1);
+const WIDTH = 348; // plot 336, slot 112 for 3 games
+const slotCenter = (i: number, n: number, width = WIDTH) => PAD + ((width - 2 * PAD) / n) * (i + 0.5);
+
+const render = (rows = rows3, onViewGame: (id: string) => void = () => {}, width = WIDTH): ReactTestRenderer => {
+  let r!: ReactTestRenderer;
+  act(() => {
+    r = TestRenderer.create(<TablePotChart rows={rows} width={width} onViewGame={onViewGame} now={NOW} />);
+  });
+  return r;
+};
+
+const texts = (node: any, out: string[] = []): string[] => {
+  if (node == null) return out;
+  if (typeof node === 'string') {
+    out.push(node);
+    return out;
+  }
+  if (Array.isArray(node)) {
+    node.forEach((c) => texts(c, out));
+    return out;
+  }
+  if (node.children) node.children.forEach((c: any) => texts(c, out));
+  return out;
+};
+const all = (r: ReactTestRenderer): string[] => texts(r.toJSON());
+const has = (r: ReactTestRenderer, s: string): boolean => all(r).some((t) => t === s);
+const caption = (r: ReactTestRenderer): string =>
+  r.root
+    .findAll((n: any) => n.props.testID === 'pot-caption')[0]
+    .findAllByType(Text)
+    .map((t) => t.props.children)
+    .join('');
+const captionBox = (r: ReactTestRenderer) => r.root.findAll((n: any) => n.props.testID === 'pot-caption')[0];
+const buttons = (r: ReactTestRenderer) => r.root.findAllByType(Pressable);
+const rangeButtons = (r: ReactTestRenderer) =>
+  buttons(r).filter((b: any) => b.props.accessibilityLabel === undefined);
+const viewBtn = (r: ReactTestRenderer) =>
+  buttons(r).filter((b: any) => typeof b.props.accessibilityLabel === 'string')[0];
+const bars = (r: ReactTestRenderer) => r.root.findAllByType('Rect' as any);
+const pan = (name: 'onStart' | 'onUpdate' | 'onFinalize', x = 0) =>
+  act(() => {
+    mockRec.pan.cb[name]({ x });
+  });
+const tapAt = (x: number) =>
+  act(() => {
+    mockRec.tap.cb.onEnd({ x });
+  });
+const plotNode = (r: ReactTestRenderer) =>
+  r.root.findAll(
+    (n: any) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith('Pot per game'),
+  )[0];
+
+describe('TablePotChart', () => {
+  it('renders nothing with no rows', () => {
+    expect(render([]).toJSON()).toBeNull();
+  });
+
+  it('idle: headline is the window total with "tracked", caption "N games · span"', () => {
+    const r = render();
+    expect(has(r, '$600')).toBe(true);
+    expect(has(r, 'tracked')).toBe(true);
+    expect(caption(r)).toBe('3 games · Jan 2025 – Mar 2025');
+  });
+
+  it('average line label shows the window average', () => {
+    expect(has(render(), 'avg $200')).toBe(true);
+  });
+
+  it('one game: one bar, no range buttons, no average label, caption "1 game · <date>"', () => {
+    const r = render([row(0, 150)]);
+    expect(bars(r)).toHaveLength(1);
+    expect(buttons(r)).toHaveLength(0);
+    expect(all(r).some((t) => t.startsWith('avg'))).toBe(false);
+    expect(r.root.findAllByType('Line' as any)).toHaveLength(0);
+    expect(caption(r)).toBe('1 game · Jan 10, 2025');
+  });
+
+  it('tap selects: headline is that pot with "pot", caption date · name · N players, View game shows', () => {
+    const r = render();
+    tapAt(slotCenter(1, 3));
+    expect(has(r, '$200')).toBe(true);
+    expect(has(r, 'pot')).toBe(true);
+    expect(has(r, 'tracked')).toBe(false);
+    expect(caption(r)).toBe('Feb 10, 2025 · Game 2 · 5 playersView game ›');
+    expect(viewBtn(r).props.accessibilityRole).toBe('button');
+    expect(viewBtn(r).props.accessibilityLabel).toBe('View Game 2');
+  });
+
+  it('selected bar is full opacity and the others are dimmed', () => {
+    const r = render();
+    expect(bars(r).map((b: any) => b.props.opacity)).toEqual([0.85, 0.85, 0.85]);
+    tapAt(slotCenter(1, 3));
+    expect(bars(r).map((b: any) => b.props.opacity)).toEqual([0.35, 1, 0.35]);
+  });
+
+  it('the next tap clears the selection', () => {
+    const r = render();
+    tapAt(slotCenter(1, 3));
+    tapAt(slotCenter(2, 3));
+    expect(has(r, '$600')).toBe(true);
+    expect(has(r, 'tracked')).toBe(true);
+    expect(all(r).includes('View game ›')).toBe(false);
+  });
+
+  it('pan scrubs and clears on release; a plain tap\'s pan finalize keeps the tap selection', () => {
+    const r = render();
+    pan('onStart', slotCenter(0, 3));
+    expect(has(r, '$100')).toBe(true);
+    pan('onUpdate', slotCenter(2, 3));
+    expect(has(r, '$300')).toBe(true);
+    pan('onFinalize');
+    expect(has(r, '$600')).toBe(true);
+    tapAt(slotCenter(1, 3));
+    pan('onFinalize');
+    expect(has(r, '$200')).toBe(true);
+  });
+
+  it('pan and tap are configured like PlayerNetChart', () => {
+    render();
+    expect(mockRec.pan.config.activeOffsetX).toEqual([[-8, 8]]);
+    expect(mockRec.pan.config.failOffsetY).toEqual([[-12, 12]]);
+    expect(mockRec.pan.config.runOnJS).toEqual([true]);
+    expect(mockRec.pan.cb.onBegin).toBeUndefined();
+    expect(mockRec.tap.config.maxDistance).toEqual([10]);
+    expect(mockRec.tap.config.runOnJS).toEqual([true]);
+  });
+
+  it('View game calls onViewGame with the selected gameId', () => {
+    const onView = jest.fn();
+    const r = render(rows3, onView);
+    tapAt(slotCenter(2, 3));
+    act(() => {
+      viewBtn(r).props.onPress();
+    });
+    expect(onView).toHaveBeenCalledWith('g2');
+  });
+
+  it('changing range clears the selection; Last 10 headline is the last 10 pots\' sum', () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => row(i, (i + 1) * 10, 4, new Date(2024, 9 + i, 14)));
+    const r = render(twelve);
+    expect(has(r, '$780')).toBe(true);
+    tapAt(slotCenter(4, 12));
+    expect(has(r, 'pot')).toBe(true);
+    act(() => {
+      rangeButtons(r)[0].props.onPress();
+    });
+    expect(has(r, 'tracked')).toBe(true);
+    // pots 30..120 = 750
+    expect(has(r, '$750')).toBe(true);
+  });
+
+  it('an emptied range falls back to All', () => {
+    const rows = Array.from({ length: 3 }, (_, i) => row(i, 100, 4, new Date(2025, i, 14)));
+    let r!: ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(<TablePotChart rows={rows} width={WIDTH} onViewGame={() => {}} now={NOW} />);
+    });
+    act(() => {
+      rangeButtons(r)[1].props.onPress(); // 1 year
+    });
+    const old = rows.map((x, i) => ({ ...x, date: new Date(2015, i, 14) }));
+    expect(() => {
+      act(() => {
+        r.update(<TablePotChart rows={old} width={WIDTH} onViewGame={() => {}} now={NOW} />);
+      });
+    }).not.toThrow();
+    expect(caption(r)).toBe('3 games · Jan 2015 – Mar 2015');
+    expect(has(r, '$300')).toBe(true);
+  });
+
+  it('selection clears when the selected game leaves rows', () => {
+    let r!: ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(<TablePotChart rows={rows3} width={WIDTH} onViewGame={() => {}} now={NOW} />);
+    });
+    tapAt(slotCenter(2, 3));
+    expect(has(r, '$300')).toBe(true);
+    act(() => {
+      r.update(<TablePotChart rows={rows3.slice(0, 2)} width={WIDTH} onViewGame={() => {}} now={NOW} />);
+    });
+    expect(has(r, 'tracked')).toBe(true);
+    expect(has(r, 'pot')).toBe(false);
+    expect(all(r).includes('View game ›')).toBe(false);
+  });
+
+  it('300 rows on All: bars render at least 1.5 wide and a tap at the right edge selects the last game', () => {
+    const many = Array.from({ length: 300 }, (_, i) => row(i, 50 + (i % 7), 6, new Date(2024, 0, 1 + i)));
+    const r = render(many);
+    expect(bars(r)).toHaveLength(300);
+    bars(r).forEach((b: any) => expect(b.props.width).toBeGreaterThanOrEqual(1.5));
+    tapAt(WIDTH);
+    expect(caption(r).startsWith('Oct 26, 2024 · Game 300')).toBe(true);
+    tapAt(0); // clears
+    tapAt(-5);
+    expect(caption(r).includes('Game 1 ·')).toBe(true);
+  });
+
+  it('"1 player" singular in the selected caption', () => {
+    const r = render([row(0, 100, 1), row(1, 200, 3)]);
+    tapAt(slotCenter(0, 2));
+    expect(caption(r)).toContain('· 1 player');
+    expect(caption(r)).not.toContain('1 players');
+  });
+
+  it('the caption row keeps its height and the name truncates while View game never does', () => {
+    const long = [row(0, 100, 4), { ...row(1, 200, 4), name: 'N'.repeat(60) }];
+    const r = render(long);
+    const before = StyleSheet.flatten(captionBox(r).props.style).height;
+    tapAt(slotCenter(1, 2));
+    expect(StyleSheet.flatten(captionBox(r).props.style).height).toBe(before);
+    const name = captionBox(r).findAllByType(Text).find((t) => t.props.children === 'N'.repeat(60))!;
+    expect(name.props.numberOfLines).toBe(1);
+    expect(viewBtn(r).findAllByType(Text)[0].props.numberOfLines).toBeUndefined();
+  });
+
+  it('no inner view paints a background', () => {
+    const r = render();
+    tapAt(slotCenter(1, 3));
+    const inner = r.root.findAllByType(View).slice(1);
+    expect(inner.length).toBeGreaterThan(0);
+    inner.forEach((v) => expect(StyleSheet.flatten(v.props.style).backgroundColor).toBe('transparent'));
+  });
+
+  it('plot accessibilityLabel names count, span, total and average', () => {
+    const r = render();
+    expect(plotNode(r).props.accessibilityLabel).toBe(
+      'Pot per game, 3 games, from Jan 2025 to Mar 2025, total $600, average $200',
+    );
+  });
+});

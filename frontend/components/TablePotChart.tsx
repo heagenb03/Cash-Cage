@@ -1,0 +1,225 @@
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { Pressable, StyleSheet } from 'react-native';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Svg, { Line, Rect } from 'react-native-svg';
+
+import { Text, View } from '@/components/Themed';
+import Colors from '@/constants/Colors';
+import { useCurrency } from '@/contexts/CurrencyContext';
+import { formatMonthYear, formatShortDate } from '@/utils/formatUtils';
+import {
+  CHART_RANGES,
+  ChartRange,
+  PAD,
+  RANGE_BUTTON_LABEL,
+  windowRows,
+  windowSpanCaption,
+} from '@/utils/netChart';
+import { PotRow } from '@/utils/tableStats';
+
+const PLOT_HEIGHT = 170;
+const MUTED = 'rgba(255,255,255,0.5)';
+const MIN_BAR = 1.5;
+const Y_HEADROOM = 1.05;
+
+type Props = { rows: PotRow[]; width: number; onViewGame: (gameId: string) => void; now?: Date };
+
+/** Slot model: n equal slots across the padded plot. Not gameIndexAtX (that has the line chart's x=0 anchor). */
+const barIndexAtX = (x: number, plotWidth: number, n: number): number => {
+  const slot = plotWidth / n;
+  return Math.min(Math.max(Math.floor((x - PAD) / slot), 0), n - 1);
+};
+
+/** Pot-per-game bar chart: headline, caption/readout, bars with an average line, range buttons. rows are oldest first. */
+export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
+  const { formatAmount, formatAmountCompact, meta } = useCurrency();
+  const [range, setRange] = useState<ChartRange>('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedRef = useRef<string | null>(null);
+  const panActiveRef = useRef(false);
+  const nowRef = useRef<Date>(now ?? new Date());
+  const clock = now ?? nowRef.current;
+
+  // If the chosen range has no games (rows changed under it), show all games.
+  const effectiveRange: ChartRange =
+    range !== 'all' && windowRows(rows, range, clock).length === 0 ? 'all' : range;
+  const win = useMemo(() => windowRows(rows, effectiveRange, clock), [rows, effectiveRange, clock]);
+  const n = win.length;
+  const plotWidth = Math.max(width - PAD * 2, 1);
+
+  // Selection is keyed on the game id, so a row leaving the window clears it by construction.
+  const apply = useCallback((id: string | null) => {
+    selectedRef.current = id;
+    setSelectedId(id);
+  }, []);
+
+  const gesture = useMemo(() => {
+    const idAt = (x: number) => win[barIndexAtX(x, plotWidth, n)].gameId;
+    const select = (x: number) => {
+      if (n === 0) return;
+      const id = idAt(x);
+      if (id !== selectedRef.current) apply(id);
+    };
+    const pan = Gesture.Pan()
+      .runOnJS(true)
+      .activeOffsetX([-8, 8])
+      .failOffsetY([-12, 12])
+      .onStart((e) => {
+        panActiveRef.current = true;
+        select(e.x);
+      })
+      .onUpdate((e) => select(e.x))
+      .onFinalize(() => {
+        // RNGH finalizes the pan even when it never activated (a plain tap).
+        if (!panActiveRef.current) return;
+        panActiveRef.current = false;
+        apply(null);
+      });
+    const tap = Gesture.Tap()
+      .runOnJS(true)
+      .maxDistance(10)
+      .onEnd((e) => {
+        if (n === 0) return;
+        apply(selectedRef.current != null ? null : idAt(e.x));
+      });
+    return Gesture.Race(pan, tap);
+  }, [win, n, plotWidth, apply]);
+
+  if (rows.length === 0) return null;
+
+  const selIndex = selectedId != null ? win.findIndex((r) => r.gameId === selectedId) : -1;
+  const row = selIndex >= 0 ? win[selIndex] : null;
+  const total = win.reduce((s, r) => s + r.pot, 0);
+  const avg = total / n;
+  const max = win.reduce((m, r) => Math.max(m, r.pot), 0);
+  const yOf = (v: number): number => PLOT_HEIGHT - (max > 0 ? (v / (max * Y_HEADROOM)) * PLOT_HEIGHT : 0);
+  const slot = plotWidth / n;
+  const barW = Math.max(slot * 0.7, MIN_BAR);
+
+  const span = windowSpanCaption(win, meta.locale);
+  const gamesLabel = `${n} ${n === 1 ? 'game' : 'games'}`;
+  const spanEn =
+    n === 1
+      ? formatShortDate(win[0].date)
+      : `from ${formatMonthYear(win[0].date, 'en-US')} to ${formatMonthYear(win[n - 1].date, 'en-US')}`;
+  const a11y = `Pot per game, ${gamesLabel}, ${spanEn}, total ${formatAmount(total)}, average ${formatAmount(avg)}`;
+
+  const changeRange = (r: ChartRange) => {
+    apply(null);
+    setRange(r);
+  };
+
+  return (
+    <View style={styles.block}>
+      <View style={styles.headRow}>
+        <Text style={styles.headline}>{formatAmount(row ? row.pot : total)}</Text>
+        <Text style={styles.suffix}>{row ? 'pot' : 'tracked'}</Text>
+      </View>
+      <View style={styles.captionRow} testID="pot-caption">
+        {row ? (
+          <>
+            <Text style={styles.readoutFixed}>{`${formatShortDate(row.date)} · `}</Text>
+            <Text style={styles.readoutName} numberOfLines={1}>
+              {row.name}
+            </Text>
+            <Text style={styles.readoutFixed}>{` · ${row.players} ${row.players === 1 ? 'player' : 'players'}`}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`View ${row.name}`}
+              hitSlop={12}
+              onPress={() => onViewGame(row.gameId)}
+              style={styles.viewBtn}
+            >
+              <Text style={styles.viewText}>View game ›</Text>
+            </Pressable>
+          </>
+        ) : (
+          <Text style={styles.caption}>{`${gamesLabel} · ${span}`}</Text>
+        )}
+      </View>
+      <GestureDetector gesture={gesture}>
+        <View
+          style={{ width, height: PLOT_HEIGHT, marginTop: 8, backgroundColor: 'transparent' }}
+          accessible
+          accessibilityLabel={a11y}
+        >
+          <Svg width={width} height={PLOT_HEIGHT}>
+            {win.map((r, i) => {
+              const y = yOf(r.pot);
+              return (
+                <Rect
+                  key={r.gameId}
+                  x={PAD + i * slot + (slot - barW) / 2}
+                  y={y}
+                  width={barW}
+                  height={PLOT_HEIGHT - y}
+                  rx={Math.min(2, barW / 2)}
+                  fill={Colors.dark.purp}
+                  opacity={selIndex < 0 ? 0.85 : i === selIndex ? 1 : 0.35}
+                />
+              );
+            })}
+            {n > 1 && (
+              <Line
+                x1={0}
+                y1={yOf(avg)}
+                x2={width}
+                y2={yOf(avg)}
+                stroke="rgba(255,255,255,0.5)"
+                strokeWidth={1}
+                strokeDasharray="4 4"
+              />
+            )}
+          </Svg>
+          {n > 1 && (
+            <Text style={[styles.avgLabel, { top: Math.max(yOf(avg) - 14, 0) }]} numberOfLines={1}>
+              {`avg ${formatAmountCompact(avg)}`}
+            </Text>
+          )}
+        </View>
+      </GestureDetector>
+      {rows.length > 1 && (
+        <View style={styles.rangeRow}>
+          {CHART_RANGES.map((r) => {
+            const disabled = windowRows(rows, r, clock).length === 0;
+            const active = r === effectiveRange;
+            return (
+              <Pressable
+                key={r}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active, disabled }}
+                disabled={disabled}
+                onPress={() => changeRange(r)}
+                style={[styles.rangeBtn, disabled && styles.rangeBtnOff]}
+              >
+                <Text style={[styles.rangeText, active && styles.rangeTextActive]}>
+                  {RANGE_BUTTON_LABEL[r]}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  block: { backgroundColor: 'transparent' },
+  headRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: 'transparent' },
+  headline: { fontSize: 28, fontWeight: 'bold', color: '#FFFFFF' },
+  suffix: { fontSize: 15, color: MUTED },
+  caption: { fontSize: 13, color: MUTED },
+  // Always mounted at a fixed height so the plot never shifts when a bar is selected.
+  captionRow: { flexDirection: 'row', alignItems: 'center', height: 18, marginTop: 2, backgroundColor: 'transparent' },
+  readoutFixed: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flexShrink: 0 },
+  readoutName: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flexShrink: 1 },
+  viewBtn: { marginLeft: 'auto', paddingLeft: 12, flexShrink: 0, backgroundColor: 'transparent' },
+  viewText: { fontSize: 13, color: Colors.dark.purp, fontWeight: '600' },
+  avgLabel: { position: 'absolute', right: 0, fontSize: 10, color: MUTED },
+  rangeRow: { flexDirection: 'row', gap: 20, marginTop: 4, backgroundColor: 'transparent' },
+  rangeBtn: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+  rangeBtnOff: { opacity: 0.35 },
+  rangeText: { fontSize: 13, color: MUTED },
+  rangeTextActive: { color: Colors.dark.purp, fontWeight: '600' },
+});
