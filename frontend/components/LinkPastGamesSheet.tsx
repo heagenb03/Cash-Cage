@@ -260,18 +260,14 @@ export default function LinkPastGamesSheet({
             )}
 
             <View style={styles.footer}>
-              <View style={styles.footerButton}>
-                <ModalButton title="Cancel" variant="cancel" onPress={onClose} />
-              </View>
+              <ModalButton title="Cancel" variant="cancel" onPress={onClose} />
               {groups.length > 0 && (
-                <View style={styles.footerButton}>
-                  <ModalButton
-                    title={linkButtonLabel(n)}
-                    variant="confirm"
-                    disabled={n === 0 || busy}
-                    onPress={() => onConfirm(tickedRefs)}
-                  />
-                </View>
+                <ModalButton
+                  title={linkButtonLabel(n)}
+                  variant="confirm"
+                  disabled={n === 0 || busy}
+                  onPress={() => onConfirm(tickedRefs)}
+                />
               )}
             </View>
           </View>
@@ -366,5 +362,4 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     backgroundColor: 'transparent',
   },
-  footerButton: { flex: 1, backgroundColor: 'transparent' },
 });
