@@ -29,6 +29,9 @@ export function assertNoEmulatorEnv(env) {
 /**
  * Resolve the QA account's uid. Every write path takes its uid from here only.
  * Throws QaLockError on a project mismatch, a failed lookup, or a user whose email is not QA_EMAIL.
+ *
+ * getAdmin pins the app to QA_PROJECT, so the project check cannot fail through getAdmin today. It is a
+ * second line: it catches a future getAdmin change, or any other caller passing another project.
  */
 export async function resolveQaUid(auth, projectId) {
   if (projectId !== QA_PROJECT) {

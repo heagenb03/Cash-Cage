@@ -34,7 +34,7 @@ test('returns the uid for the QA email on cashcage-app', async () => {
   assert.deepEqual(auth.calls, ['cashcageapp@gmail.com']);
 });
 
-test('refuses another project without calling auth', async () => {
+test('refuses a project other than cashcage-app without calling auth (guards a future getAdmin change)', async () => {
   const auth = fakeAuth(() => ({ uid: 'u1', email: 'cashcageapp@gmail.com' }));
   await assert.rejects(resolveQaUid(auth, 'other-project'), QaLockError);
   assert.equal(auth.calls.length, 0);
