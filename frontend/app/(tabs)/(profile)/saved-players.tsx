@@ -18,12 +18,14 @@ import PaymentEditorModal, { PaymentEditorContent } from '@/components/PaymentEd
 import PaywallModal from '@/components/PaywallModal';
 import SavedPlayerCard from '@/components/SavedPlayerCard';
 import { useAuth } from '@/contexts/AuthContext';
+import { useLinkPastGames } from '@/hooks/useLinkPastGames';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import {
   savePlayer,
   updateSavedPlayer,
   deleteSavedPlayerById,
   deleteSavedPlayersByIds,
+  getSavedPlayer,
   getSavedPlayersByName,
   loadSavedPlayers,
   renameSavedPlayer,
@@ -104,6 +106,20 @@ export function badgeText(p: SavedPlayer): string | null {
   return handle ? `${label} · ${formatHandleForDisplay(method, handle)}` : label;
 }
 
+/**
+ * After a NEW saved player is created here, offer to link past games with the same name.
+ * Exported so the offer wiring can be tested without rendering the screen (its FlatList
+ * never returns under jest). Renames and payment edits never call this.
+ */
+export async function offerLinkForNewPlayer(
+  uid: string,
+  name: string,
+  offerAfterSave: (saved: SavedPlayer, opts: { allowChoose: boolean }) => void,
+): Promise<void> {
+  const saved = await getSavedPlayer(uid, name);
+  if (saved) offerAfterSave(saved, { allowChoose: true });
+}
+
 const  BULK_PAYWALL_MESSAGE = 'Upgrade to Pro to bulk-manage your saved players.';
 
 export default function SavedPlayersScreen() {
@@ -111,6 +127,7 @@ export default function SavedPlayersScreen() {
   const uid = user?.uid ?? null;
   const cap = savedCapFor(isPro);
   const reduceMotion = useReduceMotion();
+  const { openPicker, offerAfterSave, sheet: linkSheet } = useLinkPastGames(uid);
 
   const [players, setPlayers] = useState<SavedPlayer[]>([]);
   const reload = useCallback(() => {
@@ -280,6 +297,8 @@ export default function SavedPlayersScreen() {
         await savePlayer(uid, name, payment, cap);
         setShowAdd(false);
         reload();
+        // The offer is a nicety: a failure here must not read as a failed add.
+        offerLinkForNewPlayer(uid, name, offerAfterSave).catch(() => {});
       } catch {
         setShowAdd(false);
         Alert.alert('Error', 'Could not add player. Please try again.');
@@ -288,7 +307,7 @@ export default function SavedPlayersScreen() {
         creatingRef.current = false;
       }
     },
-    [uid, cap, players.length, isPro, reload],
+    [uid, cap, players.length, isPro, reload, offerAfterSave],
   );
 
   const handleAdd = useCallback(async () => {
@@ -419,11 +438,12 @@ export default function SavedPlayersScreen() {
           onRename={openRename}
           onEditPayment={pl => setPaymentTarget({ kind: 'edit', player: pl })}
           onDelete={pl => setDeleteTarget(pl)}
+          onLinkPastGames={openPicker}
           reduceMotion={reduceMotion}
         />
       );
     },
-    [selectMode, selected, toggleSelected, openRename, reduceMotion],
+    [selectMode, selected, toggleSelected, openRename, openPicker, reduceMotion],
   );
 
   return (
@@ -623,6 +643,7 @@ export default function SavedPlayersScreen() {
           />
         </View>
       </AppModal>
+      {linkSheet}
     </GestureHandlerRootView>
   );
 }

@@ -364,4 +364,36 @@ describe('PlayerStatsSheet', () => {
       expect(texts(tree.toJSON())).toEqual(['Casey', 'No completed games yet']);
     });
   });
+
+  describe('Link past games row', () => {
+
+    it('is absent without onLinkPastGames', async () => {
+      const r = await render(base);
+      expect(texts(r.toJSON())).not.toContain('Link past games');
+    });
+
+    it('renders after Game history and calls the handler on press', async () => {
+      const onLink = jest.fn();
+      let tree!: ReactTestRenderer;
+      await act(async () => {
+        tree = TestRenderer.create(
+          <PlayerStatsSheet
+            visible
+            onClose={() => {}}
+            name="Alex"
+            stats={{ ...base, rows: [row('a', 'A', new Date(2026, 9, 1), 10)] }}
+            isPro
+            onLinkPastGames={onLink}
+          />,
+        );
+      });
+      const all = texts(tree.toJSON());
+      expect(all.indexOf('Link past games')).toBeGreaterThan(all.indexOf('A'));
+      const node = tree.root.findAll(
+        (n: any) => n.props.accessibilityLabel === 'Link past games' || n.props.onPress && texts(n.children).includes('Link past games'),
+      )[0];
+      await act(async () => { (node.props.onPress ?? node.props.onClick)({}); });
+      expect(onLink).toHaveBeenCalledTimes(1);
+    });
+  });
 });

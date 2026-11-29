@@ -37,6 +37,8 @@ interface PlayerStatsSheetProps {
   name: string;
   stats: PlayerStats | null;
   isPro: boolean;
+  /** Opens the link-past-games picker for this player. The row shows only when passed. */
+  onLinkPastGames?: () => void;
 }
 
 const formatDate = (d: Date): string => formatShortDate(d, DASH);
@@ -77,6 +79,7 @@ export default function PlayerStatsSheet({
   name: nameProp,
   stats: statsProp,
   isPro,
+  onLinkPastGames,
 }: PlayerStatsSheetProps) {
   // The Modal keeps its children mounted while it slides out, but callers clear
   // name/stats the moment they close it. Remember what was shown while visible
@@ -242,6 +245,17 @@ export default function PlayerStatsSheet({
                       ))}
                     </Section>
                   )}
+
+                  {onLinkPastGames && (
+                    <TouchableOpacity
+                      onPress={onLinkPastGames}
+                      style={styles.linkRow}
+                      accessibilityRole="button"
+                      accessibilityLabel="Link past games"
+                    >
+                      <Text style={styles.linkText}>Link past games</Text>
+                    </TouchableOpacity>
+                  )}
                 </>
               )}
             </ScrollView>
@@ -290,5 +304,7 @@ const styles = StyleSheet.create({
   historyName: { fontSize: 14, color: 'rgba(255,255,255,0.92)', backgroundColor: 'transparent' },
   historyDate: { fontSize: 12, color: MUTED, marginTop: 2, backgroundColor: 'transparent' },
   historyNet: { fontSize: 14, fontWeight: '600', backgroundColor: 'transparent' },
+  linkRow: { alignSelf: 'center', marginTop: 24, paddingVertical: 8, paddingHorizontal: 12 },
+  linkText: { fontSize: 14, color: 'rgba(176,114,187,0.9)', backgroundColor: 'transparent' },
   empty: { fontSize: 14, color: MUTED, paddingVertical: 8, backgroundColor: 'transparent' },
 });

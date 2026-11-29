@@ -15,6 +15,7 @@ interface SavedPlayerCardProps {
   onRename: (player: SavedPlayer) => void;
   onEditPayment: (player: SavedPlayer) => void;
   onDelete: (player: SavedPlayer) => void;
+  onLinkPastGames?: (player: SavedPlayer) => void;
   reduceMotion: boolean;
 }
 
@@ -23,6 +24,7 @@ const SavedPlayerCard: React.FC<SavedPlayerCardProps> = ({
   onRename,
   onEditPayment,
   onDelete,
+  onLinkPastGames,
   reduceMotion,
 }) => {
   const scaleAnim = useRef(new Animated.Value(1)).current;
@@ -96,6 +98,16 @@ const SavedPlayerCard: React.FC<SavedPlayerCardProps> = ({
               )}
             </RNTouchableOpacity>
           </View>
+          {onLinkPastGames && (
+          <RNTouchableOpacity
+            onPress={() => onLinkPastGames(player)}
+            style={styles.linkRow}
+            accessibilityRole="button"
+            accessibilityLabel={`Link past games for ${player.name}`}
+          >
+            <Text style={styles.linkText}>Link past games</Text>
+          </RNTouchableOpacity>
+          )}
         </Animated.View>
       </GestureDetector>
     </Swipeable>
@@ -137,6 +149,8 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     opacity: 0.4,
   },
+  linkRow: { alignSelf: 'flex-start', paddingTop: 6, paddingBottom: 2, backgroundColor: 'transparent' },
+  linkText: { fontSize: 13, color: 'rgba(176,114,187,0.9)' },
   paymentBadge: {
     maxWidth: 180,
     paddingVertical: 3,
@@ -173,5 +187,8 @@ export default React.memo(SavedPlayerCard, (prev, next) =>
   // boundary), so comparing it directly would always read equal and mask a payment change —
   // paymentSignature compares the actual methods/defaultMethod map instead.
   paymentSignature(prev.player) === paymentSignature(next.player) &&
-  prev.reduceMotion === next.reduceMotion,
+  prev.reduceMotion === next.reduceMotion &&
+  // A callback the comparator ignored would leave the row holding a stale closure; the
+  // screen passes a stable useCallback, so comparing it costs no extra renders.
+  prev.onLinkPastGames === next.onLinkPastGames,
 );

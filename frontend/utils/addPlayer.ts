@@ -205,3 +205,15 @@ export function postAddFocusTarget(
 ): 'search' | 'dismiss' {
   return !tapOrigin || cameFromSearch ? 'search' : 'dismiss';
 }
+
+/**
+ * Whether an add should offer to link past games: only when THIS add created the saved
+ * player. Binding an existing saved player, or a forced-unlinked add, never offers.
+ */
+export function shouldOfferLinkAfterAdd(args: {
+  createdSavedId: string | undefined;
+  bound: boolean;
+  forceUnlinked: boolean;
+}): boolean {
+  return !!args.createdSavedId && !args.bound && !args.forceUnlinked;
+}

@@ -44,7 +44,8 @@ import { computeRoundingDistortion, PlayerDistortion } from '@/utils/roundingUti
 import { getPaymentMethodMeta } from '@/constants/PaymentMethods';
 import { formatHandleForDisplay } from '@/utils/paymentLinks';
 import { resolvePayment, resolveDefaultMethod, paymentWriteBackAction, paymentWriteBackPatch } from '@/utils/paymentMethods';
-import { isNameTakenInGame, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, shouldShowAddedConfirmation, sortSavedByName, findPlayerByName, isLosslessUndo, postAddFocusTarget, addedConfirmationPlacement } from '@/utils/addPlayer';
+import { isNameTakenInGame, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, shouldShowAddedConfirmation, sortSavedByName, findPlayerByName, isLosslessUndo, postAddFocusTarget, addedConfirmationPlacement, shouldOfferLinkAfterAdd } from '@/utils/addPlayer';
+import { useLinkPastGames } from '@/hooks/useLinkPastGames';
 import { formatSettingsSummary, toleranceCaption } from '@/utils/settingsSummary';
 import { addPlayerCardMaxHeight } from '@/utils/modalCardHeight';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
@@ -124,6 +125,8 @@ const DEFAULT_GAME_NAME = 'Untitled Game';
 export default function ActiveGameScreen() {
   const { activeGame, updateGame, setActiveGame, createGame } = useGame();
   const { user, isPro } = useAuth();
+  // In-game offer only (Link / Not now), so the picker sheet is never opened from here.
+  const { offerAfterSave } = useLinkPastGames(user?.uid ?? null);
   const { formatAmount, formatAmountCompactScaled, meta, currency } = useCurrency();
   const { height: windowHeight } = useWindowDimensions();
   // Caps the Add Players card in TWO discrete states.
@@ -952,6 +955,8 @@ export default function ActiveGameScreen() {
       const player = GameService.addPlayer(activeGame, name);
 
       let savedId: string | undefined = bound?.id;
+      // Set only when THIS add created the saved player (never a bound one).
+      let createdSaved: SavedPlayer | undefined;
       // bound.preferredPayment is always undefined (derived only at the storage serialize
       // boundary) — carry the whole methods map/defaultMethod over onto the new in-game
       // player, not just the resolved single default, so every method the saved player has
@@ -967,7 +972,10 @@ export default function ActiveGameScreen() {
           updateSavedPlayer(uid, bound.id, {}).catch(() => {}); // recency bump
         } else if (savePlayerToggle && !savedListFull && !forceUnlinked) {
           const res = await createSavedPlayer(uid, name, undefined, savedCapFor(isPro));
-          if (res.ok) savedId = res.id;
+          if (res.ok) {
+            savedId = res.id;
+            createdSaved = { id: res.id, name };
+          }
         }
       }
 
@@ -1006,6 +1014,13 @@ export default function ActiveGameScreen() {
       setSelectedSavedId(null);
       setSavePlayerToggle(true);
       setForceUnlinked(false);
+      // After the add has fully landed (game saved, pill shown): offer to link past games.
+      if (
+        createdSaved &&
+        shouldOfferLinkAfterAdd({ createdSavedId: createdSaved.id, bound: !!bound, forceUnlinked })
+      ) {
+        offerAfterSave(createdSaved, { allowChoose: false });
+      }
       // Where the keyboard goes next is decided by where this add came from — see
       // postAddFocusTarget. Three cases: typed -> search box; tap from a search -> search
       // box (the host is most likely about to search again); tap while browsing -> keyboard

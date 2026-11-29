@@ -1,4 +1,4 @@
-import { isNameTakenInGame, findPlayerByName, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, isLastAddVisibleInList, shouldShowAddedConfirmation, sortSavedByName, isLosslessUndo, addedConfirmationPlacement, postAddFocusTarget } from '../addPlayer';
+import { isNameTakenInGame, findPlayerByName, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, isLastAddVisibleInList, shouldShowAddedConfirmation, sortSavedByName, isLosslessUndo, addedConfirmationPlacement, postAddFocusTarget, shouldOfferLinkAfterAdd } from '../addPlayer';
 import type { Player, Transaction } from '@/types/game';
 import type { SavedPlayer } from '@/services/savedPlayersService';
 
@@ -343,5 +343,20 @@ describe('postAddFocusTarget', () => {
   // card is the state it should return to.
   it('leaves the keyboard down when a tap came from browsing', () => {
     expect(postAddFocusTarget(true, false)).toBe('dismiss');
+  });
+});
+
+describe('shouldOfferLinkAfterAdd', () => {
+  it('is true only when this add created a saved player', () => {
+    expect(shouldOfferLinkAfterAdd({ createdSavedId: 'sp_1', bound: false, forceUnlinked: false })).toBe(true);
+  });
+  it('is false with no created id', () => {
+    expect(shouldOfferLinkAfterAdd({ createdSavedId: undefined, bound: false, forceUnlinked: false })).toBe(false);
+  });
+  it('is false for a bound player', () => {
+    expect(shouldOfferLinkAfterAdd({ createdSavedId: 'sp_1', bound: true, forceUnlinked: false })).toBe(false);
+  });
+  it('is false for a forced-unlinked add', () => {
+    expect(shouldOfferLinkAfterAdd({ createdSavedId: 'sp_1', bound: false, forceUnlinked: true })).toBe(false);
   });
 });

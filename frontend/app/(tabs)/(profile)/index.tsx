@@ -22,6 +22,7 @@ import TableRecordsBoard from '@/components/TableRecordsBoard';
 import TableLeaderboard from '@/components/TableLeaderboard';
 import TablePotChart, { TablePotChartPlaceholder } from '@/components/TablePotChart';
 import PlayerStatsSheet from '@/components/PlayerStatsSheet';
+import { useLinkPastGames } from '@/hooks/useLinkPastGames';
 import ShowAllLink from '@/components/ShowAllLink';
 import {
   LEADERBOARD_PREVIEW,
@@ -48,6 +49,7 @@ export default function AccountScreen() {
   const { games, loading: gamesLoading, remoteSettled } = useGame();
   const { isOnline } = useNetwork();
   const uid = user?.uid;
+  const { openPicker, sheet: linkSheet } = useLinkPastGames(uid ?? null);
 
   const [savedPlayers, setSavedPlayers] = useState<SavedPlayer[]>([]);
   const [savedLoaded, setSavedLoaded] = useState(false);
@@ -184,6 +186,14 @@ export default function AccountScreen() {
     LEADERBOARD_PREVIEW,
   );
 
+  // Close the stats sheet first, then open the picker: two stacked Modals misbehave on iOS.
+  const handleLinkPastGames = () => {
+    const target = savedPlayers.find((p) => p.id === selectedId);
+    if (!target) return;
+    setSelectedId(null);
+    openPicker(target);
+  };
+
   const selectedName = selectedId
     ? savedPlayers.find((p) => p.id === selectedId)?.name ?? ''
     : '';
@@ -301,7 +311,9 @@ export default function AccountScreen() {
         name={selectedName}
         stats={selectedId ? view.statsById[selectedId] ?? null : null}
         isPro={isPro}
+        onLinkPastGames={handleLinkPastGames}
       />
+      {linkSheet}
 
       <PaywallModal
         visible={showPaywall}
