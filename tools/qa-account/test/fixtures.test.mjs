@@ -128,3 +128,17 @@ test('dates resolve against now, so a later now moves every game', () => {
   const b = buildFixture('history-15', later).games;
   assert.equal(b[0].date.getTime() - a[0].date.getTime(), 30 * DAY);
 });
+
+for (const name of ['one-game', 'two-games', 'history-15', 'active-game']) {
+  test(`${name}: every game is stamped USD, so seeding after a currency change is deterministic`, () => {
+    for (const g of buildFixture(name, now).games) {
+      assert.equal(g.currency, 'USD', g.name);
+      assert.equal(toFirestoreGame(g).currency, 'USD', g.name);
+    }
+  });
+}
+
+test('mixed-currency keeps its own currencies: 2 USD and 2 EUR', () => {
+  const currencies = buildFixture('mixed-currency', now).games.map((g) => g.currency).sort();
+  assert.deepEqual(currencies, ['EUR', 'EUR', 'USD', 'USD']);
+});

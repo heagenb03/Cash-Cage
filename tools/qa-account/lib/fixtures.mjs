@@ -90,7 +90,8 @@ export function buildFixture(name, now) {
       cashUnit: 5,
       imbalanceTolerance: 2.5,
       settlementMode: 'optimal',
-      currency: g.currency,
+      // Stamped, so a seed after a currency change doesn't resolve these games to the new currency.
+      currency: g.currency ?? 'USD',
       // false: seeding never raises the user-doc counters, so reopening a seeded game must not
       // subtract it. Re-completing it then counts it once, like any uncounted game.
       statsCounted: completed ? false : undefined,
