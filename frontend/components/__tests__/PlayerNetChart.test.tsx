@@ -292,6 +292,7 @@ describe('PlayerNetChart', () => {
     expect(StyleSheet.flatten(parts[1].props.style).flex).toBe(1);
     expect(parts[2].props.children).toBe('+$15');
     expect(StyleSheet.flatten(parts[2].props.style).flexShrink).toBe(0);
+    expect(StyleSheet.flatten(parts[2].props.style).marginLeft).toBe(8);
   });
 
   it('Last 10 rebases: headline equals the sum of the last 10 nets, date-span caption', () => {

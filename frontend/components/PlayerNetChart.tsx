@@ -131,7 +131,7 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
             <Text style={styles.readoutName} numberOfLines={1}>
               {row.gameName}
             </Text>
-            <Text style={styles.readoutFixed}>{signed(row.net)}</Text>
+            <Text style={styles.readoutAmount}>{signed(row.net)}</Text>
           </>
         ) : (
           <Text style={styles.caption}>{windowSpanCaption(win, meta.locale)}</Text>
@@ -213,6 +213,7 @@ const styles = StyleSheet.create({
   // Always mounted at a fixed height so the plot never shifts when a game is selected.
   readoutRow: { flexDirection: 'row', alignItems: 'center', height: 18, marginTop: 2, backgroundColor: 'transparent' },
   readoutFixed: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flexShrink: 0 },
+  readoutAmount: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flexShrink: 0, marginLeft: 8 },
   readoutName: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flex: 1 },
   chartRow: { flexDirection: 'row', marginTop: 8, backgroundColor: 'transparent' },
   yLabel: {
