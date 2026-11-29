@@ -242,10 +242,15 @@ describe('PlayerNetChart', () => {
     expect(label(1).color).toBe('rgba(255,255,255,0.5)');
   });
 
-  it('each range button is at least 44pt tall', () => {
+  it('each range button is at least 44pt tall and 44pt wide', () => {
     const btns = buttons(render());
     expect(btns).toHaveLength(3);
-    btns.forEach((b) => expect(StyleSheet.flatten(b.props.style).minHeight).toBe(44));
+    btns.forEach((b) => {
+      const st = StyleSheet.flatten(b.props.style);
+      expect(st.minHeight).toBe(44);
+      expect(st.minWidth).toBe(44);
+      expect(st.alignItems).toBe('center');
+    });
   });
 
   it('the readout row is mounted with the same height whether or not a game is selected', () => {
