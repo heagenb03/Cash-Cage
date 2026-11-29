@@ -1,0 +1,12 @@
+{
+  "name": "qa-account",
+  "private": true,
+  "type": "module",
+  "description": "Admin tool for the Cash Cage QA account (cashcageapp@gmail.com) only: tier, seed, wipe, status.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

@@ -1,0 +1,41 @@
+// The only account and project this tool may touch. No flag or env var overrides these.
+export const QA_EMAIL = 'cashcageapp@gmail.com';
+export const QA_PROJECT = 'cashcage-app';
+
+export class QaLockError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'QaLockError';
+  }
+}
+
+export class UsageError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'UsageError';
+  }
+}
+
+/**
+ * Resolve the QA account's uid. Every write path takes its uid from here only.
+ * Throws QaLockError on a project mismatch, a failed lookup, or a user whose email is not QA_EMAIL.
+ */
+export async function resolveQaUid(auth, projectId) {
+  if (projectId !== QA_PROJECT) {
+    throw new QaLockError(`refusing: project is "${projectId}", expected "${QA_PROJECT}"`);
+  }
+  let user;
+  try {
+    user = await auth.getUserByEmail(QA_EMAIL);
+  } catch (err) {
+    throw new QaLockError(`refusing: lookup of ${QA_EMAIL} failed: ${err?.message ?? err}`);
+  }
+  const email = typeof user?.email === 'string' ? user.email.trim() : '';
+  if (email !== QA_EMAIL) {
+    throw new QaLockError(`refusing: lookup returned "${email}", expected "${QA_EMAIL}"`);
+  }
+  if (typeof user.uid !== 'string' || user.uid.length === 0) {
+    throw new QaLockError('refusing: lookup returned no uid');
+  }
+  return user.uid;
+}
