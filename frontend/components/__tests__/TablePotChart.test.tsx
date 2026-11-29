@@ -254,6 +254,48 @@ describe('TablePotChart', () => {
     expect(all(r).includes('View game ›')).toBe(false);
   });
 
+  it('after the selected game leaves rows, one tap selects; the old selection does not return with its row', () => {
+    const el = (rows: PotRow[]) => (
+      <TablePotChart rows={rows} width={WIDTH} onViewGame={() => {}} now={NOW} />
+    );
+    let r!: ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(el(rows3));
+    });
+    tapAt(slotCenter(2, 3)); // selects g2 ($300)
+    act(() => {
+      r.update(el(rows3.slice(0, 2)));
+    });
+    tapAt(slotCenter(0, 2)); // one tap must select g0, not just clear a stale id
+    expect(has(r, '$100')).toBe(true);
+    expect(has(r, 'pot')).toBe(true);
+    tapAt(slotCenter(0, 2)); // clear
+    act(() => {
+      r.update(el(rows3));
+    });
+    expect(has(r, 'tracked')).toBe(true);
+    expect(has(r, 'pot')).toBe(false);
+  });
+
+  it('a stale selection is cleared even with no further tap, so it cannot reappear', () => {
+    const el = (rows: PotRow[]) => (
+      <TablePotChart rows={rows} width={WIDTH} onViewGame={() => {}} now={NOW} />
+    );
+    let r!: ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(el(rows3));
+    });
+    tapAt(slotCenter(2, 3));
+    act(() => {
+      r.update(el(rows3.slice(0, 2)));
+    });
+    act(() => {
+      r.update(el(rows3));
+    });
+    expect(has(r, 'tracked')).toBe(true);
+    expect(all(r).includes('View game ›')).toBe(false);
+  });
+
   it('300 rows on All: bars render at least 1.5 wide and a tap at the right edge selects the last game', () => {
     const many = Array.from({ length: 300 }, (_, i) => row(i, 50 + (i % 7), 6, new Date(2024, 0, 1 + i)));
     const r = render(many);

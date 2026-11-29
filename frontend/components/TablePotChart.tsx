@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Line, Rect } from 'react-native-svg';
@@ -53,7 +53,15 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
     setSelectedId(id);
   }, []);
 
+  // A selected game that left the window is cleared for real (state and ref), not just hidden,
+  // so the next tap selects and the old id cannot reappear if its row returns.
+  useEffect(() => {
+    const id = selectedRef.current;
+    if (id != null && !win.some((r) => r.gameId === id)) apply(null);
+  }, [win, apply]);
+
   const gesture = useMemo(() => {
+    const live = () => selectedRef.current != null && win.some((r) => r.gameId === selectedRef.current);
     const idAt = (x: number) => win[barIndexAtX(x, plotWidth, n)].gameId;
     const select = (x: number) => {
       if (n === 0) return;
@@ -80,7 +88,7 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
       .maxDistance(10)
       .onEnd((e) => {
         if (n === 0) return;
-        apply(selectedRef.current != null ? null : idAt(e.x));
+        apply(live() ? null : idAt(e.x));
       });
     return Gesture.Race(pan, tap);
   }, [win, n, plotWidth, apply]);
