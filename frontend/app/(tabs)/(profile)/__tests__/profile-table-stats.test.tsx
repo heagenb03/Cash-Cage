@@ -533,7 +533,8 @@ describe('account layout', () => {
 
 // --- Section previews ---------------------------------------------------------
 
-const KEY = 'cc.accountSectionsExpanded:u1';
+// The retired per-account key; nothing may read it any more.
+const LEGACY_KEY_PREFIX = 'cc.accountSectionsExpanded';
 const RECORD_LABEL_SET = new Set([
   'BIGGEST NIGHT',
   'WORST NIGHT',
@@ -570,8 +571,6 @@ async function press(node: any) {
   });
 }
 
-const stored = async () => JSON.parse((await AsyncStorage.getItem(KEY)) as string);
-
 function leaderboardRowCount(r: ReactTestRenderer): number {
   return r.root
     .findAllByType(Pressable)
@@ -591,13 +590,12 @@ function nPlayers(n: number) {
 
 /** Every record the table would show, read with records expanded. */
 async function fullRecordCount(): Promise<number> {
-  await AsyncStorage.setItem(KEY, '{"records":true,"leaderboard":false}');
   const r = await render();
+  await press(findLink(r, 'table records'));
   const n = recordCardLabels(r).length;
   await act(async () => {
     r.unmount();
   });
-  await AsyncStorage.removeItem(KEY);
   return n;
 }
 
@@ -627,7 +625,7 @@ describe('section previews', () => {
     expect(link?.props.accessibilityState).toEqual({ expanded: false });
   });
 
-  it('Show all expands records, Show fewer collapses, and both persist', async () => {
+  it('Show all expands records, Show fewer collapses', async () => {
     mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)];
     const total = await fullRecordCount();
     const r = await render();
@@ -637,13 +635,11 @@ describe('section previews', () => {
     const link = findLink(r, 'table records');
     expect(link?.props.accessibilityLabel).toBe('Show fewer table records');
     expect(link?.props.accessibilityState).toEqual({ expanded: true });
-    expect((await stored()).records).toBe(true);
     await press(link);
     expect(recordCardLabels(r)).toHaveLength(3);
-    expect((await stored()).records).toBe(false);
   });
 
-  it('leaderboard shows top 5, Show all 6, Show fewer, and persists', async () => {
+  it('leaderboard shows top 5, Show all 6, Show fewer, and holds across a refocus', async () => {
     const { saved, game } = nPlayers(6);
     mockGetSaved.mockResolvedValue(saved);
     mockGame.games = [game];
@@ -656,53 +652,60 @@ describe('section previews', () => {
     await press(findLink(r, 'leaderboard players'));
     expect(leaderboardRowCount(r)).toBe(6);
     expect(texts(r.toJSON())).toContain('Show fewer');
-    expect((await stored()).leaderboard).toBe(true);
     await refocus();
     expect(leaderboardRowCount(r)).toBe(6);
     await press(findLink(r, 'leaderboard players'));
     expect(leaderboardRowCount(r)).toBe(5);
-    expect((await stored()).leaderboard).toBe(false);
   });
 
-  it('stored expanded state applies on mount with no preview flash', async () => {
+  it('sections start at the preview on mount', async () => {
     const { saved, game } = nPlayers(6); // 4 records, 6 players
     mockGetSaved.mockResolvedValue(saved);
     mockGame.games = [game];
-    await AsyncStorage.setItem(KEY, '{"records":true,"leaderboard":true}');
-    // Hold the preference read back so everything else is ready first: the
-    // sections must not render at preview length in the meantime.
-    let release!: () => void;
-    const gate = new Promise<void>((res) => {
-      release = res;
-    });
-    getItemMock.mockImplementation(async (k: string) => {
-      if (k === KEY) await gate;
-      return realGetItem(k);
-    });
     const r = await render();
-    expect(texts(r.toJSON())).toContain('Loading your table…');
-    expect(recordCardLabels(r)).toHaveLength(0);
-    expect(leaderboardRowCount(r)).toBe(0);
-    await act(async () => {
-      release();
+    expect(recordCardLabels(r)).toHaveLength(3);
+    expect(leaderboardRowCount(r)).toBe(5);
+    expect(findLink(r, 'table records')?.props.accessibilityState).toEqual({ expanded: false });
+    expect(findLink(r, 'leaderboard players')?.props.accessibilityState).toEqual({
+      expanded: false,
     });
-    expect(recordCardLabels(r)).toHaveLength(4);
-    expect(leaderboardRowCount(r)).toBe(6);
   });
 
-  it('a different account starts at the preview', async () => {
+  it('a uid change resets both sections to the preview', async () => {
     const { saved, game } = nPlayers(6);
     mockGetSaved.mockResolvedValue(saved);
     mockGame.games = [game];
-    await AsyncStorage.setItem(KEY, '{"records":true,"leaderboard":true}');
+    const r = await render();
+    await press(findLink(r, 'table records'));
+    await press(findLink(r, 'leaderboard players'));
+    expect(recordCardLabels(r)).toHaveLength(4);
+    expect(leaderboardRowCount(r)).toBe(6);
     mockAuth.user = { uid: 'u2', email: 'b@x.com' };
     try {
-      const r = await render();
-      expect(leaderboardRowCount(r)).toBe(5);
+      await act(async () => {
+        r.update(<AccountScreen />);
+      });
       expect(recordCardLabels(r)).toHaveLength(3);
+      expect(leaderboardRowCount(r)).toBe(5);
     } finally {
       mockAuth.user = { uid: 'u1', email: 'h@x.com' };
     }
+  });
+
+  it('never reads the retired cc.accountSectionsExpanded key', async () => {
+    const { saved, game } = nPlayers(6);
+    mockGetSaved.mockResolvedValue(saved);
+    mockGame.games = [game];
+    await AsyncStorage.setItem('cc.accountSectionsExpanded:u1', '{"records":true,"leaderboard":true}');
+    getItemMock.mockClear();
+    const r = await render();
+    await press(findLink(r, 'table records'));
+    expect(recordCardLabels(r)).toHaveLength(4);
+    const keys = getItemMock.mock.calls.map((c) => String(c[0]));
+    expect(keys.some((k) => k.startsWith(LEGACY_KEY_PREFIX))).toBe(false);
+    // The stored "expanded" value is ignored: a fresh mount is at the preview.
+    const r2 = await render();
+    expect(recordCardLabels(r2)).toHaveLength(3);
   });
 
   it('exactly 5 rows has no link', async () => {
@@ -736,8 +739,8 @@ describe('section previews', () => {
     const six = nPlayers(6);
     mockGetSaved.mockResolvedValue(six.saved);
     mockGame.games = [six.game];
-    await AsyncStorage.setItem(KEY, '{"records":false,"leaderboard":true}');
     const r = await render();
+    await press(findLink(r, 'leaderboard players'));
     expect(leaderboardRowCount(r)).toBe(6);
     expect(findLink(r, 'leaderboard players')?.props.accessibilityLabel).toBe(
       'Show fewer leaderboard players',
@@ -762,8 +765,8 @@ describe('section previews', () => {
 
   it('no emoji on records', async () => {
     mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)]; // Alex: 2 wins in a row, active
-    await AsyncStorage.setItem(KEY, '{"records":true,"leaderboard":false}');
     const r = await render();
+    await press(findLink(r, 'table records'));
     const t = texts(r.toJSON());
     expect(t).toContain('HOT STREAK');
     expect(t.some((s) => /\p{Extended_Pictographic}/u.test(s))).toBe(false);

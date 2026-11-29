@@ -1,9 +1,6 @@
 import { isStatLocked } from '@/utils/statGate';
 import { RECORD_ORDER, type TableRecord } from '@/utils/tableStats';
 
-/** Base key; stored per account at `cc.accountSectionsExpanded:<uid>` via prefKeyFor. */
-export const ACCOUNT_SECTIONS_KEY = 'cc.accountSectionsExpanded';
-
 /** Leaderboard rows shown before "Show all N". */
 export const LEADERBOARD_PREVIEW = 5;
 
@@ -20,25 +17,6 @@ export const SECTIONS_PREVIEW: SectionsExpanded = Object.freeze({
   records: false,
   leaderboard: false,
 });
-
-/** Missing, unparseable or wrongly shaped input means preview. Only literal `true` expands. */
-export function parseSectionsExpanded(raw: string | null): SectionsExpanded {
-  if (raw == null) return SECTIONS_PREVIEW;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return SECTIONS_PREVIEW;
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return SECTIONS_PREVIEW;
-  }
-  const obj = parsed as Record<string, unknown>;
-  return {
-    records: obj.records === true,
-    leaderboard: obj.leaderboard === true,
-  };
-}
 
 /**
  * Records the account page may show: locked stats dropped, the rest in fixed

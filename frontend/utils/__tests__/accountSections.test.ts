@@ -1,7 +1,4 @@
 import {
-  ACCOUNT_SECTIONS_KEY,
-  SECTIONS_PREVIEW,
-  parseSectionsExpanded,
   previewSlice,
   visibleRecords,
 } from '@/utils/accountSections';
@@ -15,28 +12,6 @@ const rec = (id: RecordId, extra: Partial<TableRecord> = {}): TableRecord => ({
   name: `Name ${id}`,
   value: 10,
   ...extra,
-});
-
-describe('parseSectionsExpanded', () => {
-  it('null is the preview', () =>
-    expect(parseSectionsExpanded(null)).toEqual({ records: false, leaderboard: false }));
-
-  it('reads a well-formed value', () =>
-    expect(parseSectionsExpanded('{"records":true,"leaderboard":false}')).toEqual({
-      records: true,
-      leaderboard: false,
-    }));
-
-  it('treats non-true and malformed input as preview', () => {
-    expect(parseSectionsExpanded('{"records":"yes"}')).toEqual({
-      records: false,
-      leaderboard: false,
-    });
-    expect(parseSectionsExpanded('[]')).toEqual(SECTIONS_PREVIEW);
-    expect(parseSectionsExpanded('nope')).toEqual(SECTIONS_PREVIEW);
-  });
-
-  it('uses the expanded key', () => expect(ACCOUNT_SECTIONS_KEY).toBe('cc.accountSectionsExpanded'));
 });
 
 describe('visibleRecords', () => {

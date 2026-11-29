@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -23,12 +23,13 @@ import TableLeaderboard from '@/components/TableLeaderboard';
 import TablePotChart from '@/components/TablePotChart';
 import PlayerStatsSheet from '@/components/PlayerStatsSheet';
 import ShowAllLink from '@/components/ShowAllLink';
-import { useSectionsExpanded } from '@/hooks/useSectionsExpanded';
 import {
   LEADERBOARD_PREVIEW,
   RECORDS_PREVIEW,
+  SECTIONS_PREVIEW,
   previewSlice,
   visibleRecords,
+  type SectionsExpanded,
 } from '@/utils/accountSections';
 import { isStatLocked } from '@/utils/statGate';
 import { FREE_HISTORY_LIMIT, visibleHistoryIds } from '@/utils/tierLimits';
@@ -51,7 +52,19 @@ export default function AccountScreen() {
   const [savedPlayers, setSavedPlayers] = useState<SavedPlayer[]>([]);
   const [savedLoaded, setSavedLoaded] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const { expanded, toggle } = useSectionsExpanded(uid);
+  // "Show all" holds for the session only; every launch starts at the preview.
+  const [expanded, setExpanded] = useState<SectionsExpanded>(SECTIONS_PREVIEW);
+  // Reset during render on an account change so account B never paints a frame
+  // with account A's choice. Keyed on uid alone, never userDoc.
+  const lastUidRef = useRef<string | undefined>(uid);
+  if (lastUidRef.current !== uid) {
+    lastUidRef.current = uid;
+    setExpanded(SECTIONS_PREVIEW);
+  }
+  const toggle = useCallback(
+    (section: keyof SectionsExpanded) => setExpanded((prev) => ({ ...prev, [section]: !prev[section] })),
+    [],
+  );
 
   // Reload the saved pool whenever the tab regains focus, so a delete made in
   // Settings is reflected. loadSavedPlayers returns the local list, then pulls
@@ -85,10 +98,8 @@ export default function AccountScreen() {
 
   // currencySettled, not currencyReady: on an offline new device the currency can
   // stay unresolved; the table then classifies with the default (display only).
-  // expanded != null: the stored "showing all" state must load before the
-  // sections render, or an expanded section flashes at preview length on mount.
   const ready =
-    profileGamesReady(gamesLoading, games.length, remoteSettled, isOnline) && currencySettled && savedLoaded && expanded != null;
+    profileGamesReady(gamesLoading, games.length, remoteSettled, isOnline) && currencySettled && savedLoaded;
 
   const host = useMemo(() => hostStats(games, currency), [games, currency]);
   const skipped = useMemo(() => skippedByCurrency(games, currency), [games, currency]);
@@ -157,12 +168,12 @@ export default function AccountScreen() {
   // Fixed RECORD_ORDER preview; locked records are never shown or counted.
   const records = previewSlice(
     visibleRecords(view.records, isPro),
-    expanded?.records ?? false,
+    expanded.records,
     RECORDS_PREVIEW,
   );
   const board = previewSlice(
     view.leaderboard,
-    expanded?.leaderboard ?? false,
+    expanded.leaderboard,
     LEADERBOARD_PREVIEW,
   );
 
@@ -246,7 +257,7 @@ export default function AccountScreen() {
             <TableRecordsBoard records={records.shown} onPressPlayer={setSelectedId} />
             {records.hasMore ? (
               <ShowAllLink
-                expanded={expanded?.records ?? false}
+                expanded={expanded.records}
                 total={records.total}
                 noun="table records"
                 onPress={() => toggle('records')}
@@ -256,7 +267,7 @@ export default function AccountScreen() {
             <TableLeaderboard rows={board.shown} onPressPlayer={setSelectedId} />
             {board.hasMore && !leaderboardLocked ? (
               <ShowAllLink
-                expanded={expanded?.leaderboard ?? false}
+                expanded={expanded.leaderboard}
                 total={board.total}
                 noun="leaderboard players"
                 onPress={() => toggle('leaderboard')}
