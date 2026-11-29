@@ -526,6 +526,19 @@ export async function deleteSavedPlayers(uid: string, names: string[]): Promise<
   });
 }
 
+/** Uids whose saved list has merged with Firestore this session (local write done, not aborted). */
+const mergedRemoteUids = new Set<string>();
+
+/** True once loadSavedPlayers has merged the remote list for this uid this session. */
+export function hasMergedRemote(uid: string): boolean {
+  return mergedRemoteUids.has(uid);
+}
+
+/** Test-only: forget which uids have merged. */
+export function resetMergedRemoteForTests(): void {
+  mergedRemoteUids.clear();
+}
+
 /**
  * Offline-first load: returns the local (uid-scoped, migrated) list immediately,
  * then background-fetches Firestore, union-merges against the latest local, writes
@@ -568,6 +581,7 @@ export async function loadSavedPlayers(
           pushRemote(uid, merged.players, merged.tombstones);
         }
         if (signal?.aborted) return;
+        mergedRemoteUids.add(uid);
         onRemoteUpdate?.(merged.players);
       } catch (err) {
         if (signal?.aborted) return;

@@ -28,6 +28,8 @@ import {
   deleteSavedPlayer,
   deleteSavedPlayers,
   loadSavedPlayers,
+  hasMergedRemote,
+  resetMergedRemoteForTests,
   unionMerge,
   renameSavedPlayer,
   SavedPlayer,
@@ -46,6 +48,7 @@ const A = 'userA';
 const B = 'userB';
 
 beforeEach(async () => {
+  resetMergedRemoteForTests();
   await AsyncStorage.clear();
   jest.clearAllMocks();
   (fetchSavedPlayersFromFirestore as jest.Mock).mockResolvedValue(remoteDoc([]));
@@ -322,6 +325,44 @@ describe('loadSavedPlayers', () => {
     expect(merged.some(p => p.name === 'Remote10')).toBe(true);
     // The oldest local name (lowest updatedAt) was dropped by the clamp.
     expect(merged.some(p => p.name === 'Local1')).toBe(false);
+  });
+});
+
+describe('hasMergedRemote', () => {
+  const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+  it('is false before any load', () => {
+    expect(hasMergedRemote('u1')).toBe(false);
+  });
+
+  it('is true for the merged uid only, once the merge has called back', async () => {
+    await new Promise<SavedPlayer[]>((resolve, reject) => {
+      loadSavedPlayers('u1', resolve).catch(reject);
+    });
+    expect(hasMergedRemote('u1')).toBe(true);
+    expect(hasMergedRemote('u2')).toBe(false);
+  });
+
+  it('stays false when the firestore fetch rejects', async () => {
+    (fetchSavedPlayersFromFirestore as jest.Mock).mockRejectedValueOnce(
+      Object.assign(new Error('offline'), { code: 'unavailable' }),
+    );
+    await loadSavedPlayers('u1', jest.fn());
+    await settle();
+    expect(hasMergedRemote('u1')).toBe(false);
+  });
+
+  it('stays false when the signal is aborted before the merge finishes', async () => {
+    const controller = new AbortController();
+    (fetchSavedPlayersFromFirestore as jest.Mock).mockImplementationOnce(async () => {
+      controller.abort();
+      return remoteDoc([]);
+    });
+    const onRemote = jest.fn();
+    await loadSavedPlayers('u1', onRemote, controller.signal);
+    await settle();
+    expect(onRemote).not.toHaveBeenCalled();
+    expect(hasMergedRemote('u1')).toBe(false);
   });
 });
 
