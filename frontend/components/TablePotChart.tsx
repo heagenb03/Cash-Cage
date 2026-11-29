@@ -20,6 +20,8 @@ import { PotRow } from '@/utils/tableStats';
 const PLOT_HEIGHT = 170;
 const MUTED = 'rgba(255,255,255,0.5)';
 const MIN_BAR = 1.5;
+// About a 10-game bar, so one or two games draw normal bars instead of a ~235pt block.
+const MAX_BAR = 28;
 const Y_HEADROOM = 1.05;
 
 type Props = { rows: PotRow[]; width: number; onViewGame: (gameId: string) => void; now?: Date };
@@ -102,7 +104,7 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
   const max = win.reduce((m, r) => Math.max(m, r.pot), 0);
   const yOf = (v: number): number => PLOT_HEIGHT - (max > 0 ? (v / (max * Y_HEADROOM)) * PLOT_HEIGHT : 0);
   const slot = plotWidth / n;
-  const barW = Math.max(slot * 0.7, MIN_BAR);
+  const barW = Math.min(Math.max(slot * 0.7, MIN_BAR), MAX_BAR);
 
   const span = windowSpanCaption(win, meta.locale);
   const gamesLabel = `${n} ${n === 1 ? 'game' : 'games'}`;

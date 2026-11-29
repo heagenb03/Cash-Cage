@@ -340,4 +340,28 @@ describe('TablePotChart', () => {
       'Pot per game, 3 games, from Jan 2025 to Mar 2025, total $600, average $200',
     );
   });
+describe('bar width cap', () => {
+    const W = 335;
+    const plot = W - PAD * 2;
+    it('n=1 bar is capped at 28', () => {
+      const b = bars(render([row(0, 100)], () => {}, W));
+      expect(b).toHaveLength(1);
+      expect(b[0].props.width).toBe(28);
+      expect(b[0].props.x).toBeCloseTo(PAD + (plot - 28) / 2);
+    });
+    it('n=2 capped and centred', () => {
+      const b = bars(render([row(0, 100), row(1, 200)], () => {}, W));
+      const slot = plot / 2;
+      b.forEach((bar, i) => {
+        expect(bar.props.width).toBe(28);
+        expect(bar.props.x).toBeCloseTo(PAD + i * slot + (slot - 28) / 2);
+      });
+    });
+    it('n=10 width unchanged', () => {
+      const ten = Array.from({ length: 10 }, (_, i) => row(i, 100 + i, 5, new Date(2025, 0, 1 + i)));
+      const b = bars(render(ten, () => {}, W));
+      expect(b).toHaveLength(10);
+      b.forEach((bar) => expect(bar.props.width).toBeCloseTo((plot / 10) * 0.7));
+    });
+  });
 });
