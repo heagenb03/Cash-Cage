@@ -298,6 +298,8 @@ describe('useLinkPastGames failures', () => {
     await flush();
     await press((lastAlert() as any)[2], 'Link');
     expect(getSavedPlayerById).toHaveBeenCalled();
+    // The read failed, so the stale snapshot must not decide the payment write-back.
+    expect(mockSaved.update).not.toHaveBeenCalled();
     const [title, message, buttons] = lastAlert() as any;
     expect(title).toBe('Games linked');
     expect(message).toBe('Linked 1 game to Mike.');

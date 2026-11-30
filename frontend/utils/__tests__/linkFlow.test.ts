@@ -146,6 +146,18 @@ describe('performLink with a stale saved snapshot', () => {
     expect(deps.confirmPayment).not.toHaveBeenCalled();
     expect(out.paymentBefore).toEqual({});
   });
+
+  it('skips the payment step when the saved player read fails, instead of trusting the snapshot', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const deps = makeDeps({ receipt: receipt([refA, refB]), games });
+    deps.getSaved.mockRejectedValue(new Error('read failed'));
+    const out = await performLink(deps, saved(), [refA, refB]);
+    expect(out.linkedGames).toBe(2);
+    expect(deps.confirmPayment).not.toHaveBeenCalled();
+    expect(deps.updateSaved).not.toHaveBeenCalled();
+    expect(out.paymentWritten).toBeUndefined();
+    warn.mockRestore();
+  });
 });
 
 describe('performUndo', () => {
@@ -185,6 +197,18 @@ describe('performUndo', () => {
     const d2 = makeDeps({ receipt: rec, current: undefined });
     await performUndo(d2, { receipt: rec, linkedGames: 1, paymentBefore: {}, paymentWritten: venmo('@new') });
     expect(d2.updateSaved).not.toHaveBeenCalled();
+  });
+
+  it('still resolves after undoing when the saved player read fails, leaving the payment alone', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const deps = makeDeps({ receipt: rec });
+    deps.getSaved.mockRejectedValue(new Error('read failed'));
+    await expect(
+      performUndo(deps, { receipt: rec, linkedGames: 1, paymentBefore: {}, paymentWritten: venmo('@new') }),
+    ).resolves.toBeUndefined();
+    expect(deps.undo).toHaveBeenCalledWith(rec);
+    expect(deps.updateSaved).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 

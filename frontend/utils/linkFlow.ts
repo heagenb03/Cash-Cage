@@ -48,7 +48,16 @@ export async function performLink(
   if (!source) return outcome;
 
   // The caller's snapshot may predate an earlier link or edit; decide from what is stored now.
-  const current = (await deps.getSaved(saved.id)) ?? saved;
+  // A failed read skips the payment step: the snapshot could overwrite a stored payment, and
+  // the games are already linked, so the link must still succeed.
+  let stored: SavedPlayer | undefined;
+  try {
+    stored = await deps.getSaved(saved.id);
+  } catch (e) {
+    console.warn('Link past games: could not read saved player; payment left unchanged', e);
+    return outcome;
+  }
+  const current = stored ?? saved;
   const action = paymentWriteBackAction(current, source);
   if (action === 'skip') return outcome;
   if (action === 'confirm' && !(await deps.confirmPayment(current.name))) return outcome;
@@ -66,7 +75,14 @@ export async function performUndo(deps: LinkFlowDeps, outcome: LinkOutcome): Pro
   await deps.undo(outcome.receipt);
   if (!outcome.paymentWritten) return;
   const id = outcome.receipt.savedPlayerId;
-  const current = await deps.getSaved(id);
+  // The games are already unlinked; a failed read only skips the payment restore.
+  let current: SavedPlayer | undefined;
+  try {
+    current = await deps.getSaved(id);
+  } catch (e) {
+    console.warn('Link past games: could not read saved player; payment not restored', e);
+    return;
+  }
   if (!current || !samePaymentSet(current, outcome.paymentWritten)) return;
   await deps.updateSaved(id, paymentWriteBackPatch(outcome.paymentBefore ?? {}));
 }
