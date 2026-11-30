@@ -62,9 +62,11 @@ async function tier(ctx, [state, daysArg]) {
 
 async function seed(ctx, [name]) {
   const { db, uid, FieldValue } = ctx;
-  // buildFixture throws UsageError on an unknown fixture, before anything is written.
-  const { games, savedPlayers } = buildFixture(name, new Date());
   const userRef = db.collection('users').doc(uid);
+  const docCurrency = (await userRef.get()).data()?.currency;
+  const accountCurrency = typeof docCurrency === 'string' && docCurrency !== '' ? docCurrency : 'USD';
+  // buildFixture throws UsageError on an unknown fixture, before anything is written.
+  const { games, savedPlayers } = buildFixture(name, new Date(), accountCurrency);
   const batch = db.batch();
   for (const g of games) {
     batch.set(userRef.collection('games').doc(g.id), {

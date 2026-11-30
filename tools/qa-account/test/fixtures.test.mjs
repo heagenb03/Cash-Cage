@@ -130,13 +130,26 @@ test('dates resolve against now, so a later now moves every game', () => {
 });
 
 for (const name of ['one-game', 'two-games', 'history-15', 'active-game']) {
-  test(`${name}: every game is stamped USD, so seeding after a currency change is deterministic`, () => {
+  test(`${name}: with no account currency, every game is stamped USD, so seeding is deterministic`, () => {
     for (const g of buildFixture(name, now).games) {
       assert.equal(g.currency, 'USD', g.name);
       assert.equal(toFirestoreGame(g).currency, 'USD', g.name);
     }
   });
 }
+
+test('active-game: the active game takes the account currency', () => {
+  const [g] = buildFixture('active-game', now, 'EUR').games;
+  assert.equal(g.status, 'active');
+  assert.equal(g.currency, 'EUR');
+  assert.equal(toFirestoreGame(g).currency, 'EUR');
+});
+
+test('an account currency never re-stamps completed games', () => {
+  for (const g of buildFixture('history-15', now, 'EUR').games) assert.equal(g.currency, 'USD', g.name);
+  const mixed = buildFixture('mixed-currency', now, 'JPY').games.map((g) => g.currency).sort();
+  assert.deepEqual(mixed, ['EUR', 'EUR', 'USD', 'USD']);
+});
 
 test('mixed-currency keeps its own currencies: 2 USD and 2 EUR', () => {
   const currencies = buildFixture('mixed-currency', now).games.map((g) => g.currency).sort();

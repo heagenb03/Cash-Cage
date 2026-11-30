@@ -28,8 +28,11 @@ export function resolveOffset(s, now) {
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const savedId = (name) => `sp_qa_${slug(name)}`;
 
-/** Expand a fixture file into app-shaped games and saved players, dates resolved against now. */
-export function buildFixture(name, now) {
+/**
+ * Expand a fixture file into app-shaped games and saved players, dates resolved against now.
+ * accountCurrency is the stamp for active games that don't name their own currency.
+ */
+export function buildFixture(name, now, accountCurrency = 'USD') {
   if (!FIXTURE_NAMES.includes(name)) {
     throw new UsageError(`unknown fixture "${name}"; use one of ${FIXTURE_NAMES.join(', ')}`);
   }
@@ -90,8 +93,10 @@ export function buildFixture(name, now) {
       cashUnit: 5,
       imbalanceTolerance: 2.5,
       settlementMode: 'optimal',
-      // Stamped, so a seed after a currency change doesn't resolve these games to the new currency.
-      currency: g.currency ?? 'USD',
+      // Always stamped. Completed games default to USD, so a seed after a currency change doesn't
+      // resolve them to the new currency. Active games default to the account currency, as the app
+      // does (active games follow a currency change; GameService.currencyAfterChange).
+      currency: g.currency ?? (completed ? 'USD' : accountCurrency),
       // false: seeding never raises the user-doc counters, so reopening a seeded game must not
       // subtract it. Re-completing it then counts it once, like any uncounted game.
       statsCounted: completed ? false : undefined,
