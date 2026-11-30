@@ -39,6 +39,7 @@ jest.mock('@/services/savedPlayersService', () => ({
 }));
 
 import { useLinkPastGames, type UseLinkPastGames } from '../useLinkPastGames';
+import { getSavedPlayerById } from '@/services/savedPlayersService';
 
 const mike = { id: 'sp_mike', name: 'Mike' };
 
@@ -277,6 +278,51 @@ describe('useLinkPastGames failures', () => {
     const [title, message] = lastAlert() as any;
     expect(title).toBe('Games linked');
     expect(message).toBe('Linked 1 game to Mike.');
+    warn.mockRestore();
+  });
+
+  const mikeWithVenmo = () => {
+    mockGame.games = [
+      game('g1', '2026-01-01', [
+        { id: 'a', name: 'Mike', methods: { venmo: '@mike' }, defaultMethod: 'venmo' },
+      ]),
+    ];
+  };
+
+  it('a failing saved-player read after linking still shows Games linked with Undo', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mikeWithVenmo();
+    (getSavedPlayerById as jest.Mock).mockRejectedValueOnce(new Error('read failed'));
+    await mount();
+    hook.offerAfterSave(mike, { allowChoose: true });
+    await flush();
+    await press((lastAlert() as any)[2], 'Link');
+    expect(getSavedPlayerById).toHaveBeenCalled();
+    const [title, message, buttons] = lastAlert() as any;
+    expect(title).toBe('Games linked');
+    expect(message).toBe('Linked 1 game to Mike.');
+    expect(buttons.map((b: any) => b.text)).toEqual(['Undo', 'OK']);
+    warn.mockRestore();
+  });
+
+  it('a failing saved-player read during Undo still undoes without an error alert', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mikeWithVenmo();
+    await mount();
+    hook.offerAfterSave(mike, { allowChoose: true });
+    await flush();
+    await press((lastAlert() as any)[2], 'Link');
+    expect(mockSaved.update).toHaveBeenCalled();
+    const [title, , buttons] = lastAlert() as any;
+    expect(title).toBe('Games linked');
+    (getSavedPlayerById as jest.Mock).mockRejectedValueOnce(new Error('read failed'));
+    const readsBefore = (getSavedPlayerById as jest.Mock).mock.calls.length;
+    await press(buttons, 'Undo');
+    await flush();
+    expect(mockGame.undoLinkPastEntries).toHaveBeenCalledTimes(1);
+    expect((getSavedPlayerById as jest.Mock).mock.calls.length).toBe(readsBefore + 1);
+    expect((lastAlert() as any)[0]).toBe('Games linked');
+    expect(onSavedChanged).toHaveBeenCalled();
     warn.mockRestore();
   });
 });

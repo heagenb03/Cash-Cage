@@ -111,9 +111,18 @@ export function useLinkPastGames(
       link: (id, refs) => latest.current.linkPastEntries(id, refs, livingIds),
       undo: receipt => latest.current.undoLinkPastEntries(receipt),
       games: () => latest.current.games,
-      getSaved: id => (uid ? getSavedPlayerById(uid, id) : Promise.resolve(undefined)),
-      // The games are already linked by the time these run, so a failure here must not
-      // turn a successful link into an error alert with no Undo.
+      // The games are already linked (or, for Undo, already unlinked) by the time getSaved,
+      // updateSaved and confirmPayment run, so a failure in any of them must not turn a
+      // successful link into an error alert with no Undo, or a successful undo into an error.
+      getSaved: async id => {
+        if (!uid) return undefined;
+        try {
+          return await getSavedPlayerById(uid, id);
+        } catch (e) {
+          console.warn('Link past games: could not read saved player', e);
+          return undefined;
+        }
+      },
       updateSaved: async (id, patch) => {
         if (!uid) return;
         try {
