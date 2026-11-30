@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   resolveOffset,
   buildFixture,
@@ -7,6 +8,10 @@ import {
   FIXTURE_NAMES,
   GAME_FIELDS,
   PLAYER_FIELDS,
+  ACCOUNT_CURRENCIES,
+  accountCurrencyFrom,
+  fixtureGameCurrency,
+  assertFixtureName,
 } from '../lib/fixtures.mjs';
 
 const now = new Date('2026-11-29T12:00:00Z');
@@ -154,4 +159,28 @@ test('an account currency never re-stamps completed games', () => {
 test('mixed-currency keeps its own currencies: 2 USD and 2 EUR', () => {
   const currencies = buildFixture('mixed-currency', now).games.map((g) => g.currency).sort();
   assert.deepEqual(currencies, ['EUR', 'EUR', 'USD', 'USD']);
+});
+
+test('ACCOUNT_CURRENCIES matches the app catalog in frontend/constants/Currencies.ts', () => {
+  const src = readFileSync(new URL('../../../frontend/constants/Currencies.ts', import.meta.url), 'utf8');
+  const appCodes = [...src.matchAll(/^\s+([A-Z]{3}): \{ code: '([A-Z]{3})'/gm)].map((m) => m[2]);
+  assert.equal(appCodes.length, 10);
+  assert.deepEqual([...ACCOUNT_CURRENCIES].sort(), appCodes.sort());
+});
+
+test('accountCurrencyFrom keeps a known code and falls back to USD otherwise', () => {
+  assert.equal(accountCurrencyFrom('EUR'), 'EUR');
+  for (const bad of [undefined, null, '', 'eur', 'XYZ', 42]) assert.equal(accountCurrencyFrom(bad), 'USD', String(bad));
+});
+
+test('fixtureGameCurrency: own currency wins; else completed → USD, active → account', () => {
+  assert.equal(fixtureGameCurrency({ currency: 'GBP' }, false, 'EUR'), 'GBP');
+  assert.equal(fixtureGameCurrency({ currency: 'GBP' }, true, 'EUR'), 'GBP');
+  assert.equal(fixtureGameCurrency({}, true, 'EUR'), 'USD');
+  assert.equal(fixtureGameCurrency({}, false, 'EUR'), 'EUR');
+});
+
+test('assertFixtureName throws UsageError for an unknown fixture and passes a known one', () => {
+  assert.throws(() => assertFixtureName('nope'), (e) => e.name === 'UsageError');
+  assert.doesNotThrow(() => assertFixtureName('active-game'));
 });

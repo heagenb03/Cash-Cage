@@ -6,7 +6,7 @@ import { getAdmin } from './lib/admin.mjs';
 import { resolveQaUid, QA_EMAIL } from './lib/lock.mjs';
 import { checkArgs } from './lib/args.mjs';
 import { tierFields, parseDays, DELETE } from './lib/tier.mjs';
-import { buildFixture, toFirestoreGame } from './lib/fixtures.mjs';
+import { buildFixture, toFirestoreGame, assertFixtureName, accountCurrencyFrom } from './lib/fixtures.mjs';
 import { wipeDevice, preflightDevice } from './lib/deviceStorage.mjs';
 import { runWipe, wipeUserDocUpdate } from './lib/wipe.mjs';
 import { sharedGamesQuery, deleteSharedGamesForOwner } from './lib/sharedGames.mjs';
@@ -62,10 +62,10 @@ async function tier(ctx, [state, daysArg]) {
 
 async function seed(ctx, [name]) {
   const { db, uid, FieldValue } = ctx;
+  // An unknown fixture is a usage error before any Firestore call, read or write.
+  assertFixtureName(name);
   const userRef = db.collection('users').doc(uid);
-  const docCurrency = (await userRef.get()).data()?.currency;
-  const accountCurrency = typeof docCurrency === 'string' && docCurrency !== '' ? docCurrency : 'USD';
-  // buildFixture throws UsageError on an unknown fixture, before anything is written.
+  const accountCurrency = accountCurrencyFrom((await userRef.get()).data()?.currency);
   const { games, savedPlayers } = buildFixture(name, new Date(), accountCurrency);
   const batch = db.batch();
   for (const g of games) {
