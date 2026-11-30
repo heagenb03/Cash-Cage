@@ -1,6 +1,6 @@
 import React, { useRef, useCallback, useEffect, useMemo } from 'react';
 import { Animated, StyleSheet, TouchableOpacity, View as RNView } from 'react-native';
-import { Text, View } from '@/components/Themed';
+import { Text } from '@/components/Themed';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 import Swipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
