@@ -17,6 +17,7 @@ import {
   paymentConfirmMessage,
   performLink,
   performUndo,
+  undoPaymentNotRestoredMessage,
   type LinkFlowDeps,
   type LinkOutcome,
 } from '@/utils/linkFlow';
@@ -143,7 +144,12 @@ export function useLinkPastGames(
           text: 'Undo',
           onPress: () => {
             performUndo(deps, outcome)
-              .then(() => onSavedChangedRef.current?.())
+              .then(res => {
+                onSavedChangedRef.current?.();
+                if (res.paymentRestoreFailed) {
+                  Alert.alert('Link undone', undoPaymentNotRestoredMessage(saved.name));
+                }
+              })
               .catch(() =>
                 Alert.alert(ERROR_TITLE, 'Could not undo the link. Please try again.'),
               );

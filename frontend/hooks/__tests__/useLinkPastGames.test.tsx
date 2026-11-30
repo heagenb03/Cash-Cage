@@ -40,6 +40,7 @@ jest.mock('@/services/savedPlayersService', () => ({
 
 import { useLinkPastGames, type UseLinkPastGames } from '../useLinkPastGames';
 import { getSavedPlayerById } from '@/services/savedPlayersService';
+import { paymentConfirmMessage, undoPaymentNotRestoredMessage } from '@/utils/linkFlow';
 
 const mike = { id: 'sp_mike', name: 'Mike' };
 
@@ -281,6 +282,19 @@ describe('useLinkPastGames failures', () => {
     warn.mockRestore();
   });
 
+  it('decides the payment from the stored saved player, not the caller snapshot', async () => {
+    mikeWithVenmo();
+    // Stored Mike already has a different payment; the snapshot passed in has none.
+    mockSaved.list = [{ ...mike, methods: { venmo: '@stored' }, defaultMethod: 'venmo' }];
+    await mount();
+    hook.offerAfterSave(mike, { allowChoose: true });
+    await flush();
+    await press((lastAlert() as any)[2], 'Link');
+    const [title, message] = lastAlert() as any;
+    expect(title).toBe('Update saved payment?');
+    expect(message).toBe(paymentConfirmMessage('Mike'));
+  });
+
   const mikeWithVenmo = () => {
     mockGame.games = [
       game('g1', '2026-01-01', [
@@ -307,7 +321,7 @@ describe('useLinkPastGames failures', () => {
     warn.mockRestore();
   });
 
-  it('a failing saved-player read during Undo still undoes without an error alert', async () => {
+  it('a failing saved-player read during Undo undoes, then says the payment was not put back', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mikeWithVenmo();
     await mount();
@@ -323,7 +337,7 @@ describe('useLinkPastGames failures', () => {
     await flush();
     expect(mockGame.undoLinkPastEntries).toHaveBeenCalledTimes(1);
     expect((getSavedPlayerById as jest.Mock).mock.calls.length).toBe(readsBefore + 1);
-    expect((lastAlert() as any)[0]).toBe('Games linked');
+    expect(lastAlert()).toEqual(['Link undone', undoPaymentNotRestoredMessage('Mike')]);
     expect(onSavedChanged).toHaveBeenCalled();
     warn.mockRestore();
   });

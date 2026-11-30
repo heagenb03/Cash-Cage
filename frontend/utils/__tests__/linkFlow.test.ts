@@ -10,6 +10,7 @@ import {
   paymentConfirmMessage,
   performLink,
   performUndo,
+  undoPaymentNotRestoredMessage,
 } from '../linkFlow';
 import { paymentWriteBackPatch } from '../paymentMethods';
 
@@ -165,9 +166,10 @@ describe('performUndo', () => {
 
   it('undoes the link and restores the payment when untouched since', async () => {
     const deps = makeDeps({ receipt: rec, current: saved(venmo('@new')) });
-    await performUndo(deps, {
+    const res = await performUndo(deps, {
       receipt: rec, linkedGames: 1, paymentBefore: venmo('@mine'), paymentWritten: venmo('@new'),
     });
+    expect(res).toEqual({ paymentRestoreFailed: false });
     expect(deps.undo).toHaveBeenCalledWith(rec);
     expect(deps.updateSaved).toHaveBeenCalledWith('s1', venmo('@mine'));
   });
@@ -205,7 +207,7 @@ describe('performUndo', () => {
     deps.getSaved.mockRejectedValue(new Error('read failed'));
     await expect(
       performUndo(deps, { receipt: rec, linkedGames: 1, paymentBefore: {}, paymentWritten: venmo('@new') }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ paymentRestoreFailed: true });
     expect(deps.undo).toHaveBeenCalledWith(rec);
     expect(deps.updateSaved).not.toHaveBeenCalled();
     warn.mockRestore();
@@ -226,5 +228,8 @@ describe('copy', () => {
     expect(offerMessage('Mike', 1)).toBe('Mike has 1 past game. Link it?');
     expect(linkedMessage('Mike', 1)).toBe('Linked 1 game to Mike.');
     expect(olderGamesLabel(1)).toBe('+1 older game');
+    expect(undoPaymentNotRestoredMessage('Mike')).toBe(
+      "Unlinked Mike's games, but their saved payment could not be put back.",
+    );
   });
 });
