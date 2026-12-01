@@ -3,7 +3,7 @@
 //   env -u GOOGLE_APPLICATION_CREDENTIALS node --no-warnings tools/qa-account/qa.mjs <command> [args]
 // (--no-warnings hides node:sqlite's ExperimentalWarning and firebase-admin's deprecation warnings.)
 import { getAdmin } from './lib/admin.mjs';
-import { resolveQaUid, QA_EMAIL } from './lib/lock.mjs';
+import { resolveQaUid, QA_ACCOUNTS } from './lib/lock.mjs';
 import { checkArgs } from './lib/args.mjs';
 import { tierFields, parseDays, DELETE } from './lib/tier.mjs';
 import { buildFixture, toFirestoreGame, assertFixtureName, accountCurrencyFrom } from './lib/fixtures.mjs';
@@ -26,7 +26,7 @@ async function status(ctx) {
   const saved = savedSnap.exists ? savedSnap.data()?.players ?? [] : [];
   return {
     uid,
-    email: QA_EMAIL,
+    email: QA_ACCOUNTS.main,
     tier: u.tier ?? null,
     trialEndsAt: toIso(u.trialEndsAt),
     proSince: toIso(u.proSince),
@@ -157,7 +157,7 @@ async function main(argv) {
   checkArgs(cmd, args);
   const run = COMMANDS[cmd];
   const admin = getAdmin();
-  const uid = await resolveQaUid(admin.auth, admin.projectId);
+  const uid = await resolveQaUid(admin.auth, admin.projectId, 'main');
   const result = await run({ ...admin, uid, status }, args);
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
