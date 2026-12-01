@@ -56,10 +56,16 @@ describe('TableRecordsBoard', () => {
     expect(texts(root).some((t: any) => String(t).includes('·'))).toBe(false);
   });
 
-  it('records without a date have no detail line', () => {
-    const root = render([{ id: 'mostGames', savedPlayerId: 's1', name: 'Mike', value: 9 }]);
-    // label, name, value only
-    expect(texts(root)).toHaveLength(3);
+  it('player records show games, since month, or wins of games', () => {
+    const base = { savedPlayerId: 's1', name: 'Mike', value: 9 };
+    expect(texts(render([{ ...base, id: 'upMost', games: 12 }]))).toContain('12 games');
+    expect(texts(render([{ ...base, id: 'downMost', games: 1 }]))).toContain('1 game');
+    expect(
+      texts(render([{ ...base, id: 'mostGames', firstDate: new Date(2025, 2, 4) }])),
+    ).toContain('since Mar 2025');
+    expect(
+      texts(render([{ ...base, id: 'sharpest', games: 12, wins: 9 }])),
+    ).toContain('9 of 12 won');
   });
 
   it('pressing the name calls onPressPlayer with the saved player id', () => {

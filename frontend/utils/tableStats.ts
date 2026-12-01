@@ -283,6 +283,12 @@ export interface TableRecord {
   /** Biggest/worst night only: the game it happened in. */
   gameName?: string;
   active?: boolean;
+  /** Player records only (upMost, downMost, mostGames, sharpest): counted games. */
+  games?: number;
+  /** Player records only: counted games with net > 0 (0-net nights are not wins). */
+  wins?: number;
+  /** Player records only: the player's first counted game. */
+  firstDate?: Date;
 }
 
 export interface LeaderboardRow {
@@ -372,7 +378,15 @@ export function tableView(
       const value = pick(stats);
       if (value === null) continue;
       out.push({
-        record: { id: 'mostGames', savedPlayerId: sp.id, name: sp.name, value },
+        record: {
+          id: 'mostGames',
+          savedPlayerId: sp.id,
+          name: sp.name,
+          value,
+          games: stats.games,
+          wins: stats.rows.filter((r) => r.net > 0).length,
+          firstDate: stats.rows[0].date,
+        },
         tieGame: lastGame(stats),
       });
     }

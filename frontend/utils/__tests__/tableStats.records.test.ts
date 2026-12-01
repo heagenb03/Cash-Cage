@@ -165,6 +165,20 @@ describe('tableView', () => {
     expect(r?.savedPlayerId).toBe('sam');
   });
 
+  it('player records carry games, wins (net > 0 only) and firstDate; row records do not', () => {
+    const games = [10, 0, -5, 20].map((n, i) => game(`g${i}`, i + 1, [{ sp: 'sam', net: n }]));
+    const records = tableView(games, saved('sam'), 'USD').records;
+    const up = rec(records, 'upMost');
+    expect(up?.games).toBe(4);
+    expect(up?.wins).toBe(2);
+    expect(up?.firstDate).toEqual(new Date(Date.UTC(2026, 0, 1)));
+    const night = rec(records, 'biggestNight');
+    expect(night).toBeDefined();
+    expect(night).not.toHaveProperty('games');
+    expect(night).not.toHaveProperty('wins');
+    expect(night).not.toHaveProperty('firstDate');
+  });
+
   it('biggestBuyIn reports the max single-game buy-in with date', () => {
     const games = [
       game('g1', 1, [{ sp: 'alex', net: 0, buy: 40 }]),

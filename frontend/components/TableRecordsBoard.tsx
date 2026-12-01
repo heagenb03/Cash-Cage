@@ -4,7 +4,7 @@ import StatCard from '@/components/StatCard';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { isStatLocked } from '@/utils/statGate';
-import { formatDayRange, formatShortDate } from '@/utils/formatUtils';
+import { formatDayRange, formatMonthYear, formatShortDate } from '@/utils/formatUtils';
 import { RECORD_LABELS, formatRecordValue, recordValueColor } from '@/utils/recordFormat';
 import type { TableRecord } from '@/utils/tableStats';
 
@@ -14,6 +14,17 @@ interface Props {
 }
 
 function recordDetail(r: TableRecord): string | undefined {
+  switch (r.id) {
+    case 'upMost':
+    case 'downMost':
+      return r.games != null ? `${r.games} ${r.games === 1 ? 'game' : 'games'}` : undefined;
+    case 'mostGames':
+      return r.firstDate ? `since ${formatMonthYear(r.firstDate)}` : undefined;
+    case 'sharpest':
+      return r.games != null && r.wins != null ? `${r.wins} of ${r.games} won` : undefined;
+    default:
+      break;
+  }
   const datePart =
     r.startDate && r.date
       ? formatDayRange(r.startDate, r.date)
