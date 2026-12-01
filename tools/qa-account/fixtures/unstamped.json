@@ -1,0 +1,55 @@
+{
+  "account": {
+    "currency": "EUR"
+  },
+  "savedPlayers": [
+    {
+      "name": "Jules"
+    },
+    {
+      "name": "Kit"
+    }
+  ],
+  "games": [
+    {
+      "name": "Stamped EUR Game",
+      "date": "-5d",
+      "status": "completed",
+      "currency": "EUR",
+      "players": [
+        {
+          "name": "Jules",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 80
+        },
+        {
+          "name": "Kit",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 20
+        }
+      ]
+    },
+    {
+      "name": "Unstamped Game",
+      "date": "-20d",
+      "status": "completed",
+      "unstamped": true,
+      "players": [
+        {
+          "name": "Jules",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 30
+        },
+        {
+          "name": "Kit",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 70
+        }
+      ]
+    }
+  ]
+}

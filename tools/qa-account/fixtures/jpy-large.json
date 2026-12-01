@@ -1,0 +1,167 @@
+{
+  "account": {
+    "currency": "JPY"
+  },
+  "cashUnit": 100,
+  "imbalanceTolerance": 250,
+  "savedPlayers": [
+    {
+      "name": "Hiro"
+    },
+    {
+      "name": "Mako"
+    }
+  ],
+  "games": [
+    {
+      "name": "Yen Game 6",
+      "date": "-4d",
+      "status": "completed",
+      "currency": "JPY",
+      "players": [
+        {
+          "name": "Hiro",
+          "saved": true,
+          "buyin": 300000,
+          "cashout": 330000
+        },
+        {
+          "name": "Mako",
+          "saved": true,
+          "buyin": 300000,
+          "cashout": 240000
+        },
+        {
+          "name": "Ren",
+          "buyin": 300000,
+          "cashout": 330000
+        }
+      ]
+    },
+    {
+      "name": "Yen Game 5",
+      "date": "-15d",
+      "status": "completed",
+      "currency": "JPY",
+      "players": [
+        {
+          "name": "Hiro",
+          "saved": true,
+          "buyin": 500000,
+          "cashout": 430000
+        },
+        {
+          "name": "Mako",
+          "saved": true,
+          "buyin": 500000,
+          "cashout": 600000
+        },
+        {
+          "name": "Ren",
+          "buyin": 500000,
+          "cashout": 470000
+        }
+      ]
+    },
+    {
+      "name": "Yen Game 4",
+      "date": "-28d",
+      "status": "completed",
+      "currency": "JPY",
+      "players": [
+        {
+          "name": "Hiro",
+          "saved": true,
+          "buyin": 800000,
+          "cashout": 1060000
+        },
+        {
+          "name": "Mako",
+          "saved": true,
+          "buyin": 800000,
+          "cashout": 640000
+        },
+        {
+          "name": "Ren",
+          "buyin": 800000,
+          "cashout": 700000
+        }
+      ]
+    },
+    {
+      "name": "Yen Game 3",
+      "date": "-45d",
+      "status": "completed",
+      "currency": "JPY",
+      "players": [
+        {
+          "name": "Hiro",
+          "saved": true,
+          "buyin": 900000,
+          "cashout": 710000
+        },
+        {
+          "name": "Mako",
+          "saved": true,
+          "buyin": 900000,
+          "cashout": 990000
+        },
+        {
+          "name": "Ren",
+          "buyin": 900000,
+          "cashout": 1000000
+        }
+      ]
+    },
+    {
+      "name": "Yen Game 2",
+      "date": "-70d",
+      "status": "completed",
+      "currency": "JPY",
+      "players": [
+        {
+          "name": "Hiro",
+          "saved": true,
+          "buyin": 600000,
+          "cashout": 770000
+        },
+        {
+          "name": "Mako",
+          "saved": true,
+          "buyin": 600000,
+          "cashout": 480000
+        },
+        {
+          "name": "Ren",
+          "buyin": 600000,
+          "cashout": 550000
+        }
+      ]
+    },
+    {
+      "name": "Yen Game 1",
+      "date": "-100d",
+      "status": "completed",
+      "currency": "JPY",
+      "players": [
+        {
+          "name": "Hiro",
+          "saved": true,
+          "buyin": 400000,
+          "cashout": 320000
+        },
+        {
+          "name": "Mako",
+          "saved": true,
+          "buyin": 400000,
+          "cashout": 450000
+        },
+        {
+          "name": "Ren",
+          "buyin": 400000,
+          "cashout": 430000
+        }
+      ]
+    }
+  ]
+}

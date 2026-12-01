@@ -34,14 +34,14 @@ for (const bad of ['garbage', '', '-1.5d', '5x', '-d']) {
   });
 }
 
-test('the five fixtures exist', () => {
+test('the eight fixtures exist', () => {
   assert.deepEqual(
     [...FIXTURE_NAMES].sort(),
-    ['active-game', 'history-15', 'mixed-currency', 'one-game', 'two-games'],
+    ['active-game', 'history-15', 'jpy-large', 'mixed-currency', 'one-game', 'payments', 'two-games', 'unstamped'],
   );
 });
 
-for (const name of ['one-game', 'two-games', 'history-15', 'mixed-currency', 'active-game']) {
+for (const name of ['one-game', 'two-games', 'history-15', 'mixed-currency', 'active-game', 'payments', 'unstamped', 'jpy-large']) {
   test(`${name}: completed games balance, saved links resolve, ids unique, keys whitelisted`, () => {
     const { games, savedPlayers } = buildFixture(name, now);
     const savedIds = new Set(savedPlayers.map((p) => p.id));
@@ -243,4 +243,135 @@ test('account is returned; a bad account currency throws', () => {
   assert.deepEqual(buildFixtureFromSpec('t', specOf({ account: { currency: 'EUR' } }), now).account, { currency: 'EUR' });
   assert.equal(buildFixtureFromSpec('t', specOf(), now).account, null);
   assert.throws(() => buildFixtureFromSpec('t', specOf({ account: { currency: 'XXX' } }), now), /XXX/);
+});
+
+// --- Task 12: payments, unstamped and jpy-large fixtures (asserted on the BUILT output) ---
+const built = (name) => {
+  const b = buildFixture(name, now);
+  return { ...b, docs: b.games.map(toFirestoreGame) };
+};
+const completedNewestFirst = (games) => newestFirst(games);
+const savedLinked = (games, spId) =>
+  completedNewestFirst(games).filter((g) => g.players.some((p) => p.savedPlayerId === spId));
+
+test('payments: USD, no account, every game completed and balanced', () => {
+  const { games, account } = built('payments');
+  assert.equal(account, null);
+  assert.ok(games.every((g) => g.status === 'completed'));
+  assert.ok(games.every((g) => g.currency === 'USD'));
+  for (const g of games) assert.equal(sum(g.transactions, 'cashout'), pot(g), g.name);
+});
+
+test('payments: one saved player in 12+ completed games, oldest ones beyond the 10 newest', () => {
+  const { games, savedPlayers } = built('payments');
+  const order = completedNewestFirst(games);
+  const counts = savedPlayers.map((sp) => [sp, savedLinked(games, sp.id)]);
+  const [pat, patGames] = counts.sort((a, b) => b[1].length - a[1].length)[0];
+  assert.ok(patGames.length >= 12, `${pat.name} has ${patGames.length}`);
+  const beyond = patGames.filter((g) => order.indexOf(g) >= 10);
+  assert.ok(beyond.length >= 2, 'at least 2 of the heavy saved player games sit past the free-tier 10');
+});
+
+test('payments: 2+ saved: true players carry methods in their game entries (not inherited)', () => {
+  const { docs } = built('payments');
+  const withMethods = new Set();
+  for (const d of docs)
+    for (const p of d.players)
+      if (p.savedPlayerId && p.methods && Object.keys(p.methods).length) withMethods.add(p.savedPlayerId);
+  assert.ok(withMethods.size >= 2, [...withMethods].join());
+});
+
+test('payments: link-payment cases NoPay (saved, no methods) and OtherPay (saved paypal)', () => {
+  const { games, savedPlayers } = built('payments');
+  const newestUnsaved = (name) =>
+    completedNewestFirst(games)
+      .flatMap((g) => g.players.filter((p) => p.name === name && !p.savedPlayerId))[0];
+  const noPay = savedPlayers.find((sp) => sp.name === 'NoPay');
+  const otherPay = savedPlayers.find((sp) => sp.name === 'OtherPay');
+  assert.ok(noPay && otherPay);
+  assert.equal(noPay.methods, undefined);
+  assert.ok(otherPay.methods.paypal);
+  assert.ok(newestUnsaved('NoPay').methods.venmo);
+  assert.ok(newestUnsaved('OtherPay').methods.venmo);
+});
+
+test('payments: exactly one saved player (Ghost) is in no game', () => {
+  const { games, savedPlayers } = built('payments');
+  const unlinked = savedPlayers.filter((sp) => savedLinked(games, sp.id).length === 0);
+  assert.deepEqual(unlinked.map((sp) => sp.name), ['Ghost']);
+});
+
+test('payments: a saved player whose 2+ completed games are all older than 365 days (1 year range disabled)', () => {
+  const { games, savedPlayers } = built('payments');
+  const cutoff = now.getTime() - 365 * DAY;
+  const old = savedPlayers.filter((sp) => {
+    const gs = savedLinked(games, sp.id);
+    return gs.length >= 2 && gs.every((g) => g.date.getTime() < cutoff);
+  });
+  assert.deepEqual(old.map((sp) => sp.name), ['Olde']);
+});
+
+test('payments: second-link-asks setup, Mike (newest venmo, 2+ games) and Mikey (newest paypal) unsaved', () => {
+  const { games, docs } = built('payments');
+  const entries = (name) =>
+    completedNewestFirst(games).flatMap((g) => g.players.filter((p) => p.name === name).map((p) => ({ g, p })));
+  const mike = entries('Mike');
+  const mikey = entries('Mikey');
+  assert.ok(mike.length >= 2 && mikey.length >= 1);
+  for (const { p } of [...mike, ...mikey]) assert.equal(p.savedPlayerId, undefined);
+  assert.ok(mike[0].p.methods.venmo);
+  assert.ok(mikey[0].p.methods.paypal);
+  assert.ok(!docs.some((d) => d.players.some((p) => p.name === 'Mike' && p.savedPlayerId)));
+  // neither is a saved player, so the tester can save Mike and link him first
+  assert.ok(!built('payments').savedPlayers.some((sp) => sp.name === 'Mike' || sp.name === 'Mikey'));
+});
+
+test('unstamped: EUR account, exactly one completed game with no currency key, one EUR-stamped', () => {
+  const { games, docs, account } = built('unstamped');
+  assert.equal(account.currency, 'EUR');
+  const done = docs.filter((d) => d.status === 'completed');
+  assert.equal(done.filter((d) => !('currency' in d)).length, 1);
+  assert.equal(done.filter((d) => d.currency === 'EUR').length, 1);
+  assert.equal(done.length, games.length);
+});
+
+test('jpy-large: JPY account, cashUnit 100, tolerance 250, every game stamped JPY', () => {
+  const { games, docs, account } = built('jpy-large');
+  assert.equal(account.currency, 'JPY');
+  for (const g of games) {
+    assert.equal(g.cashUnit, 100);
+    assert.equal(g.imbalanceTolerance, 250);
+    assert.equal(g.status, 'completed');
+  }
+  for (const d of docs) assert.equal(d.currency, 'JPY');
+});
+
+test('jpy-large: each pot 300k..3M, total over 10M, balanced within 250, amounts in whole units of 100', () => {
+  const { games } = built('jpy-large');
+  let total = 0;
+  for (const g of games) {
+    const p = pot(g);
+    total += p;
+    assert.ok(p >= 300000 && p <= 3000000, `${g.name} pot ${p}`);
+    assert.ok(Math.abs(sum(g.transactions, 'cashout') - p) <= 250, g.name);
+    assert.ok(g.transactions.every((t) => t.amount % 100 === 0), g.name);
+  }
+  assert.ok(total > 10000000, `total ${total}`);
+});
+
+test('jpy-large: one saved player whose running net swings past +/-2000', () => {
+  const { games, savedPlayers } = built('jpy-large');
+  const hits = savedPlayers.filter((sp) => {
+    let run = 0, hi = 0, lo = 0;
+    for (const g of [...completedNewestFirst(games)].reverse()) {
+      const p = g.players.find((q) => q.savedPlayerId === sp.id);
+      if (!p) continue;
+      const mine = g.transactions.filter((t) => t.playerId === p.id);
+      run += sum(mine, 'cashout') - sum(mine, 'buyin');
+      hi = Math.max(hi, run);
+      lo = Math.min(lo, run);
+    }
+    return hi > 2000 && lo < -2000;
+  });
+  assert.ok(hits.length >= 1);
 });

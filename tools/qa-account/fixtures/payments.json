@@ -1,0 +1,498 @@
+{
+  "savedPlayers": [
+    {
+      "name": "Pat",
+      "methods": {
+        "venmo": "@pat-qa"
+      },
+      "defaultMethod": "venmo"
+    },
+    {
+      "name": "Robin",
+      "methods": {
+        "zelle": "robin@qa.example"
+      },
+      "defaultMethod": "zelle"
+    },
+    {
+      "name": "NoPay"
+    },
+    {
+      "name": "OtherPay",
+      "methods": {
+        "paypal": "otherpay@qa.example"
+      }
+    },
+    {
+      "name": "Olde",
+      "methods": {
+        "cashapp": "$olde-qa"
+      },
+      "defaultMethod": "cashapp"
+    },
+    {
+      "name": "Ghost"
+    }
+  ],
+  "games": [
+    {
+      "name": "Pay Game 1",
+      "date": "-3d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 80
+        },
+        {
+          "name": "Robin",
+          "saved": true,
+          "methods": {
+            "zelle": "robin@qa.example"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 50,
+          "cashout": 30
+        },
+        {
+          "name": "Mike",
+          "methods": {
+            "venmo": "@mike-qa"
+          },
+          "buyin": 50,
+          "cashout": 40
+        },
+        {
+          "name": "NoPay",
+          "methods": {
+            "venmo": "@nopay-qa"
+          },
+          "buyin": 50,
+          "cashout": 50
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 2",
+      "date": "-10d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 0
+        },
+        {
+          "name": "Robin",
+          "saved": true,
+          "methods": {
+            "zelle": "robin@qa.example"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 50,
+          "cashout": 70
+        },
+        {
+          "name": "OtherPay",
+          "methods": {
+            "venmo": "@otherpay-qa"
+          },
+          "buyin": 50,
+          "cashout": 90
+        },
+        {
+          "name": "Mikey",
+          "methods": {
+            "paypal": "mikey@qa.example"
+          },
+          "buyin": 50,
+          "cashout": 40
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 3",
+      "date": "-17d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 60
+        },
+        {
+          "name": "Mike",
+          "methods": {
+            "venmo": "@mike-qa"
+          },
+          "buyin": 50,
+          "cashout": 20
+        },
+        {
+          "name": "Sam",
+          "buyin": 50,
+          "cashout": 70
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 4",
+      "date": "-24d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 10
+        },
+        {
+          "name": "Robin",
+          "saved": true,
+          "methods": {
+            "zelle": "robin@qa.example"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 50,
+          "cashout": 75
+        },
+        {
+          "name": "NoPay",
+          "methods": {
+            "venmo": "@nopay-qa"
+          },
+          "buyin": 50,
+          "cashout": 65
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 5",
+      "date": "-31d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 100,
+          "cashout": 160
+        },
+        {
+          "name": "OtherPay",
+          "methods": {
+            "venmo": "@otherpay-qa"
+          },
+          "buyin": 100,
+          "cashout": 20
+        },
+        {
+          "name": "Mikey",
+          "methods": {
+            "paypal": "mikey@qa.example"
+          },
+          "buyin": 100,
+          "cashout": 120
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 6",
+      "date": "-40d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 30
+        },
+        {
+          "name": "Mike",
+          "methods": {
+            "venmo": "@mike-qa"
+          },
+          "buyin": 50,
+          "cashout": 85
+        },
+        {
+          "name": "Sam",
+          "buyin": 50,
+          "cashout": 35
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 7",
+      "date": "-50d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 95
+        },
+        {
+          "name": "Robin",
+          "saved": true,
+          "methods": {
+            "zelle": "robin@qa.example"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 50,
+          "cashout": 25
+        },
+        {
+          "name": "Sam",
+          "buyin": 50,
+          "cashout": 30
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 8",
+      "date": "-60d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 40
+        },
+        {
+          "name": "Robin",
+          "saved": true,
+          "methods": {
+            "zelle": "robin@qa.example"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 50,
+          "cashout": 60
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 9",
+      "date": "-75d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 75
+        },
+        {
+          "name": "Sam",
+          "buyin": 50,
+          "cashout": 25
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 10",
+      "date": "-90d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 20
+        },
+        {
+          "name": "Robin",
+          "saved": true,
+          "methods": {
+            "zelle": "robin@qa.example"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 50,
+          "cashout": 80
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 11",
+      "date": "-120d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 65
+        },
+        {
+          "name": "Sam",
+          "buyin": 50,
+          "cashout": 35
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 12",
+      "date": "-160d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 45
+        },
+        {
+          "name": "NoPay",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 55
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 13",
+      "date": "-200d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Pat",
+          "saved": true,
+          "methods": {
+            "venmo": "@pat-qa"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 50,
+          "cashout": 70
+        },
+        {
+          "name": "OtherPay",
+          "saved": true,
+          "methods": {
+            "paypal": "otherpay@qa.example"
+          },
+          "buyin": 50,
+          "cashout": 30
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 14",
+      "date": "-400d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Olde",
+          "saved": true,
+          "methods": {
+            "cashapp": "$olde-qa"
+          },
+          "defaultMethod": "cashapp",
+          "buyin": 50,
+          "cashout": 90
+        },
+        {
+          "name": "Sam",
+          "buyin": 50,
+          "cashout": 10
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 15",
+      "date": "-430d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Olde",
+          "saved": true,
+          "methods": {
+            "cashapp": "$olde-qa"
+          },
+          "defaultMethod": "cashapp",
+          "buyin": 50,
+          "cashout": 25
+        },
+        {
+          "name": "Sam",
+          "buyin": 50,
+          "cashout": 75
+        }
+      ]
+    },
+    {
+      "name": "Pay Game 16",
+      "date": "-470d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Olde",
+          "saved": true,
+          "methods": {
+            "cashapp": "$olde-qa"
+          },
+          "defaultMethod": "cashapp",
+          "buyin": 50,
+          "cashout": 60
+        },
+        {
+          "name": "Sam",
+          "buyin": 50,
+          "cashout": 40
+        }
+      ]
+    }
+  ]
+}

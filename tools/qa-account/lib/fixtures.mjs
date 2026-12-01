@@ -3,7 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { UsageError } from './lock.mjs';
 
 const FIXTURE_DIR = fileURLToPath(new URL('../fixtures/', import.meta.url));
-export const FIXTURE_NAMES = ['one-game', 'two-games', 'history-15', 'mixed-currency', 'active-game'];
+export const FIXTURE_NAMES = [
+  'one-game', 'two-games', 'history-15', 'mixed-currency', 'active-game', 'payments', 'unstamped', 'jpy-large',
+];
 
 // Mirrors deserializeFirestoreGame (frontend/services/firebaseService.ts): anything else is dropped on read.
 export const GAME_FIELDS = [
