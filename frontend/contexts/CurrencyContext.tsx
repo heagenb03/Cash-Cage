@@ -17,6 +17,8 @@ import {
   resolveEnumPref,
 } from '@/services/userPrefsService';
 import { createCurrencyFormatters } from '@/utils/currencyFormat';
+import { gameCurrencyCode, formattersFor } from '@/utils/gameCurrency';
+import type { Game } from '@/types/game';
 
 const CURRENCY_CODES = Object.keys(SUPPORTED_CURRENCIES) as CurrencyCode[];
 
@@ -186,4 +188,26 @@ export function useCurrency(): CurrencyContextType {
     throw new Error('useCurrency must be used within a CurrencyProvider');
   }
   return context;
+}
+
+/**
+ * Re-provides the account context with a game's own currency, so every amount in
+ * the subtree formats in the currency the game was played in. The setter and the
+ * readiness flags stay the account's.
+ */
+export function GameCurrencyScope({
+  game,
+  children,
+}: {
+  game: Game | null | undefined;
+  children: ReactNode;
+}) {
+  const account = useCurrency();
+  const code = gameCurrencyCode(game, account.currency);
+  const value = useMemo<CurrencyContextType>(
+    () => ({ ...account, currency: code, ...formattersFor(code) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [account, code],
+  );
+  return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;
 }
