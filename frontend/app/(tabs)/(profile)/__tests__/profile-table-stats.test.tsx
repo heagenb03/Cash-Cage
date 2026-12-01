@@ -5,7 +5,7 @@
  * jest, so toJSON() is null); the stub records its props.
  */
 import React from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -13,6 +13,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 (global as any).document = { activeElement: null };
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+let mockWindowWidth = 411;
+jest.mock('react-native-web/dist/exports/useWindowDimensions', () => ({
+  __esModule: true,
+  default: () => ({ width: mockWindowWidth, height: 800, scale: 1, fontScale: 1 }),
+}));
 jest.mock('react-native-svg', () => ({
   __esModule: true,
   default: () => null,
@@ -179,6 +184,7 @@ jest.mock('@/services/savedPlayersService', () => ({
 }));
 
 import AccountScreen from '../index';
+import { StatTileGrid } from '@/components/StatTile';
 
 // AsyncStorage.getItem is a jest.fn in the mapped mock. Keep its implementation
 // so a test can override it and still pass other keys through.
@@ -254,6 +260,7 @@ beforeEach(async () => {
   mockSheetProps.length = 0;
   mockChartProps.length = 0;
   mockChartMounts = 0;
+  mockWindowWidth = 411;
   mockPaywallProps.length = 0;
   mockPush.mockClear();
   mockChartLocked = false;
@@ -920,5 +927,30 @@ it('loading reserves the chart space', async () => {
     expect(p.triggerMessage).toBe(
       'Free accounts can open their 10 most recent games. Upgrade to open every game.',
     );
+  });
+});
+
+describe('wide-screen column', () => {
+  const scrollStyle = (r: ReactTestRenderer): any =>
+    StyleSheet.flatten(r.root.findAllByType(ScrollView)[0].props.contentContainerStyle);
+
+  it('at 1024 the content is a centered 640pt column and children use width - 40', async () => {
+    mockWindowWidth = 1024;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect(scrollStyle(r).width).toBe(640);
+    expect(scrollStyle(r).alignSelf).toBe('center');
+    expect(mockChartProps[mockChartProps.length - 1].width).toBe(600);
+    expect(r.root.findAllByType(StatTileGrid)[0].props.width).toBe(600);
+  });
+
+  it('at 411 nothing is forced and children use window width - 40', async () => {
+    mockWindowWidth = 411;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect('width' in scrollStyle(r)).toBe(false);
+    expect('alignSelf' in scrollStyle(r)).toBe(false);
+    expect(mockChartProps[mockChartProps.length - 1].width).toBe(371);
+    expect(r.root.findAllByType(StatTileGrid)[0].props.width).toBe(371);
   });
 });

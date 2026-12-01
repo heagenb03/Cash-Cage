@@ -14,10 +14,11 @@ jest.mock('react-native-web/dist/exports/Modal', () => ({
     return props.children;
   },
 }));
+let mockWindowWidth = 400;
 // Pin the window width: the jest default made the chart-width assertion pass with or without the card inset.
 jest.mock('react-native-web/dist/exports/useWindowDimensions', () => ({
   __esModule: true,
-  default: () => ({ width: 400, height: 800, scale: 1, fontScale: 1 }),
+  default: () => ({ width: mockWindowWidth, height: 800, scale: 1, fontScale: 1 }),
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 jest.mock('@/components/PlayerNetChart', () => ({
@@ -428,5 +429,37 @@ describe('PlayerStatsSheet', () => {
       await act(async () => { (node.props.onPress ?? node.props.onClick)({}); });
       expect(onLink).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('wide-screen column', () => {
+  afterEach(() => {
+    mockWindowWidth = 400;
+  });
+
+  const sheetOf = (r: ReactTestRenderer): any => {
+    let n: any = (textNode(r, 'Alex') as any).parent;
+    while (n && StyleSheet.flatten(n.props.style)?.borderTopLeftRadius == null) n = n.parent;
+    return StyleSheet.flatten(n.props.style);
+  };
+
+  it('at 1024 the sheet is a centered 640pt column and children use the capped width', async () => {
+    mockWindowWidth = 1024;
+    const stats: PlayerStats = { ...base, rows: [row('a', 'A', new Date(2026, 9, 1), 10)] };
+    const r = await render(stats);
+    const style = sheetOf(r);
+    expect(style.width).toBe(640);
+    expect(style.alignSelf).toBe('center');
+    expect(r.root.findAllByType('PlayerNetChart' as any)[0].props.width).toBe(640 - 48 - 2);
+    const widths = r.root.findAllByType(StatTile).map((t) => t.props.width as number);
+    expect(widths.reduce((a, b) => a + b, 0) + 16).toBeLessThanOrEqual(640 - 2 - 48);
+  });
+
+  it('at 411 the sheet has no width or alignSelf', async () => {
+    mockWindowWidth = 411;
+    const r = await render(base);
+    const style = sheetOf(r);
+    expect('width' in style).toBe(false);
+    expect('alignSelf' in style).toBe(false);
   });
 });

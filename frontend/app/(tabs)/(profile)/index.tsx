@@ -6,6 +6,7 @@ import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
 import Button from '@/components/Button';
 import { StatTileGrid } from '@/components/StatTile';
+import { CONTENT_MAX_WIDTH, contentWidth } from '@/constants/Layout';
 import PaywallModal from '@/components/PaywallModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { formatStatNumber, formatMonthYear } from '@/utils/formatUtils';
@@ -45,6 +46,8 @@ const DASH = '—';
 export default function AccountScreen() {
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
+  const width = contentWidth(windowWidth);
+  const wide = windowWidth > CONTENT_MAX_WIDTH;
   const { user, isPro, isTrialing, trialDaysRemaining, accountCreatedAt } = useAuth();
   const { formatAmount, formatAmountCompact, currency, currencySettled } = useCurrency();
   const { games, loading: gamesLoading, remoteSettled } = useGame();
@@ -212,7 +215,7 @@ export default function AccountScreen() {
 
   return (
     <View style={styles.container}>
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={[styles.scrollContent, wide && { width, alignSelf: 'center' }]}>
 
         {/* Header */}
         <HudSectionHeader
@@ -259,13 +262,13 @@ export default function AccountScreen() {
 
         {ready && !isStatLocked('account.chart', isPro) && chartRows.length > 0 ? (
           <View style={styles.chartWrap}>
-            <TablePotChart rows={chartRows} width={windowWidth - 40} onViewGame={handleViewGame} />
+            <TablePotChart rows={chartRows} width={width - 40} onViewGame={handleViewGame} />
           </View>
         ) : null}
         {/* Holds the chart's space while loading so the tiles below don't jump when it mounts. */}
         {!ready && !isStatLocked('account.chart', isPro) ? (
           <View style={styles.chartWrap}>
-            <TablePotChartPlaceholder width={windowWidth - 40} />
+            <TablePotChartPlaceholder width={width - 40} />
           </View>
         ) : null}
 
@@ -273,7 +276,7 @@ export default function AccountScreen() {
         <HudSectionHeader label="Stats" centered={true} />
         <View style={styles.tileGridWrap} testID="stat-tile-grid-wrap">
           <StatTileGrid
-            width={windowWidth - 40}
+            width={width - 40}
             tiles={stats.map((s) => ({ ...s, key: s.label }))}
           />
         </View>

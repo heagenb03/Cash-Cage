@@ -14,6 +14,7 @@ import HudSectionHeader from '@/components/HudSectionHeader';
 import PlayerNetChart from '@/components/PlayerNetChart';
 import StatCard from '@/components/StatCard';
 import { StatTileGrid } from '@/components/StatTile';
+import { CONTENT_MAX_WIDTH, contentWidth } from '@/constants/Layout';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { isStatLocked, StatId } from '@/utils/statGate';
@@ -90,7 +91,9 @@ export default function PlayerStatsSheet({
   if (visible) lastShown.current = { name: nameProp, stats: statsProp };
   const { name, stats } = visible ? { name: nameProp, stats: statsProp } : lastShown.current;
   const { formatAmount, formatAmountCompact } = useCurrency();
-  const { width } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
+  const width = contentWidth(windowWidth);
+  const wide = windowWidth > CONTENT_MAX_WIDTH;
   const show = (id: StatId) => !isStatLocked(id, isPro);
 
   const played = !!stats && stats.games > 0;
@@ -108,7 +111,7 @@ export default function PlayerStatsSheet({
             onPress={onClose}
             accessibilityLabel="Close player stats"
           />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, wide && { width, alignSelf: 'center' }]}>
             <View style={styles.sheetAccent} />
             <TouchableOpacity
               style={styles.closeButton}
