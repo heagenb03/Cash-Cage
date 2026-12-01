@@ -17,15 +17,27 @@ export const RANGE_BUTTON_LABEL: Record<ChartRange, string> = {
 };
 
 /** Idle caption: the window's date span, e.g. "Mar 2025 – Nov 2026"; one game shows its short date. */
-export function windowSpanCaption(win: { date: Date }[], locale: string): string {
+export function windowSpanCaption(win: { date: Date }[]): string {
   if (win.length === 0) return '';
   const first = win[0].date;
   const last = win[win.length - 1].date;
   if (win.length === 1) return formatShortDate(first);
   if (first.getFullYear() === last.getFullYear() && first.getMonth() === last.getMonth()) {
-    return formatMonthYear(first, locale);
+    return formatMonthYear(first);
   }
-  return `${formatMonthYear(first, locale)} – ${formatMonthYear(last, locale)}`;
+  return `${formatMonthYear(first)} – ${formatMonthYear(last)}`;
+}
+
+/** Spoken form of the window span for a11y labels; collapses a one-month span like the caption. Always en-US. */
+export function windowSpanSpoken(win: { date: Date }[]): string {
+  if (win.length === 0) return '';
+  const first = win[0].date;
+  const last = win[win.length - 1].date;
+  if (win.length === 1) return formatShortDate(first);
+  if (first.getFullYear() === last.getFullYear() && first.getMonth() === last.getMonth()) {
+    return formatMonthYear(first);
+  }
+  return `from ${formatMonthYear(first)} to ${formatMonthYear(last)}`;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;

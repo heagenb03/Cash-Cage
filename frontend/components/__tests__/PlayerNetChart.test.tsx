@@ -420,6 +420,26 @@ describe('PlayerNetChart', () => {
     expect(a11yNode(r).props.accessibilityLabel).toBe('Net over time, 1 game, Oct 2024, +$10');
   });
 
+  it('idle caption is en-US under a de-DE currency locale', () => {
+    mockLocale = 'de-DE';
+    const r = render([
+      { ...rows12[0], date: new Date(2026, 9, 5) },
+      { ...rows12[1], date: new Date(2026, 10, 9) },
+    ]);
+    expect(has(r, 'Oct 2026 – Nov 2026')).toBe(true);
+  });
+
+  it('a11y label collapses a one-month span like the caption', () => {
+    mockLocale = 'de-DE';
+    const r = render([
+      { ...rows12[0], date: new Date(2026, 10, 2) },
+      { ...rows12[1], date: new Date(2026, 10, 20) },
+    ]);
+    const label = a11yNode(r).props.accessibilityLabel;
+    expect(label).toContain('Nov 2026');
+    expect(label).not.toContain('from Nov 2026 to Nov 2026');
+  });
+
   it('dragging within one game does not re-render the chart', () => {
     let commits = 0;
     act(() => {

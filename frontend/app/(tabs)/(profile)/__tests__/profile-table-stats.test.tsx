@@ -460,6 +460,12 @@ describe('account layout', () => {
     mockAuth.userDoc = { totalGamesPlayed: 17, createdAt: new Date('2026-01-05') };
   });
 
+  it('HOSTING SINCE month is en-US under a EUR (de-DE) account', async () => {
+    mockCurrency.currency = 'EUR';
+    const r = await render();
+    expect(texts(r.toJSON())).toContain('Jan 2026');
+  });
+
   it('no name or email block', async () => {
     mockAuth.user = { uid: 'u1', displayName: 'Heagen', email: 'h@x.com' };
     mockAuth.userDoc = { displayName: 'Heagen', email: 'h@x.com', createdAt: new Date('2026-01-05') };

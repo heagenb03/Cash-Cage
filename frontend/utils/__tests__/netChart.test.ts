@@ -4,6 +4,7 @@ import {
   gameIndexAtX,
   gameX,
   windowSpanCaption,
+  windowSpanSpoken,
   windowRows,
   windowRunningNet,
   xLabelIndices,
@@ -122,18 +123,35 @@ describe('formatAxisDate / axisSameYear', () => {
 
 describe('windowSpanCaption', () => {
   it('multi-month window -> "Mar 2025 – Nov 2026"', () => {
-    expect(windowSpanCaption([row(1, new Date(2025, 2, 5)), row(2, new Date(2026, 10, 9))], 'en-US')).toBe('Mar 2025 – Nov 2026');
+    expect(windowSpanCaption([row(1, new Date(2025, 2, 5)), row(2, new Date(2026, 10, 9))])).toBe('Mar 2025 – Nov 2026');
   });
   it('same month and year -> one month', () => {
-    expect(windowSpanCaption([row(1, new Date(2026, 10, 2)), row(2, new Date(2026, 10, 20))], 'en-US')).toBe('Nov 2026');
+    expect(windowSpanCaption([row(1, new Date(2026, 10, 2)), row(2, new Date(2026, 10, 20))])).toBe('Nov 2026');
   });
   it('same month, different years -> both ends', () => {
-    expect(windowSpanCaption([row(1, new Date(2025, 10, 2)), row(2, new Date(2026, 10, 20))], 'en-US')).toBe('Nov 2025 – Nov 2026');
+    expect(windowSpanCaption([row(1, new Date(2025, 10, 2)), row(2, new Date(2026, 10, 20))])).toBe('Nov 2025 – Nov 2026');
   });
   it('one game -> its short date', () => {
-    expect(windowSpanCaption([row(1, new Date(2026, 10, 2))], 'en-US')).toBe('Nov 2, 2026');
+    expect(windowSpanCaption([row(1, new Date(2026, 10, 2))])).toBe('Nov 2, 2026');
   });
   it('empty -> ""', () => {
-    expect(windowSpanCaption([], 'en-US')).toBe('');
+    expect(windowSpanCaption([])).toBe('');
+  });
+});
+
+describe('windowSpanSpoken', () => {
+  it('is empty for no rows', () => {
+    expect(windowSpanSpoken([])).toBe('');
+  });
+  it('one row reads its short date', () => {
+    expect(windowSpanSpoken([row(1, new Date(2026, 10, 2))])).toBe('Nov 2, 2026');
+  });
+  it('collapses a single month', () => {
+    expect(windowSpanSpoken([row(1, new Date(2026, 10, 2)), row(2, new Date(2026, 10, 20))])).toBe('Nov 2026');
+  });
+  it('spans months with from/to', () => {
+    expect(windowSpanSpoken([row(1, new Date(2025, 2, 5)), row(2, new Date(2026, 10, 9))])).toBe(
+      'from Mar 2025 to Nov 2026',
+    );
   });
 });

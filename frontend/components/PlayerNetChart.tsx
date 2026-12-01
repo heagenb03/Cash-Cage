@@ -18,6 +18,7 @@ import {
   RANGE_BUTTON_LABEL,
   windowRows,
   windowSpanCaption,
+  windowSpanSpoken,
   windowRunningNet,
   X_INSET_RIGHT,
   xLabelIndices,
@@ -40,7 +41,7 @@ const outcomeColor = (net: number): string => {
 
 /** Draggable net-over-time block: headline, readout, y axis + chart, x dates, range buttons. rows are oldest first. */
 export default function PlayerNetChart({ rows, width, now }: Props) {
-  const { formatAmount, formatAmountCompact, meta } = useCurrency();
+  const { formatAmount, formatAmountCompact } = useCurrency();
   const [range, setRange] = useState<ChartRange>('all');
   const [selected, setSelected] = useState<number | null>(null);
   const selectedRef = useRef<number | null>(null);
@@ -111,8 +112,8 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
   const total = points[n - 1];
   const a11y =
     n === 1
-      ? `Net over time, 1 game, ${formatMonthYear(win[0].date, 'en-US')}, ${signed(total)}`
-      : `Net over time, ${n} games, from ${formatMonthYear(win[0].date, 'en-US')} to ${formatMonthYear(win[n - 1].date, 'en-US')}, ending ${signed(total)}`;
+      ? `Net over time, 1 game, ${formatMonthYear(win[0].date)}, ${signed(total)}`
+      : `Net over time, ${n} games, ${windowSpanSpoken(win)}, ending ${signed(total)}`;
 
   const changeRange = (r: ChartRange) => {
     apply(null);
@@ -134,7 +135,7 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
             <Text style={styles.readoutAmount}>{signed(row.net)}</Text>
           </>
         ) : (
-          <Text style={styles.caption}>{windowSpanCaption(win, meta.locale)}</Text>
+          <Text style={styles.caption}>{windowSpanCaption(win)}</Text>
         )}
       </View>
       <View style={styles.chartRow}>

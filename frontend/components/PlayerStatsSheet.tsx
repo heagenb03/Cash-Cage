@@ -90,7 +90,7 @@ export default function PlayerStatsSheet({
   const lastShown = useRef({ name: nameProp, stats: statsProp });
   if (visible) lastShown.current = { name: nameProp, stats: statsProp };
   const { name, stats } = visible ? { name: nameProp, stats: statsProp } : lastShown.current;
-  const { formatAmount, formatAmountCompact, meta } = useCurrency();
+  const { formatAmount, formatAmountCompact } = useCurrency();
   const { width } = useWindowDimensions();
   const show = (id: StatId) => !isStatLocked(id, isPro);
 
@@ -100,7 +100,7 @@ export default function PlayerStatsSheet({
   const first = stats?.rows[0];
   const subline = stats
     ? `${stats.games} ${stats.games === 1 ? 'game' : 'games'}${
-        first ? ` · since ${formatMonthYear(first.date, meta.locale)}` : ''
+        first ? ` · since ${formatMonthYear(first.date)}` : ''
       }`
     : '';
   const hotStreak = stats?.longestWinStreak ?? null;

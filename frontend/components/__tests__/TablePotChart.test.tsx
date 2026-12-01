@@ -47,11 +47,12 @@ jest.mock('react-native-gesture-handler', () => {
   };
 });
 
+let mockLocale = 'en-US';
 jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => ({
     formatAmount: (n: number) => '$' + n,
     formatAmountCompact: (n: number) => '$' + n,
-    meta: { locale: 'en-US' },
+    meta: { locale: mockLocale },
   }),
 }));
 
@@ -122,6 +123,22 @@ const plotNode = (r: ReactTestRenderer) =>
   )[0];
 
 describe('TablePotChart', () => {
+  afterEach(() => {
+    mockLocale = 'en-US';
+  });
+
+  it('caption is en-US under a de-DE currency locale', () => {
+    mockLocale = 'de-DE';
+    const r = render([row(0, 100, 5, new Date(2026, 9, 5)), row(1, 200, 5, new Date(2026, 10, 9))]);
+    expect(caption(r)).toBe('2 games · Oct 2026 – Nov 2026');
+  });
+
+  it('plot label collapses a one-month span like the caption', () => {
+    mockLocale = 'de-DE';
+    const r = render([row(0, 100, 5, new Date(2026, 10, 2)), row(1, 200, 5, new Date(2026, 10, 20))]);
+    expect(plotNode(r).props.accessibilityLabel).toContain(', Nov 2026, total');
+  });
+
   it('renders nothing with no rows', () => {
     expect(render([]).toJSON()).toBeNull();
   });

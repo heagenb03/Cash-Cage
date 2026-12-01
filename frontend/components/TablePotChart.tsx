@@ -6,7 +6,7 @@ import Svg, { Line, Rect } from 'react-native-svg';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
-import { formatMonthYear, formatShortDate } from '@/utils/formatUtils';
+import { formatShortDate } from '@/utils/formatUtils';
 import {
   CHART_RANGES,
   ChartRange,
@@ -14,6 +14,7 @@ import {
   RANGE_BUTTON_LABEL,
   windowRows,
   windowSpanCaption,
+  windowSpanSpoken,
 } from '@/utils/netChart';
 import { PotRow } from '@/utils/tableStats';
 
@@ -34,7 +35,7 @@ const barIndexAtX = (x: number, plotWidth: number, n: number): number => {
 
 /** Pot-per-game bar chart: headline, caption/readout, bars with an average line, range buttons. rows are oldest first. */
 export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
-  const { formatAmount, formatAmountCompact, meta } = useCurrency();
+  const { formatAmount, formatAmountCompact } = useCurrency();
   const [range, setRange] = useState<ChartRange>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selectedRef = useRef<string | null>(null);
@@ -106,13 +107,9 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
   const slot = plotWidth / n;
   const barW = Math.min(Math.max(slot * 0.7, MIN_BAR), MAX_BAR);
 
-  const span = windowSpanCaption(win, meta.locale);
+  const span = windowSpanCaption(win);
   const gamesLabel = `${n} ${n === 1 ? 'game' : 'games'}`;
-  const spanEn =
-    n === 1
-      ? formatShortDate(win[0].date)
-      : `from ${formatMonthYear(win[0].date, 'en-US')} to ${formatMonthYear(win[n - 1].date, 'en-US')}`;
-  const a11y = `Pot per game, ${gamesLabel}, ${spanEn}, total ${formatAmount(total)}, average ${formatAmount(avg)}`;
+  const a11y = `Pot per game, ${gamesLabel}, ${windowSpanSpoken(win)}, total ${formatAmount(total)}, average ${formatAmount(avg)}`;
 
   const changeRange = (r: ChartRange) => {
     apply(null);

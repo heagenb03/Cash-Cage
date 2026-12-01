@@ -33,11 +33,12 @@ jest.mock('react-native-gesture-handler', () => {
   const { View } = require('react-native');
   return { GestureHandlerRootView: View };
 });
+let mockLocale = 'en-US';
 jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => ({
     formatAmount: (n: number) => '$' + n,
     formatAmountCompact: (n: number) => '$' + n,
-    meta: { locale: 'en-US' },
+    meta: { locale: mockLocale },
   }),
 }));
 
@@ -135,6 +136,18 @@ describe('PlayerStatsSheet', () => {
     const st = StyleSheet.flatten(textNode(await render(stats), '9 games · since Oct 2026').props.style);
     expect(st.fontSize).toBe(13);
     expect(st.marginBottom).toBe(20);
+  });
+
+  it('subline month is en-US under a de-DE currency locale', async () => {
+    mockLocale = 'de-DE';
+    try {
+      const stats = { ...base, rows: [row('a', 'A', new Date(2026, 9, 1), 10)] };
+      const joined = texts((await render(stats)).toJSON()).join('|');
+      expect(joined).toContain('since Oct 2026');
+      expect(joined).not.toContain('Okt');
+    } finally {
+      mockLocale = 'en-US';
+    }
   });
 
   it('one game reads "1 game · since …"', async () => {
