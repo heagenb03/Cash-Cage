@@ -159,3 +159,16 @@ test('host temp copies of the db are deleted after a wipe and after a preflight'
   await preflightDevice('u1', { adb: fakeAdb().adb, workDir: dir });
   assert.deepEqual(readdirSync(dir), []);
 });
+
+test('a signed-in mismatch names the expected account label', async () => {
+  const other = fakeAdb({ signedIn: 'other' });
+  await assert.rejects(
+    preflightDevice('u1', { adb: other.adb, workDir: tmp('qa-pre-'), label: 'signup1 (cashcageapp+signup1@gmail.com)' }),
+    /signed in as other, not signup1 \(cashcageapp\+signup1@gmail\.com\)/,
+  );
+  const other2 = fakeAdb({ signedIn: 'other' });
+  await assert.rejects(
+    wipeDevice('u1', { adb: other2.adb, workDir: tmp('qa-dev-'), label: 'main (cashcageapp@gmail.com)' }),
+    /not main \(cashcageapp@gmail\.com\)/,
+  );
+});

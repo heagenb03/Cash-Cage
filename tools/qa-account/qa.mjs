@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // QA account admin tool. Run from the repo root in Git Bash:
-//   env -u GOOGLE_APPLICATION_CREDENTIALS node --no-warnings tools/qa-account/qa.mjs <command> [args]
+//   env -u GOOGLE_APPLICATION_CREDENTIALS node --no-warnings tools/qa-account/qa.mjs <command> --account <main|signup1> [args]
 // (--no-warnings hides node:sqlite's ExperimentalWarning and firebase-admin's deprecation warnings.)
 import { getAdmin } from './lib/admin.mjs';
 import { resolveQaUid, QA_ACCOUNTS } from './lib/lock.mjs';
-import { checkArgs } from './lib/args.mjs';
+import { parseArgv } from './lib/args.mjs';
 import { tierFields, parseDays, DELETE } from './lib/tier.mjs';
 import { buildFixture, toFirestoreGame, assertFixtureName, accountCurrencyFrom } from './lib/fixtures.mjs';
 import { wipeDevice, preflightDevice } from './lib/deviceStorage.mjs';
@@ -14,7 +14,7 @@ import { sharedGamesQuery, deleteSharedGamesForOwner } from './lib/sharedGames.m
 const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v ?? null);
 
 async function status(ctx) {
-  const { db, uid } = ctx;
+  const { db, uid, account, email } = ctx;
   const userRef = db.collection('users').doc(uid);
   const [userSnap, gamesAgg, savedSnap, sharedAgg] = await Promise.all([
     userRef.get(),
@@ -26,7 +26,8 @@ async function status(ctx) {
   const saved = savedSnap.exists ? savedSnap.data()?.players ?? [] : [];
   return {
     uid,
-    email: QA_ACCOUNTS.main,
+    account,
+    email,
     tier: u.tier ?? null,
     trialEndsAt: toIso(u.trialEndsAt),
     proSince: toIso(u.proSince),
@@ -97,11 +98,11 @@ async function seed(ctx, [name]) {
 const log = (msg) => process.stderr.write(`wipe: ${msg}\n`);
 
 async function wipe(ctx) {
-  const { db, uid, FieldValue } = ctx;
+  const { db, uid, FieldValue, label } = ctx;
   const userRef = db.collection('users').doc(uid);
   const steps = [
     // First: refuse before deleting anything if the device is unreachable or signed in to another account.
-    ['device preflight', async () => preflightDevice(uid, { log })],
+    ['device preflight', async () => preflightDevice(uid, { log, label })],
     [
       'firestore games',
       async () => {
@@ -125,7 +126,7 @@ async function wipe(ctx) {
     ],
     // Last: with Firestore empty, a device copy left behind would keep showing the games on this device
     // (and push them back on the next edit), so this must not fail quietly.
-    ['device storage', async () => wipeDevice(uid, { log })],
+    ['device storage', async () => wipeDevice(uid, { log, label })],
   ];
   let final;
   await runWipe(steps, {
@@ -152,13 +153,13 @@ const COMMANDS = {
 };
 
 async function main(argv) {
-  const [cmd, ...args] = argv;
-  // Rejects unknown commands and wrong argument counts before anything connects.
-  checkArgs(cmd, args);
+  // Rejects unknown commands, a missing or unknown --account, and wrong argument counts before anything connects.
+  const { cmd, account, args } = parseArgv(argv);
+  const email = QA_ACCOUNTS[account];
   const run = COMMANDS[cmd];
   const admin = getAdmin();
-  const uid = await resolveQaUid(admin.auth, admin.projectId, 'main');
-  const result = await run({ ...admin, uid, status }, args);
+  const uid = await resolveQaUid(admin.auth, admin.projectId, account);
+  const result = await run({ ...admin, uid, account, email, label: `${account} (${email})`, status }, args);
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 

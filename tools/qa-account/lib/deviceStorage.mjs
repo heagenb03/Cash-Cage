@@ -96,10 +96,10 @@ function pullDb(adb, dir, listing) {
   return local;
 }
 
-function assertSignedInAs(dbPath, uid) {
+function assertSignedInAs(dbPath, uid, label) {
   const who = signedInUid(dbPath);
-  if (who === null) throw new Error('no account signed in on the device; sign in as the QA account first');
-  if (who !== uid) throw new Error(`device is signed in as ${who}, not the QA account (${uid}); refusing`);
+  if (who === null) throw new Error(`no account signed in on the device; sign in as ${label} first`);
+  if (who !== uid) throw new Error(`device is signed in as ${who}, not ${label} (${uid}); refusing`);
 }
 
 /** Pulled db copies hold the account's Firebase refresh token, so each one is deleted when done. */
@@ -116,11 +116,11 @@ async function inWorkDir(workDir, fn) {
  * Check the device before anything is deleted anywhere: adb reachable, app stopped, storage present,
  * and the QA account (not some other account) signed in.
  */
-export async function preflightDevice(uid, { adb = realAdb, workDir, log = () => {} } = {}) {
+export async function preflightDevice(uid, { adb = realAdb, workDir, log = () => {}, label = 'the QA account' } = {}) {
   return inWorkDir(workDir, async (dir) => {
     log('device: force-stop app');
     forceStop(adb);
-    assertSignedInAs(pullDb(adb, dir, listDb(adb)), uid);
+    assertSignedInAs(pullDb(adb, dir, listDb(adb)), uid, label);
   });
 }
 
@@ -129,7 +129,7 @@ export async function preflightDevice(uid, { adb = realAdb, workDir, log = () =>
  * unless the QA account is the one signed in, swaps the edited db in by rename (a stale handle keeps
  * the old file), and verifies by pulling again afterwards.
  */
-export async function wipeDevice(uid, { adb = realAdb, workDir, log = () => {} } = {}) {
+export async function wipeDevice(uid, { adb = realAdb, workDir, log = () => {}, label = 'the QA account' } = {}) {
   const keys = localWipeKeys(uid);
   return inWorkDir(workDir, async (dir) => {
     log('device: force-stop app');
@@ -138,7 +138,7 @@ export async function wipeDevice(uid, { adb = realAdb, workDir, log = () => {} }
 
     log('device: pull db');
     const local = pullDb(adb, dir, listing);
-    assertSignedInAs(local, uid);
+    assertSignedInAs(local, uid, label);
     const removed = removeKeysFromDb(local, keys);
 
     log(`device: push db back (${removed} keys removed)`);
