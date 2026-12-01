@@ -421,7 +421,7 @@ export class SyncService {
           // marked on purpose.
           flushOutbox(uid).catch(err => console.warn('SyncService: outbox flush failed', err));
 
-          const remote = await fetchGamesFromFirestore(uid);
+          const remote = await fetchGamesFromFirestore(uid, signal);
           if (signal?.aborted) return;
           // Re-read local storage NOW, not the snapshot captured at load time.
           // A user edit made while this fetch was in flight (e.g. deleting a

@@ -343,6 +343,13 @@ describe('hasMergedRemote', () => {
     expect(hasMergedRemote('u2')).toBe(false);
   });
 
+  it('loadSavedPlayers passes its abort signal to the server fetch', async () => {
+    const controller = new AbortController();
+    await loadSavedPlayers('u1', jest.fn(), controller.signal);
+    await settle();
+    expect(fetchSavedPlayersFromFirestore).toHaveBeenCalledWith('u1', controller.signal);
+  });
+
   it('stays false when the firestore fetch rejects', async () => {
     (fetchSavedPlayersFromFirestore as jest.Mock).mockRejectedValueOnce(
       Object.assign(new Error('offline'), { code: 'unavailable' }),

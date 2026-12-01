@@ -34,6 +34,7 @@ jest.mock('firebase/firestore', () => ({
   setDoc: jest.fn(),
   getDoc: jest.fn(),
   getDocs: jest.fn(),
+  onSnapshot: jest.fn(),
   deleteDoc: jest.fn(),
   updateDoc: jest.fn(),
   collection: jest.fn(),
@@ -49,7 +50,9 @@ jest.mock('firebase/functions', () => ({
 import {
   auth,
   deserializeFirestoreGame,
+  fetchGamesFromFirestore,
   fetchSavedPlayersFromFirestore,
+  waitForServerSnapshot,
   incrementProfileStats,
   reverseProfileStats,
   saveGameToFirestore,
@@ -62,6 +65,8 @@ import {
 } from '@/services/firebaseService';
 import {
   getDoc,
+  getDocs,
+  onSnapshot,
   setDoc,
   runTransaction,
   increment,
@@ -292,29 +297,131 @@ describe('saveGameToFirestore — outbound legacy dual-write', () => {
   });
 });
 
+// onSnapshot test helper (bug-576): the fetches subscribe with
+// onSnapshot(ref, { includeMetadataChanges: true }, next, error) and must
+// unsubscribe exactly once.
+function lastListener() {
+  const calls = (onSnapshot as jest.Mock).mock.calls;
+  const call = calls[calls.length - 1];
+  const unsub = (onSnapshot as jest.Mock).mock.results[calls.length - 1].value as jest.Mock;
+  return { next: call[2] as (snap: unknown) => void, error: call[3] as (e: unknown) => void, unsub };
+}
+const flushPromises = () => new Promise(r => setTimeout(r, 0));
+const ref = {} as any;
+function resetOnSnapshot() {
+  (onSnapshot as jest.Mock).mockReset();
+  (onSnapshot as jest.Mock).mockImplementation(() => jest.fn());
+}
+const gameDoc = (id: string) => ({
+  data: () => ({
+    id, name: id, date: new Date(0), status: 'completed', players: [], transactions: [], createdAt: new Date(0),
+  }),
+});
+const docSnap = (fromCache: boolean, data?: Record<string, unknown>) => ({
+  metadata: { fromCache },
+  exists: () => data !== undefined,
+  data: () => data,
+});
+
 describe('fetchSavedPlayersFromFirestore', () => {
+  beforeEach(resetOnSnapshot);
+
   it('returns players + tombstones when the document exists', async () => {
-    (getDoc as jest.Mock).mockResolvedValueOnce({
-      exists: () => true,
-      data: () => ({ players: [{ name: 'Alice', updatedAt: 5 }], tombstones: { sp_bob: 9 } }),
-    });
-    expect(await fetchSavedPlayersFromFirestore('userA')).toEqual({
+    const p = fetchSavedPlayersFromFirestore('userA');
+    lastListener().next(docSnap(false, { players: [{ name: 'Alice', updatedAt: 5 }], tombstones: { sp_bob: 9 } }));
+    expect(await p).toEqual({
       players: [{ name: 'Alice', updatedAt: 5 }],
       tombstones: { sp_bob: 9 },
     });
   });
 
   it('returns empty players + {} tombstones when the document is missing', async () => {
-    (getDoc as jest.Mock).mockResolvedValueOnce({ exists: () => false });
-    expect(await fetchSavedPlayersFromFirestore('userA')).toEqual({ players: [], tombstones: {} });
+    const p = fetchSavedPlayersFromFirestore('userA');
+    lastListener().next(docSnap(false));
+    expect(await p).toEqual({ players: [], tombstones: {} });
   });
 
   it('defaults players to [] and tombstones to {} when absent or malformed', async () => {
-    (getDoc as jest.Mock).mockResolvedValueOnce({
-      exists: () => true,
-      data: () => ({ tombstones: [1, 2] }), // players missing; tombstones not a map
-    });
-    expect(await fetchSavedPlayersFromFirestore('userA')).toEqual({ players: [], tombstones: {} });
+    const p = fetchSavedPlayersFromFirestore('userA');
+    lastListener().next(docSnap(false, { tombstones: [1, 2] })); // players missing; tombstones not a map
+    expect(await p).toEqual({ players: [], tombstones: {} });
+  });
+
+  it('resolves after an offline-then-server sequence', async () => {
+    const p = fetchSavedPlayersFromFirestore('userA');
+    const { next, unsub } = lastListener();
+    next(docSnap(true));
+    next(docSnap(false, { players: [{ name: 'Alice', updatedAt: 5 }], tombstones: {} }));
+    expect(await p).toEqual({ players: [{ name: 'Alice', updatedAt: 5 }], tombstones: {} });
+    expect(unsub).toHaveBeenCalledTimes(1);
+    expect(getDoc).not.toHaveBeenCalled();
+  });
+});
+
+describe('fetchGamesFromFirestore (bug-576)', () => {
+  beforeEach(resetOnSnapshot);
+
+  it('ignores an empty fromCache snapshot and resolves with the server snapshot', async () => {
+    const p = fetchGamesFromFirestore('userA');
+    const { next, unsub } = lastListener();
+    next({ metadata: { fromCache: true }, docs: [] });
+    next({ metadata: { fromCache: false }, docs: [gameDoc('g1')] });
+    const games = await p;
+    expect(games.map(g => g.id)).toEqual(['g1']);
+    expect(unsub).toHaveBeenCalledTimes(1);
+    expect(getDocs).not.toHaveBeenCalled();
+  });
+
+  it('subscribes with includeMetadataChanges', () => {
+    fetchGamesFromFirestore('userA').catch(() => {});
+    expect((onSnapshot as jest.Mock).mock.calls[0][1]).toEqual({ includeMetadataChanges: true });
+  });
+});
+
+describe('waitForServerSnapshot', () => {
+  beforeEach(resetOnSnapshot);
+
+  it('never resolves on cache-only snapshots', async () => {
+    let settled = false;
+    waitForServerSnapshot(ref).then(() => { settled = true; }, () => { settled = true; });
+    lastListener().next({ metadata: { fromCache: true }, docs: [] });
+    await flushPromises();
+    expect(settled).toBe(false);
+  });
+
+  it('abort unsubscribes once and rejects with AbortError', async () => {
+    const c = new AbortController();
+    const p = waitForServerSnapshot(ref, c.signal);
+    const { unsub } = lastListener();
+    c.abort();
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+    expect(unsub).toHaveBeenCalledTimes(1);
+  });
+
+  it('an already-aborted signal rejects without subscribing', async () => {
+    const c = new AbortController();
+    c.abort();
+    await expect(waitForServerSnapshot(ref, c.signal)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(onSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('a listener error unsubscribes once and rejects with that error', async () => {
+    const p = waitForServerSnapshot(ref);
+    const { error, unsub } = lastListener();
+    const err = Object.assign(new Error('denied'), { code: 'permission-denied' });
+    error(err);
+    await expect(p).rejects.toBe(err);
+    expect(unsub).toHaveBeenCalledTimes(1);
+  });
+
+  it('a server snapshot after abort does not unsubscribe twice', async () => {
+    const c = new AbortController();
+    const p = waitForServerSnapshot(ref, c.signal);
+    const { next, unsub } = lastListener();
+    c.abort();
+    next({ metadata: { fromCache: false }, docs: [] });
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+    expect(unsub).toHaveBeenCalledTimes(1);
   });
 });
 

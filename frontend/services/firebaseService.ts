@@ -29,13 +29,17 @@ import {
   doc,
   setDoc,
   getDoc,
-  getDocs,
+  onSnapshot,
   deleteDoc,
   updateDoc,
   collection,
   serverTimestamp,
   increment,
   runTransaction,
+  type DocumentReference,
+  type DocumentSnapshot,
+  type Query,
+  type QuerySnapshot,
 } from 'firebase/firestore';
 import { Game } from '@/types/game';
 import { withLegacyPayment, withSynthesizedMethods } from '@/utils/paymentMethods';
@@ -429,13 +433,67 @@ export async function deleteGameFromFirestore(uid: string, gameId: string): Prom
   await deleteDoc(gameRef);
 }
 
+function abortError(): Error {
+  const err = new Error('Aborted');
+  err.name = 'AbortError';
+  return err;
+}
+
 /**
- * Fetch all games for a user from Firestore.
+ * Resolve with the first snapshot that came from the server (bug-576).
+ *
+ * One-shot reads fail right after a reconnect: getDocs resolves an empty
+ * fromCache snapshot offline and getDoc rejects 'unavailable'. A short-lived
+ * listener instead waits for the SDK's own reconnect. Cache snapshots are
+ * ignored. Rejects on a listener error, or with an AbortError when `signal`
+ * aborts (also when it is already aborted, without subscribing). The listener
+ * is unsubscribed exactly once in every case.
+ */
+export function waitForServerSnapshot(ref: DocumentReference, signal?: AbortSignal): Promise<DocumentSnapshot>;
+export function waitForServerSnapshot(ref: Query, signal?: AbortSignal): Promise<QuerySnapshot>;
+export function waitForServerSnapshot(
+  ref: DocumentReference | Query,
+  signal?: AbortSignal,
+): Promise<DocumentSnapshot | QuerySnapshot> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    let done = false;
+    let unsubscribe: (() => void) | undefined;
+    const finish = (settle: () => void) => {
+      if (done) return;
+      done = true;
+      signal?.removeEventListener('abort', onAbort);
+      unsubscribe?.();
+      settle();
+    };
+    const onAbort = () => finish(() => reject(abortError()));
+    const next = (snap: DocumentSnapshot | QuerySnapshot) => {
+      if (snap.metadata.fromCache) return;
+      finish(() => resolve(snap));
+    };
+    const error = (err: unknown) => finish(() => reject(err));
+    unsubscribe = (onSnapshot as any)(ref, { includeMetadataChanges: true }, next, error);
+    // A snapshot or error delivered synchronously during subscribe settled
+    // before `unsubscribe` was assigned; release the listener now.
+    if (done) {
+      unsubscribe?.();
+      return;
+    }
+    signal?.addEventListener('abort', onAbort);
+  });
+}
+
+/**
+ * Fetch all games for a user from Firestore, waiting for a server snapshot
+ * (a cache-only answer is never treated as the remote list; bug-576).
  * Converts Firestore Timestamps back to JS Dates.
  */
-export async function fetchGamesFromFirestore(uid: string): Promise<Game[]> {
+export async function fetchGamesFromFirestore(uid: string, signal?: AbortSignal): Promise<Game[]> {
   const gamesRef = collection(db, 'users', uid, 'games');
-  const snapshot = await getDocs(gamesRef);
+  const snapshot = await waitForServerSnapshot(gamesRef, signal);
   return snapshot.docs.map(docSnap => deserializeFirestoreGame(docSnap.data()));
 }
 
@@ -542,12 +600,18 @@ export async function saveSavedPlayersToFirestore(
   await setDoc(ref, { players: stripUndefined(players), tombstones, syncedAt: serverTimestamp() });
 }
 
-/** Fetch the saved-players doc (empty list + no tombstones when the doc is missing). */
-export async function fetchSavedPlayersFromFirestore(uid: string): Promise<SavedPlayersDoc> {
+/**
+ * Fetch the saved-players doc from the server (empty list + no tombstones when the
+ * server confirms the doc is missing). Waits for a server snapshot (bug-576).
+ */
+export async function fetchSavedPlayersFromFirestore(
+  uid: string,
+  signal?: AbortSignal,
+): Promise<SavedPlayersDoc> {
   const ref = doc(db, 'users', uid, 'savedPlayers', SAVED_PLAYERS_DOC);
-  const snap = await getDoc(ref);
-  if (!snap.exists()) return { players: [], tombstones: {} };
-  const data = snap.data();
+  const snap = await waitForServerSnapshot(ref, signal);
+  const data = snap.exists() ? snap.data() : undefined;
+  if (!data) return { players: [], tombstones: {} };
   const players = Array.isArray(data.players) ? (data.players as SavedPlayer[]) : [];
   const tombstones =
     data.tombstones && typeof data.tombstones === 'object' && !Array.isArray(data.tombstones)

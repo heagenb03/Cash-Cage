@@ -561,7 +561,7 @@ export async function loadSavedPlayers(
         // Coerce/dedupe remote the same way local reads are: legacy Firestore docs hold
         // id-less entries, and unionMerge keys by id — an uncoerced `undefined` id would
         // sit alongside the coerced-local `legacy:<name>` twin and duplicate the person.
-        const remoteDoc = await fetchSavedPlayersFromFirestore(uid);
+        const remoteDoc = await fetchSavedPlayersFromFirestore(uid, signal);
         const remote = normalize(remoteDoc.players);
         if (signal?.aborted) return;
         const merged = await enqueue(async () => {

@@ -241,6 +241,13 @@ describe('pending-mutations registry protects local edits (Limitation 1)', () =>
     expect(delivered[delivered.length - 1][0].players.map(p => p.id)).toEqual(['A']);
   });
 
+  it('loadGames passes its abort signal to the server fetch', async () => {
+    const controller = new AbortController();
+    await SyncService.loadGames('u1', jest.fn(), controller.signal);
+    await flush();
+    expect(fetchGamesFromFirestore).toHaveBeenCalledWith('u1', controller.signal);
+  });
+
   it('releases protection once the Firestore write confirms (no permanent lock)', async () => {
     const T1 = new Date('2026-07-01T00:00:00Z');
     const T2 = new Date('2026-07-02T00:00:00Z');
