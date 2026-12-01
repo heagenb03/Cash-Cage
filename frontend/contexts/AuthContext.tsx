@@ -97,6 +97,13 @@ interface AuthContextType {
   accountCreatedAt: Date | null;
   signOut: () => Promise<void>;
   /**
+   * Call right before the delete-account callable: stops the live user-doc listener and
+   * blocks the missing-doc heal, so the server-side delete is not undone by a recreate.
+   */
+  beginAccountDeletion: () => void;
+  /** The callable failed and the account still exists: resume the listener and healing. */
+  cancelAccountDeletion: () => void;
+  /**
    * Whether this account's tier is known: a live or cached tier doc for the signed-in uid,
    * a settled doc fetch, or Pro already proven. False means "don't know yet", so a gate must
    * not lock a feature on it.
@@ -201,6 +208,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // landed yet. Kept in refs so the onAuthStateChanged listener can tear it down.
   const userDocUnsubRef = useRef<null | (() => void)>(null);
   const healingRef = useRef(false);
+  // True between beginAccountDeletion and cancelAccountDeletion (or sign-out).
+  const deletingRef = useRef(false);
 
   const applyUserDocSnapshot = (uid: string, data: any): void => {
     const converted = {
@@ -219,6 +228,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     userDocUnsubRef.current = onSnapshot(
       doc(db, 'users', firebaseUser.uid),
       (snapshot) => {
+        if (deletingRef.current) return;
         if (snapshot.exists()) {
           healingRef.current = false;
           applyUserDocSnapshot(firebaseUser.uid, snapshot.data());
@@ -250,6 +260,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // the auth token to Firestore — retry the subscription with backoff.
         if (err?.code === 'permission-denied' && attempt < 4) {
           setTimeout(() => {
+            if (deletingRef.current) return;
             // A different user may have signed in during the backoff; resubscribing
             // would tear down their listener.
             if (auth.currentUser?.uid !== firebaseUser.uid) return;
@@ -307,6 +318,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         userDocUnsubRef.current?.();
         userDocUnsubRef.current = null;
         healingRef.current = false;
+        deletingRef.current = false;
         clearCachedTierFor(null);
         setUserDoc(null);
         setUserDocUid(null);
@@ -324,6 +336,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userDocUnsubRef.current = null;
     };
   }, []);
+
+  const beginAccountDeletion = (): void => {
+    deletingRef.current = true;
+    healingRef.current = true;
+    userDocUnsubRef.current?.();
+    userDocUnsubRef.current = null;
+  };
+
+  const cancelAccountDeletion = (): void => {
+    deletingRef.current = false;
+    healingRef.current = false;
+    const current = auth.currentUser;
+    if (current) subscribeUserDoc(current);
+  };
 
   const handleSignOut = async (): Promise<void> => {
     await logoutPurchases();
@@ -452,6 +478,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         lapsed,
         accountCreatedAt,
         signOut: handleSignOut,
+        beginAccountDeletion,
+        cancelAccountDeletion,
         refreshEntitlements,
       }}
     >

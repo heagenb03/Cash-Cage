@@ -37,6 +37,7 @@ import { resolveTolerance, EXACT_TOLERANCE } from '@/constants/Tolerances';
 import { CurrencyCode } from '@/constants/Currencies';
 import { SUPPORT_EMAIL } from '@/constants/Links';
 import { getTrialLabel } from '@/utils/trialUtils';
+import { runAccountDeletion } from '@/utils/accountDeletion';
 import { signOutBody } from '@/utils/signOutCopy';
 import { SyncService } from '@/services/syncService';
 import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
@@ -100,7 +101,7 @@ type ActiveModal =
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { user, userDoc, isPro, isTrialing, trialDaysRemaining, signOut, reloadUser } = useAuth();
+  const { user, userDoc, isPro, isTrialing, trialDaysRemaining, signOut, reloadUser, beginAccountDeletion, cancelAccountDeletion } = useAuth();
 
   // Derive auth providers from the full list. Reading only `providerData[0]` is
   // unreliable: linking a provider (e.g. Google) appends an entry and Firebase
@@ -291,28 +292,22 @@ export default function SettingsScreen() {
     setModalLoading(true);
     setModalError('');
     try {
-      // Calls the Cloud Function which recursively deletes Firestore data
-      // and then deletes the Firebase Auth user server-side.
-      await callDeleteUserData();
-      // Clear this account's device copies (prefs, tier cache, saved players) before
-      // sign-out. A failure here must never block sign-out.
-      if (uid) {
-        try {
-          await purgeAccountLocalData(uid);
-        } catch (purgeErr) {
-          console.warn('Failed to clear local account data:', purgeErr);
-        }
-      }
-      // The Cloud Function deletes the user server-side, but onAuthStateChanged
-      // doesn't fire for server-side deletions — the local auth token remains
-      // valid until it expires. Sign out locally to clear auth state and trigger
-      // the AuthNavigator redirect to login.
-      await signOut();
+      // Stops the user-doc listener first (it would recreate the deleted doc), calls the
+      // Cloud Function (recursive Firestore delete + server-side Auth delete), then signs out
+      // locally (onAuthStateChanged does not fire for server-side deletions) and only then
+      // clears this account's device copies, so no context rewrites them afterwards.
+      await runAccountDeletion(uid, {
+        begin: beginAccountDeletion,
+        callDelete: callDeleteUserData,
+        signOut,
+        purge: purgeAccountLocalData,
+        cancel: cancelAccountDeletion,
+      });
     } catch (err: any) {
       setModalError(friendlyFirebaseError(err));
       setModalLoading(false);
     }
-  }, [signOut, user?.uid]);
+  }, [signOut, user?.uid, beginAccountDeletion, cancelAccountDeletion]);
 
   const handleDeleteConfirm = useCallback(() => {
     if (deleteConfirmInput !== 'DELETE') return;

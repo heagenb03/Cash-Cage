@@ -253,3 +253,79 @@ describe('offline cold start tier copy (bug-550)', () => {
     expect(stored.tier).toBe('free');
   });
 });
+
+describe('account deletion stops the user-doc listener', () => {
+  it('a server-confirmed missing snapshot during deletion does not recreate the doc', async () => {
+    const { createUserDocument } = require('@/services/firebaseService');
+    (createUserDocument as jest.Mock).mockClear();
+    await mount();
+    mockGetDoc.mockResolvedValue(existing({}));
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    const unsub = jest.fn();
+    (mockOnSnapshotFn as jest.Mock).mockImplementationOnce(() => unsub);
+    // Re-subscribe so the listener we hold is the one we can observe.
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    const cb = (mockOnSnapshotFn as jest.Mock).mock.calls.at(-1)![1];
+    act(() => {
+      seen!.beginAccountDeletion();
+    });
+    expect(unsub).toHaveBeenCalled();
+    // A snapshot already in flight still must not heal.
+    await act(async () => {
+      cb({ exists: () => false, data: () => undefined, metadata: { fromCache: false } });
+    });
+    expect(createUserDocument).not.toHaveBeenCalled();
+  });
+
+  it('a permission-denied retry pending during deletion does not resubscribe', async () => {
+    jest.useFakeTimers();
+    try {
+      await mount();
+      mockGetDoc.mockResolvedValue(existing({}));
+      await act(async () => {
+        await mockAuthCb!(user('A'));
+      });
+      const errCb = (mockOnSnapshotFn as jest.Mock).mock.calls.at(-1)![2];
+      act(() => {
+        errCb({ code: 'permission-denied' });
+      });
+      act(() => {
+        seen!.beginAccountDeletion();
+      });
+      const before = (mockOnSnapshotFn as jest.Mock).mock.calls.length;
+      await act(async () => {
+        jest.advanceTimersByTime(1500);
+      });
+      expect((mockOnSnapshotFn as jest.Mock).mock.calls.length).toBe(before);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('cancelAccountDeletion resubscribes a still-signed-in user and re-enables healing', async () => {
+    const { createUserDocument } = require('@/services/firebaseService');
+    (createUserDocument as jest.Mock).mockClear();
+    await mount();
+    mockGetDoc.mockResolvedValue(existing({}));
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    act(() => {
+      seen!.beginAccountDeletion();
+    });
+    const before = (mockOnSnapshotFn as jest.Mock).mock.calls.length;
+    act(() => {
+      seen!.cancelAccountDeletion();
+    });
+    expect((mockOnSnapshotFn as jest.Mock).mock.calls.length).toBe(before + 1);
+    const cb = (mockOnSnapshotFn as jest.Mock).mock.calls.at(-1)![1];
+    await act(async () => {
+      cb({ exists: () => false, data: () => undefined, metadata: { fromCache: false } });
+    });
+    expect(createUserDocument).toHaveBeenCalledTimes(1);
+  });
+});
