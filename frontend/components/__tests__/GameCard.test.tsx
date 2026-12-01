@@ -129,9 +129,10 @@ describe('GameCard (design C)', () => {
     expect(labels(render(POT_GAME))).toContain('Untitled Game, Aug 6, 2026, 12 players, pot $5,110.00');
   });
 
-  it('completed card keeps the checkmark', () => {
-    const r = render(POT_GAME, true);
-    expect(r.root.findAll((n: any) => n.type === ('Ionicons' as any) && n.props.name === 'checkmark-circle')).toHaveLength(1);
+  it('no card shows a checkmark, completed or active', () => {
+    const isCheck = (n: any) => n.type === ('Ionicons' as any) && n.props.name === 'checkmark-circle';
+    expect(render(POT_GAME, true).root.findAll(isCheck)).toHaveLength(0);
+    expect(render(POT_GAME, false).root.findAll(isCheck)).toHaveLength(0);
   });
 
   it('formats the pot in the game own currency', () => {
