@@ -433,6 +433,25 @@ export async function deleteGameFromFirestore(uid: string, gameId: string): Prom
   await deleteDoc(gameRef);
 }
 
+/**
+ * Whether the signed-in account has been deleted server-side. Used after the delete
+ * callable fails, to tell "the delete landed anyway" from "it never ran".
+ * true: reload says the user is gone; false: reload succeeded; undefined: no current
+ * user, or any other error (offline, etc.), so we cannot tell.
+ */
+export async function isAccountGone(): Promise<boolean | undefined> {
+  const current = auth.currentUser;
+  if (!current) return undefined;
+  try {
+    await current.reload();
+    return false;
+  } catch (err: any) {
+    const code = err?.code;
+    if (code === 'auth/user-not-found' || code === 'auth/user-token-expired') return true;
+    return undefined;
+  }
+}
+
 function abortError(): Error {
   const err = new Error('Aborted');
   err.name = 'AbortError';

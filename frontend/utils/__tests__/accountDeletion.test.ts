@@ -17,6 +17,7 @@ const make = (over: Partial<Record<string, jest.Mock>> = {}) => {
     cancel: jest.fn(() => {
       order.push('cancel');
     }),
+    accountGone: jest.fn(async () => false),
     ...over,
   } as any;
   return { deps, order };
@@ -29,6 +30,7 @@ describe('runAccountDeletion', () => {
     expect(order).toEqual(['begin', 'callDelete', 'signOut', 'purge']);
     expect(deps.purge).toHaveBeenCalledWith('u1');
     expect(deps.cancel).not.toHaveBeenCalled();
+    expect(deps.accountGone).not.toHaveBeenCalled();
   });
 
   it('cancels and rethrows when the callable rejects, without signing out or purging', async () => {
@@ -36,6 +38,55 @@ describe('runAccountDeletion', () => {
     const { deps, order } = make({ callDelete: jest.fn(async () => { throw boom; }) });
     await expect(runAccountDeletion('u1', deps)).rejects.toBe(boom);
     expect(order).toEqual(['begin', 'cancel']);
+    expect(deps.signOut).not.toHaveBeenCalled();
+    expect(deps.purge).not.toHaveBeenCalled();
+  });
+
+  it('cancels and rethrows when the callable fails and the account still exists', async () => {
+    const boom = new Error('x');
+    const { deps, order } = make({
+      callDelete: jest.fn(async () => { throw boom; }),
+      accountGone: jest.fn(async () => false),
+    });
+    await expect(runAccountDeletion('u1', deps)).rejects.toBe(boom);
+    expect(order).toEqual(['begin', 'cancel']);
+    expect(deps.accountGone).toHaveBeenCalledTimes(1);
+  });
+
+  it('finishes the deletion when the callable fails but the account is gone', async () => {
+    const { deps, order: o } = make({
+      accountGone: jest.fn(async () => true),
+    });
+    deps.callDelete = jest.fn(async () => {
+      o.push('callDelete');
+      throw new Error('deadline-exceeded');
+    });
+    await expect(runAccountDeletion('u1', deps)).resolves.toBeUndefined();
+    expect(o).toEqual(['begin', 'callDelete', 'signOut', 'purge']);
+    expect(deps.purge).toHaveBeenCalledWith('u1');
+    expect(deps.cancel).not.toHaveBeenCalled();
+  });
+
+  it('neither cancels nor purges when it cannot tell', async () => {
+    const boom = new Error('x');
+    const { deps } = make({
+      callDelete: jest.fn(async () => { throw boom; }),
+      accountGone: jest.fn(async () => undefined),
+    });
+    await expect(runAccountDeletion('u1', deps)).rejects.toBe(boom);
+    expect(deps.cancel).not.toHaveBeenCalled();
+    expect(deps.signOut).not.toHaveBeenCalled();
+    expect(deps.purge).not.toHaveBeenCalled();
+  });
+
+  it('an accountGone throw counts as cannot tell', async () => {
+    const boom = new Error('x');
+    const { deps } = make({
+      callDelete: jest.fn(async () => { throw boom; }),
+      accountGone: jest.fn(async () => { throw new Error('reload exploded'); }),
+    });
+    await expect(runAccountDeletion('u1', deps)).rejects.toBe(boom);
+    expect(deps.cancel).not.toHaveBeenCalled();
     expect(deps.signOut).not.toHaveBeenCalled();
     expect(deps.purge).not.toHaveBeenCalled();
   });

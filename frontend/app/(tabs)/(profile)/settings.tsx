@@ -19,6 +19,7 @@ import {
   updateUserPassword,
   reauthenticateUser,
   callDeleteUserData,
+  isAccountGone,
   linkGoogleCredential,
   linkAppleCredential,
 } from '@/services/firebaseService';
@@ -302,6 +303,7 @@ export default function SettingsScreen() {
         signOut,
         purge: purgeAccountLocalData,
         cancel: cancelAccountDeletion,
+        accountGone: isAccountGone,
       });
     } catch (err: any) {
       setModalError(friendlyFirebaseError(err));

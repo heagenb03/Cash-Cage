@@ -51,6 +51,7 @@ import {
   auth,
   deserializeFirestoreGame,
   fetchGamesFromFirestore,
+  isAccountGone,
   fetchSavedPlayersFromFirestore,
   waitForServerSnapshot,
   incrementProfileStats,
@@ -422,6 +423,37 @@ describe('waitForServerSnapshot', () => {
     next({ metadata: { fromCache: false }, docs: [] });
     await expect(p).rejects.toMatchObject({ name: 'AbortError' });
     expect(unsub).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('isAccountGone', () => {
+  afterEach(() => {
+    (auth as any).currentUser = null;
+  });
+  const withReload = (impl: () => Promise<void>) => {
+    (auth as any).currentUser = { reload: jest.fn(impl) };
+  };
+
+  it('is false when reload succeeds (the account exists)', async () => {
+    withReload(async () => {});
+    expect(await isAccountGone()).toBe(false);
+  });
+
+  it.each(['auth/user-not-found', 'auth/user-token-expired'])('is true on %s', async code => {
+    withReload(async () => { throw Object.assign(new Error(code), { code }); });
+    expect(await isAccountGone()).toBe(true);
+  });
+
+  it('is undefined on a network error (cannot tell)', async () => {
+    withReload(async () => {
+      throw Object.assign(new Error('net'), { code: 'auth/network-request-failed' });
+    });
+    expect(await isAccountGone()).toBeUndefined();
+  });
+
+  it('is undefined with no signed-in user', async () => {
+    (auth as any).currentUser = null;
+    expect(await isAccountGone()).toBeUndefined();
   });
 });
 

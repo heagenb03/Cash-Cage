@@ -288,6 +288,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (firebaseUser) {
         noDocUidRef.current = null;
         setRcPro(null);
+        // A deletion that could not tell whether the account was gone leaves both flags
+        // set (accountDeletion.ts); a new sign-in starts clean so the heal works again.
+        deletingRef.current = false;
+        healingRef.current = false;
         // Start (or restart) the live user-doc subscription — this is what keeps
         // stats current without a reload and heals a missing doc on any app open.
         subscribeUserDoc(firebaseUser);
