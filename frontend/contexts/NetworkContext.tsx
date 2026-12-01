@@ -61,3 +61,11 @@ export function useNetwork(): NetworkContextType {
   }
   return context;
 }
+
+/**
+ * Like useNetwork, but reads online when there is no NetworkProvider above. For providers
+ * that sit inside NetworkProvider in the app but are mounted alone in tests (AuthProvider).
+ */
+export function useOptionalNetwork(): NetworkContextType {
+  return useContext(NetworkContext) ?? { isOnline: true };
+}

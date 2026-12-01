@@ -33,6 +33,28 @@ jest.mock('@/services/firebaseService', () => ({
   db: {},
   firebaseSignOut: jest.fn(() => Promise.resolve()),
   createUserDocument: jest.fn(() => Promise.resolve()),
+  isAccountGone: jest.fn(() => Promise.resolve(undefined)),
+}));
+jest.mock('@/services/accountKeys', () => ({
+  purgeAccountLocalData: jest.fn(() => Promise.resolve()),
+}));
+// Connectivity as an external store, so flipping it re-renders AuthProvider.
+let mockOnline = true;
+const mockOnlineSubs = new Set<() => void>();
+function mockSetOnline(v: boolean) {
+  mockOnline = v;
+  mockOnlineSubs.forEach(fn => fn());
+}
+jest.mock('@/contexts/NetworkContext', () => ({
+  useOptionalNetwork: () => ({
+    isOnline: require('react').useSyncExternalStore(
+      (fn: () => void) => {
+        mockOnlineSubs.add(fn);
+        return () => mockOnlineSubs.delete(fn);
+      },
+      () => mockOnline,
+    ),
+  }),
 }));
 jest.mock('@/services/revenueCatService', () => ({
   initializePurchases: jest.fn(),
@@ -349,5 +371,85 @@ describe('account deletion stops the user-doc listener', () => {
       cb({ exists: () => false, data: () => undefined, metadata: { fromCache: false } });
     });
     expect(createUserDocument).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('an unresolved account deletion settles once online', () => {
+  const fb = () => require('@/services/firebaseService');
+  const keys = () => require('@/services/accountKeys');
+
+  async function signedInMidDeletion() {
+    await mount();
+    mockGetDoc.mockResolvedValue(existing({}));
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    act(() => {
+      seen!.beginAccountDeletion();
+    });
+  }
+
+  afterEach(() => {
+    mockSetOnline(true);
+  });
+
+  it('waits while offline, then re-enables the listener when the account still exists', async () => {
+    mockSetOnline(false);
+    (fb().isAccountGone as jest.Mock).mockReset().mockResolvedValue(false);
+    await signedInMidDeletion();
+    const before = (mockOnSnapshotFn as jest.Mock).mock.calls.length;
+    await act(async () => {
+      seen!.markAccountDeletionUnresolved('A');
+    });
+    expect(fb().isAccountGone).not.toHaveBeenCalled();
+    await act(async () => {
+      mockSetOnline(true);
+    });
+    expect(fb().isAccountGone).toHaveBeenCalledTimes(1);
+    expect((mockOnSnapshotFn as jest.Mock).mock.calls.length).toBe(before + 1);
+  });
+
+  it('signs out and purges when the account turns out to be gone', async () => {
+    (fb().isAccountGone as jest.Mock).mockReset().mockResolvedValue(true);
+    (fb().firebaseSignOut as jest.Mock).mockClear();
+    (keys().purgeAccountLocalData as jest.Mock).mockClear();
+    await signedInMidDeletion();
+    await act(async () => {
+      seen!.markAccountDeletionUnresolved('A');
+    });
+    expect(fb().firebaseSignOut).toHaveBeenCalledTimes(1);
+    expect(keys().purgeAccountLocalData).toHaveBeenCalledWith('A');
+  });
+
+  it('still cannot tell: nothing happens until the next reconnect asks again', async () => {
+    (fb().isAccountGone as jest.Mock).mockReset().mockResolvedValue(undefined);
+    await signedInMidDeletion();
+    const before = (mockOnSnapshotFn as jest.Mock).mock.calls.length;
+    await act(async () => {
+      seen!.markAccountDeletionUnresolved('A');
+    });
+    expect(fb().isAccountGone).toHaveBeenCalledTimes(1);
+    expect((mockOnSnapshotFn as jest.Mock).mock.calls.length).toBe(before);
+    (fb().isAccountGone as jest.Mock).mockResolvedValue(false);
+    await act(async () => {
+      mockSetOnline(false);
+    });
+    await act(async () => {
+      mockSetOnline(true);
+    });
+    expect(fb().isAccountGone).toHaveBeenCalledTimes(2);
+    expect((mockOnSnapshotFn as jest.Mock).mock.calls.length).toBe(before + 1);
+  });
+
+  it('a marker for an account that is no longer signed in is dropped without asking', async () => {
+    (fb().isAccountGone as jest.Mock).mockReset().mockResolvedValue(false);
+    await signedInMidDeletion();
+    await act(async () => {
+      await mockAuthCb!(user('B'));
+    });
+    await act(async () => {
+      seen!.markAccountDeletionUnresolved('A');
+    });
+    expect(fb().isAccountGone).not.toHaveBeenCalled();
   });
 });

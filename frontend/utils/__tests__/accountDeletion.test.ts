@@ -1,4 +1,4 @@
-import { runAccountDeletion } from '@/utils/accountDeletion';
+import { resolveUnfinishedDeletion, runAccountDeletion } from '@/utils/accountDeletion';
 
 const make = (over: Partial<Record<string, jest.Mock>> = {}) => {
   const order: string[] = [];
@@ -18,6 +18,7 @@ const make = (over: Partial<Record<string, jest.Mock>> = {}) => {
       order.push('cancel');
     }),
     accountGone: jest.fn(async () => false),
+    unresolved: jest.fn(),
     ...over,
   } as any;
   return { deps, order };
@@ -102,5 +103,82 @@ describe('runAccountDeletion', () => {
     const { deps } = make();
     await runAccountDeletion(undefined, deps);
     expect(deps.purge).not.toHaveBeenCalled();
+  });
+});
+
+describe('runAccountDeletion reports an undetermined outcome', () => {
+  it('calls unresolved when it cannot tell', async () => {
+    const { deps } = make({
+      callDelete: jest.fn(async () => { throw new Error('x'); }),
+      accountGone: jest.fn(async () => undefined),
+    });
+    await expect(runAccountDeletion('u1', deps)).rejects.toThrow('x');
+    expect(deps.unresolved).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls unresolved when accountGone throws', async () => {
+    const { deps } = make({
+      callDelete: jest.fn(async () => { throw new Error('x'); }),
+      accountGone: jest.fn(async () => { throw new Error('reload'); }),
+    });
+    await expect(runAccountDeletion('u1', deps)).rejects.toThrow('x');
+    expect(deps.unresolved).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('does not call unresolved when accountGone is %s', async gone => {
+    const { deps } = make({
+      callDelete: jest.fn(async () => { throw new Error('x'); }),
+      accountGone: jest.fn(async () => gone),
+    });
+    await runAccountDeletion('u1', deps).catch(() => {});
+    expect(deps.unresolved).not.toHaveBeenCalled();
+  });
+});
+
+describe('resolveUnfinishedDeletion', () => {
+  const deps = (gone: () => Promise<boolean | undefined>) => {
+    const order: string[] = [];
+    return {
+      order,
+      d: {
+        accountGone: jest.fn(gone),
+        cancel: jest.fn(() => { order.push('cancel'); }),
+        signOut: jest.fn(async () => { order.push('signOut'); }),
+        purge: jest.fn(async () => { order.push('purge'); }),
+      },
+    };
+  };
+
+  it('finishes the deletion when the account is gone', async () => {
+    const { d, order } = deps(async () => true);
+    await expect(resolveUnfinishedDeletion('u1', d)).resolves.toBe('gone');
+    expect(order).toEqual(['signOut', 'purge']);
+    expect(d.purge).toHaveBeenCalledWith('u1');
+  });
+
+  it('cancels the deletion when the account still exists', async () => {
+    const { d, order } = deps(async () => false);
+    await expect(resolveUnfinishedDeletion('u1', d)).resolves.toBe('exists');
+    expect(order).toEqual(['cancel']);
+  });
+
+  it('does nothing when it still cannot tell', async () => {
+    const { d, order } = deps(async () => undefined);
+    await expect(resolveUnfinishedDeletion('u1', d)).resolves.toBe('unknown');
+    expect(order).toEqual([]);
+  });
+
+  it('treats an accountGone throw as cannot tell', async () => {
+    const { d, order } = deps(async () => { throw new Error('reload'); });
+    await expect(resolveUnfinishedDeletion('u1', d)).resolves.toBe('unknown');
+    expect(order).toEqual([]);
+  });
+
+  it('a purge failure is logged and still reports gone', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { d } = deps(async () => true);
+    d.purge.mockImplementationOnce(async () => { throw new Error('p'); });
+    await expect(resolveUnfinishedDeletion('u1', d)).resolves.toBe('gone');
+    warn.mockRestore();
   });
 });

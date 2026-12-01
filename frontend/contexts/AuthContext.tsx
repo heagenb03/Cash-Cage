@@ -2,7 +2,10 @@ import React, { createContext, useContext, useState, useEffect, useRef, useCallb
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { auth, db, firebaseSignOut, createUserDocument } from '@/services/firebaseService';
+import { auth, db, firebaseSignOut, createUserDocument, isAccountGone } from '@/services/firebaseService';
+import { purgeAccountLocalData } from '@/services/accountKeys';
+import { useOptionalNetwork } from '@/contexts/NetworkContext';
+import { resolveUnfinishedDeletion } from '@/utils/accountDeletion';
 import {
   initializePurchases,
   loginPurchases,
@@ -103,6 +106,12 @@ interface AuthContextType {
   beginAccountDeletion: () => void;
   /** The callable failed and the account still exists: resume the listener and healing. */
   cancelAccountDeletion: () => void;
+  /**
+   * The callable failed and we could not tell whether the account is gone (offline). Once
+   * the device is online, ask again: gone → sign out and purge; exists → cancel. A new
+   * sign-in, sign-out or deletion attempt drops the marker.
+   */
+  markAccountDeletionUnresolved: (uid: string) => void;
   /**
    * Whether this account's tier is known: a live or cached tier doc for the signed-in uid,
    * a settled doc fetch, or Pro already proven. False means "don't know yet", so a gate must
@@ -210,6 +219,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const healingRef = useRef(false);
   // True between beginAccountDeletion and cancelAccountDeletion (or sign-out).
   const deletingRef = useRef(false);
+  // Uid of a deletion that ended with "cannot tell"; see markAccountDeletionUnresolved.
+  const [unresolvedDeletionUid, setUnresolvedDeletionUid] = useState<string | null>(null);
 
   const applyUserDocSnapshot = (uid: string, data: any): void => {
     const converted = {
@@ -292,6 +303,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // set (accountDeletion.ts); a new sign-in starts clean so the heal works again.
         deletingRef.current = false;
         healingRef.current = false;
+        setUnresolvedDeletionUid(null);
         // Start (or restart) the live user-doc subscription — this is what keeps
         // stats current without a reload and heals a missing doc on any app open.
         subscribeUserDoc(firebaseUser);
@@ -323,6 +335,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         userDocUnsubRef.current = null;
         healingRef.current = false;
         deletingRef.current = false;
+        setUnresolvedDeletionUid(null);
         clearCachedTierFor(null);
         setUserDoc(null);
         setUserDocUid(null);
@@ -342,6 +355,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const beginAccountDeletion = (): void => {
+    setUnresolvedDeletionUid(null);
     deletingRef.current = true;
     healingRef.current = true;
     userDocUnsubRef.current?.();
@@ -360,6 +374,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await firebaseSignOut();
     // State is cleared by the onAuthStateChanged listener above
   };
+
+  // A deletion that ended with "cannot tell" is settled here once the device is online
+  // (utils/accountDeletion.ts). Re-runs on every reconnect until it gets an answer.
+  const { isOnline } = useOptionalNetwork();
+  useEffect(() => {
+    const uid = unresolvedDeletionUid;
+    if (!uid || !isOnline) return;
+    if (auth.currentUser?.uid !== uid) {
+      setUnresolvedDeletionUid(null);
+      return;
+    }
+    let cancelled = false;
+    resolveUnfinishedDeletion(uid, {
+      accountGone: isAccountGone,
+      cancel: cancelAccountDeletion,
+      signOut: handleSignOut,
+      purge: purgeAccountLocalData,
+    })
+      .then(outcome => {
+        if (cancelled || outcome === 'unknown') return;
+        setUnresolvedDeletionUid(current => (current === uid ? null : current));
+      })
+      .catch(err => console.warn('AuthContext: unresolved deletion check failed', err));
+    return () => {
+      cancelled = true;
+    };
+    // cancelAccountDeletion / handleSignOut only touch refs, auth and stable setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline, unresolvedDeletionUid]);
 
   const refreshEntitlements = async (): Promise<void> => {
     if (user) await fetchRcEntitlements(user.uid);
@@ -484,6 +527,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signOut: handleSignOut,
         beginAccountDeletion,
         cancelAccountDeletion,
+        markAccountDeletionUnresolved: setUnresolvedDeletionUid,
         refreshEntitlements,
       }}
     >

@@ -102,7 +102,7 @@ type ActiveModal =
 
 export default function SettingsScreen() {
   const router = useRouter();
-  const { user, userDoc, isPro, isTrialing, trialDaysRemaining, signOut, reloadUser, beginAccountDeletion, cancelAccountDeletion } = useAuth();
+  const { user, userDoc, isPro, isTrialing, trialDaysRemaining, signOut, reloadUser, beginAccountDeletion, cancelAccountDeletion, markAccountDeletionUnresolved } = useAuth();
 
   // Derive auth providers from the full list. Reading only `providerData[0]` is
   // unreliable: linking a provider (e.g. Google) appends an entry and Firebase
@@ -304,12 +304,15 @@ export default function SettingsScreen() {
         purge: purgeAccountLocalData,
         cancel: cancelAccountDeletion,
         accountGone: isAccountGone,
+        unresolved: () => {
+          if (uid) markAccountDeletionUnresolved(uid);
+        },
       });
     } catch (err: any) {
       setModalError(friendlyFirebaseError(err));
       setModalLoading(false);
     }
-  }, [signOut, user?.uid, beginAccountDeletion, cancelAccountDeletion]);
+  }, [signOut, user?.uid, beginAccountDeletion, cancelAccountDeletion, markAccountDeletionUnresolved]);
 
   const handleDeleteConfirm = useCallback(() => {
     if (deleteConfirmInput !== 'DELETE') return;
