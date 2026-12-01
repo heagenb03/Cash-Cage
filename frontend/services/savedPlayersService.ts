@@ -322,6 +322,23 @@ function enqueue<T>(fn: () => Promise<T>): Promise<T> {
   return result;
 }
 
+/**
+ * Remove this account's saved-players and tombstones keys (account deletion). Runs in the
+ * write queue, so a write already under way finishes first and cannot re-create the key
+ * after the purge. A failed removal is logged, never thrown.
+ */
+export async function purgeSavedPlayersLocal(uid: string): Promise<void> {
+  return enqueue(async () => {
+    for (const key of [keyFor(uid), tombstonesKeyFor(uid)]) {
+      try {
+        await AsyncStorage.removeItem(key);
+      } catch (err) {
+        console.warn('purgeSavedPlayersLocal: removeItem failed', key, err);
+      }
+    }
+  });
+}
+
 export async function getSavedPlayers(uid: string): Promise<SavedPlayer[]> {
   return enqueue(() => readLocal(uid));
 }

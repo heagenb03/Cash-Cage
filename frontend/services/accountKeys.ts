@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  purgeSavedPlayersLocal,
   SAVED_PLAYER_NAMES_KEY_BASE,
   SAVED_PLAYER_TOMBSTONES_KEY_BASE,
 } from '@/services/savedPlayersService';
@@ -27,14 +28,27 @@ export function accountKeysFor(uid: string): string[] {
   return ACCOUNT_KEY_BASES.map((base) => prefKeyFor(base, uid));
 }
 
-/** Removes every per-account key for `uid`. One failed removal never stops the rest. */
+const SAVED_PLAYERS_BASES = new Set<string>([
+  SAVED_PLAYER_NAMES_KEY_BASE,
+  SAVED_PLAYER_TOMBSTONES_KEY_BASE,
+]);
+
+/**
+ * Removes every per-account key for `uid`. One failed removal never stops the rest.
+ * The saved-players keys go through savedPlayersService's write queue
+ * (`purgeSavedPlayersLocal`), so an in-flight merge or edit cannot re-create them.
+ */
 export async function purgeAccountLocalData(uid: string): Promise<void> {
-  for (const key of accountKeysFor(uid)) {
+  const keys = ACCOUNT_KEY_BASES.filter((base) => !SAVED_PLAYERS_BASES.has(base)).map((base) =>
+    prefKeyFor(base, uid),
+  );
+  for (const key of keys) {
     try {
       await AsyncStorage.removeItem(key);
     } catch (err) {
       console.warn('purgeAccountLocalData: removeItem failed', key, err);
     }
   }
+  await purgeSavedPlayersLocal(uid);
   forgetTierCacheMemo(uid);
 }

@@ -6,6 +6,8 @@ import {
   accountKeysFor,
   purgeAccountLocalData,
 } from '@/services/accountKeys';
+import { createSavedPlayer } from '@/services/savedPlayersService';
+import { saveSavedPlayersToFirestore } from '@/services/firebaseService';
 
 jest.mock('@/services/firebaseService', () => ({
   saveSavedPlayersToFirestore: jest.fn(),
@@ -38,6 +40,36 @@ describe('accountKeysFor', () => {
 });
 
 describe('purgeAccountLocalData', () => {
+  it('a saved-players write in flight cannot re-create the key after the purge', async () => {
+    (saveSavedPlayersToFirestore as jest.Mock).mockResolvedValue(undefined);
+    const setItem = AsyncStorage.setItem as jest.Mock;
+    const original = setItem.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>(r => { release = r; });
+    let heldOnce = false;
+    setItem.mockImplementation(async (key: string, value: string) => {
+      if (key === 'saved_player_names:u1' && !heldOnce) {
+        heldOnce = true;
+        await held;
+      }
+      return original(key, value);
+    });
+    try {
+      const write = createSavedPlayer('u1', 'Alice');
+      // Let the queued write reach the held setItem before the purge starts.
+      for (let i = 0; i < 10 && !heldOnce; i++) await new Promise(r => setTimeout(r, 0));
+      expect(heldOnce).toBe(true);
+      const purge = purgeAccountLocalData('u1');
+      // Give an unqueued purge time to finish its removals before the held write lands.
+      for (let i = 0; i < 20; i++) await new Promise(r => setTimeout(r, 0));
+      release();
+      await Promise.all([write, purge]);
+      expect(await AsyncStorage.getItem('saved_player_names:u1')).toBeNull();
+    } finally {
+      setItem.mockImplementation(original);
+    }
+  });
+
   it('removes every key for the uid and leaves another uid keys intact', async () => {
     for (const k of [...accountKeysFor('u1'), ...accountKeysFor('u2')]) {
       await AsyncStorage.setItem(k, 'x');
