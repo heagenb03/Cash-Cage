@@ -17,6 +17,7 @@ import { StatTileGrid } from '@/components/StatTile';
 import { CONTENT_MAX_WIDTH, contentWidth } from '@/constants/Layout';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
+import { formatStreakLabel } from '@/utils/recordFormat';
 import { isStatLocked, StatId } from '@/utils/statGate';
 import { outcomeOf, PlayerGameRow, PlayerStats, Streak } from '@/utils/tableStats';
 import {
@@ -46,7 +47,7 @@ interface PlayerStatsSheetProps {
 const formatDate = (d: Date): string => formatShortDate(d, DASH);
 
 const formatStreak = (s: Streak | null): string =>
-  s ? `${s.kind === 'up' ? 'W' : 'L'}${s.length}` : DASH;
+  s ? formatStreakLabel(s.kind === 'up' ? 'W' : 'L', s.length) : DASH;
 
 /** Date span of a streak over the oldest-first rows; one date for a 1-game streak. */
 const streakRange = (rows: PlayerGameRow[], s: Streak | null): string | undefined => {

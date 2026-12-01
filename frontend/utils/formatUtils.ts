@@ -2,6 +2,7 @@
  * Utility functions for formatting and displaying data
  */
 
+import Colors from '@/constants/Colors';
 import { M_PROMOTE } from './compactAmount';
 
 /** Format a large count compactly: 0, 1, 42, 1.2k, 15k, 1M. Counts, not currency. */
@@ -42,9 +43,9 @@ export const formatDayRange = (start: Date, end: Date, invalidFallback = ''): st
  * @returns Hex color string
  */
 export const getNetBalanceColor = (netBalance: number): string => {
-  if (netBalance > 0) return '#4CAF50';  // Green for profit
-  if (netBalance < 0) return '#DE6170';  // Red for loss
-  return '#4CAF50';                       // Green for break-even
+  if (netBalance > 0) return Colors.dark.statUp;  // Green for profit
+  if (netBalance < 0) return Colors.dark.statDown;  // Red for loss
+  return Colors.dark.statUp;                       // Green for break-even
 };
 
 /**

@@ -24,6 +24,11 @@ const SIGNED: ReadonlySet<RecordId> = new Set<RecordId>([
 const GREEN = Colors.dark.statUp;
 const RED = Colors.dark.statDown;
 
+/** "W3" / "L4" streak label. */
+export function formatStreakLabel(kind: 'W' | 'L', n: number): string {
+  return `${kind}${n}`;
+}
+
 export interface RecordFormatters {
   formatAmount: (n: number) => string;
   formatAmountCompact: (n: number) => string;
@@ -33,7 +38,7 @@ export function formatRecordValue(r: TableRecord, fmt: RecordFormatters): string
   if (SIGNED.has(r.id)) return netBalanceDisplay(r.value, fmt.formatAmountCompact);
   if (r.id === 'biggestBuyIn') return fmt.formatAmount(r.value);
   if (r.id === 'mostGames') return `${r.value} ${r.value === 1 ? 'game' : 'games'}`;
-  if (r.id === 'hotStreak' || r.id === 'coldStreak') return `${r.id === 'hotStreak' ? 'W' : 'L'}${r.value}`;
+  if (r.id === 'hotStreak' || r.id === 'coldStreak') return formatStreakLabel(r.id === 'hotStreak' ? 'W' : 'L', r.value);
   return `${Math.round(r.value * 100)}%`;
 }
 

@@ -144,8 +144,8 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
           </>
         ) : (
           <>
-            <Text style={[styles.caption, { flex: 1 }]}>{windowSpanCaption(win)}</Text>
-            <Text style={styles.caption}>{`${n} ${n === 1 ? 'game' : 'games'}`}</Text>
+            <Text style={[styles.caption, { flex: 1 }]} numberOfLines={1}>{windowSpanCaption(win)}</Text>
+            <Text style={styles.caption} numberOfLines={1}>{`${n} ${n === 1 ? 'game' : 'games'}`}</Text>
           </>
         )}
       </View>

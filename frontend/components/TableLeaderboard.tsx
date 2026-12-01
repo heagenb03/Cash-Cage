@@ -33,7 +33,7 @@ export default function TableLeaderboard({ rows, onPressPlayer }: Props) {
           style={styles.row}
         >
           <View style={styles.left}>
-            <Text style={[styles.rank]}>{row.rank}</Text>
+            <Text style={styles.rank}>{row.rank}</Text>
             <View style={styles.nameCol}>
               <Text style={styles.name} numberOfLines={1}>{row.name}</Text>
               <Text style={styles.games}>{`${row.games} ${row.games === 1 ? 'game' : 'games'}`}</Text>

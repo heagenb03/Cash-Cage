@@ -68,6 +68,13 @@ describe('TableRecordsBoard', () => {
     ).toContain('9 of 12 won');
   });
 
+  it('mostGames with an invalid firstDate renders no detail line', () => {
+    const t = texts(
+      render([{ savedPlayerId: 's1', name: 'Mike', value: 9, id: 'mostGames', firstDate: new Date(NaN) }]),
+    );
+    expect(t.some((x: any) => String(x).includes('since'))).toBe(false);
+  });
+
   it('pressing the name calls onPressPlayer with the saved player id', () => {
     const onPress = jest.fn();
     const root = render([{ id: 'mostGames', savedPlayerId: 's1', name: 'Mike', value: 9 }], onPress);

@@ -19,7 +19,10 @@ function recordDetail(r: TableRecord): string | undefined {
     case 'downMost':
       return r.games != null ? `${r.games} ${r.games === 1 ? 'game' : 'games'}` : undefined;
     case 'mostGames':
-      return r.firstDate ? `since ${formatMonthYear(r.firstDate)}` : undefined;
+      {
+        const m = r.firstDate ? formatMonthYear(r.firstDate) : '';
+        return m ? `since ${m}` : undefined;
+      }
     case 'sharpest':
       return r.games != null && r.wins != null ? `${r.wins} of ${r.games} won` : undefined;
     default:
