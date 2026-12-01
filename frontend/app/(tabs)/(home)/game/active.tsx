@@ -9,6 +9,7 @@ import Reanimated, {
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
+import SavePlayerToggle from '@/components/SavePlayerToggle';
 import { useGame } from '@/contexts/GameContext';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useHelp } from '@/contexts/HelpContext';
@@ -1530,14 +1531,7 @@ function ActiveGameScreenBody() {
                 </Text>
               </TouchableOpacity>
             ) : (
-              <TouchableOpacity style={styles.saveToggleRow} onPress={() => setSavePlayerToggle(v => !v)}>
-                <Ionicons
-                  name={savePlayerToggle ? 'checkbox' : 'square-outline'}
-                  size={18}
-                  color={savePlayerToggle ? '#B072BB' : '#666'}
-                />
-                <Text style={styles.saveToggleText}>Save player</Text>
-              </TouchableOpacity>
+              <SavePlayerToggle checked={savePlayerToggle} onToggle={() => setSavePlayerToggle(v => !v)} />
             )
           ) : typedExactMatch ? (
             forceUnlinked ? (
@@ -2575,7 +2569,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
-  saveToggleText: { fontSize: 14, color: 'rgba(255,255,255,0.8)' },
   // flexShrink + numberOfLines={1} at the call site, matching identityUsingText and
   // identityUnlinkedText — the other two occupants of the fixed-height saveToggleSlot.
   // Without it this text overflows the card horizontally on a narrow phone.
