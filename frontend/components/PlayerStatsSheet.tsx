@@ -58,11 +58,11 @@ const streakRange = (rows: PlayerGameRow[], s: Streak | null): string | undefine
 
 const outcomeColor = (net: number): string => {
   const o = outcomeOf(net);
-  return o === 'up' ? Colors.dark.success : o === 'down' ? Colors.dark.danger : EVEN;
+  return o === 'up' ? Colors.dark.statUp : o === 'down' ? Colors.dark.statDown : EVEN;
 };
 
 const streakColor = (s: Streak | null): string | undefined =>
-  s ? (s.kind === 'up' ? Colors.dark.success : Colors.dark.danger) : undefined;
+  s ? (s.kind === 'up' ? Colors.dark.statUp : Colors.dark.statDown) : undefined;
 
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -182,7 +182,7 @@ export default function PlayerStatsSheet({
                         <StatCard
                           label="BIGGEST NIGHT"
                           value={netBalanceDisplay(stats.biggestWin.net, formatAmount)}
-                          valueColor={Colors.dark.success}
+                          valueColor={Colors.dark.statUp}
                           title={stats.biggestWin.gameName}
                           detail={formatDate(stats.biggestWin.date)}
                         />
@@ -193,7 +193,7 @@ export default function PlayerStatsSheet({
                         <StatCard
                           label="WORST NIGHT"
                           value={netBalanceDisplay(stats.biggestLoss.net, formatAmount)}
-                          valueColor={Colors.dark.danger}
+                          valueColor={Colors.dark.statDown}
                           title={stats.biggestLoss.gameName}
                           detail={formatDate(stats.biggestLoss.date)}
                         />
@@ -219,13 +219,13 @@ export default function PlayerStatsSheet({
                       <StatCard
                         label="HOT STREAK"
                         value={hotStreak ? `${hotStreak.length} in a row` : DASH}
-                        valueColor={hotStreak ? Colors.dark.success : undefined}
+                        valueColor={hotStreak ? Colors.dark.statUp : undefined}
                         detail={streakRange(stats.rows, hotStreak)}
                       />
                       <StatCard
                         label="COLD STREAK"
                         value={coldStreak ? `${coldStreak.length} in a row` : DASH}
-                        valueColor={coldStreak ? Colors.dark.danger : undefined}
+                        valueColor={coldStreak ? Colors.dark.statDown : undefined}
                         detail={streakRange(stats.rows, coldStreak)}
                       />
                     </Section>

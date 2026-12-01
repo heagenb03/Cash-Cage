@@ -1,4 +1,5 @@
 import { netBalanceDisplay } from '@/utils/formatUtils';
+import Colors from '@/constants/Colors';
 import type { RecordId, TableRecord } from '@/utils/tableStats';
 
 export const RECORD_LABELS: Record<RecordId, string> = {
@@ -20,8 +21,8 @@ const SIGNED: ReadonlySet<RecordId> = new Set<RecordId>([
   'downMost',
 ]);
 
-const GREEN = '#00D66F';
-const RED = '#FF3B5C';
+const GREEN = Colors.dark.statUp;
+const RED = Colors.dark.statDown;
 
 export interface RecordFormatters {
   formatAmount: (n: number) => string;

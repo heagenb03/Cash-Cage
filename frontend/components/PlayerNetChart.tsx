@@ -36,7 +36,7 @@ type Props = { rows: PlayerGameRow[]; width: number; now?: Date };
 
 const outcomeColor = (net: number): string => {
   const o = outcomeOf(net);
-  return o === 'up' ? Colors.dark.success : o === 'down' ? Colors.dark.danger : Colors.dark.text;
+  return o === 'up' ? Colors.dark.statUp : o === 'down' ? Colors.dark.statDown : Colors.dark.text;
 };
 
 /** Draggable net-over-time block: headline, readout, y axis + chart, x dates, range buttons. rows are oldest first. */

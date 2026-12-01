@@ -160,15 +160,15 @@ describe('PlayerStatsSheet', () => {
     const r = await render({ ...base, currentStreak: streakOf('up', 3), avgNet: 28 });
     expect(blockTexts(r, 'WIN RATE')).toEqual(['WIN RATE', '56%']);
     expect(blockTexts(r, 'STREAK')).toEqual(['STREAK', 'W3']);
-    expect(colorOf(r, 'STREAK', 'W3')).toBe(Colors.dark.success);
+    expect(colorOf(r, 'STREAK', 'W3')).toBe(Colors.dark.statUp);
     expect(blockTexts(r, 'AVG NIGHT')).toEqual(['AVG NIGHT', '+$28']);
-    expect(colorOf(r, 'AVG NIGHT', '+$28')).toBe(Colors.dark.success);
+    expect(colorOf(r, 'AVG NIGHT', '+$28')).toBe(Colors.dark.statUp);
   });
 
   it('a losing streak and a losing average are red, with no plus', async () => {
     const r = await render({ ...base, currentStreak: streakOf('down', 2), avgNet: -12 });
-    expect(colorOf(r, 'STREAK', 'L2')).toBe(Colors.dark.danger);
-    expect(colorOf(r, 'AVG NIGHT', '$-12')).toBe(Colors.dark.danger);
+    expect(colorOf(r, 'STREAK', 'L2')).toBe(Colors.dark.statDown);
+    expect(colorOf(r, 'AVG NIGHT', '$-12')).toBe(Colors.dark.statDown);
   });
 
   it('break-even player: AVG NIGHT "$0" grey without "+", STREAK "—", WIN RATE "0%"', async () => {
@@ -223,9 +223,9 @@ describe('PlayerStatsSheet', () => {
     });
     const d = (day: number) => formatShortDate(new Date(2026, 9, day));
     expect(blockTexts(r, 'BIGGEST NIGHT')).toEqual(['BIGGEST NIGHT', 'Big One', d(1), '+$90']);
-    expect(colorOf(r, 'BIGGEST NIGHT', '+$90')).toBe(Colors.dark.success);
+    expect(colorOf(r, 'BIGGEST NIGHT', '+$90')).toBe(Colors.dark.statUp);
     expect(blockTexts(r, 'WORST NIGHT')).toEqual(['WORST NIGHT', 'Bad One', d(2), '$-40']);
-    expect(colorOf(r, 'WORST NIGHT', '$-40')).toBe(Colors.dark.danger);
+    expect(colorOf(r, 'WORST NIGHT', '$-40')).toBe(Colors.dark.statDown);
   });
 
   it('Avg buy-in card detail is "$X total"', async () => {
@@ -273,9 +273,9 @@ describe('PlayerStatsSheet', () => {
     });
     const d = (i: number) => formatShortDate(rows[i].date);
     expect(blockTexts(r, 'HOT STREAK')).toEqual(['HOT STREAK', `${d(1)} – ${d(3)}`, '3 in a row']);
-    expect(colorOf(r, 'HOT STREAK', '3 in a row')).toBe(Colors.dark.success);
+    expect(colorOf(r, 'HOT STREAK', '3 in a row')).toBe(Colors.dark.statUp);
     expect(blockTexts(r, 'COLD STREAK')).toEqual(['COLD STREAK', d(0), '1 in a row']);
-    expect(colorOf(r, 'COLD STREAK', '1 in a row')).toBe(Colors.dark.danger);
+    expect(colorOf(r, 'COLD STREAK', '1 in a row')).toBe(Colors.dark.statDown);
   });
 
   it('null cards show a dash with no title, no detail and no color', async () => {

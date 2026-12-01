@@ -5,8 +5,8 @@ describe('getNetBalanceColor', () => {
     expect(getNetBalanceColor(100)).toBe('#4CAF50');
   });
 
-  it('returns red (#C04657) for negative balance', () => {
-    expect(getNetBalanceColor(-50)).toBe('#C04657');
+  it('returns red (#DE6170) for negative balance', () => {
+    expect(getNetBalanceColor(-50)).toBe('#DE6170');
   });
 
   it('returns green (#4CAF50) for zero balance', () => {
@@ -18,7 +18,7 @@ describe('getNetBalanceColor', () => {
   });
 
   it('returns red for small negative value', () => {
-    expect(getNetBalanceColor(-0.01)).toBe('#C04657');
+    expect(getNetBalanceColor(-0.01)).toBe('#DE6170');
   });
 });
 

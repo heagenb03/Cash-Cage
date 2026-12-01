@@ -5,11 +5,11 @@ import { useCurrency } from '@/contexts/CurrencyContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { isStatLocked } from '@/utils/statGate';
 import { netBalanceDisplay } from '@/utils/formatUtils';
+import Colors from '@/constants/Colors';
 import type { LeaderboardRow } from '@/utils/tableStats';
 
-const GREEN = '#00D66F';
-const RED = '#FF3B5C';
-const GOLD = '#D4AF37';
+const GREEN = Colors.dark.statUp;
+const RED = Colors.dark.statDown;
 
 interface Props {
   rows: LeaderboardRow[];
@@ -33,7 +33,7 @@ export default function TableLeaderboard({ rows, onPressPlayer }: Props) {
           style={styles.row}
         >
           <View style={styles.left}>
-            <Text style={[styles.rank, row.rank === 1 ? { color: GOLD } : null]}>{row.rank}</Text>
+            <Text style={[styles.rank]}>{row.rank}</Text>
             <View style={styles.nameCol}>
               <Text style={styles.name} numberOfLines={1}>{row.name}</Text>
               <Text style={styles.games}>{`${row.games} ${row.games === 1 ? 'game' : 'games'}`}</Text>

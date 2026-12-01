@@ -20,8 +20,8 @@ export default function NetOverTimeChart({ points, width, height, selectedIndex 
   const n = points.length;
   if (n === 0) return null;
 
-  const { success, danger } = Colors.dark;
-  const color = points[n - 1] >= 0 ? success : danger;
+  const { statUp, statDown } = Colors.dark;
+  const color = points[n - 1] >= 0 ? statUp : statDown;
 
   const innerWidth = Math.max(width - X_INSET_RIGHT, 1);
   const { yOf } = yScale(points, height, PAD);

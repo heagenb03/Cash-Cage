@@ -85,13 +85,13 @@ describe('NetOverTimeChart', () => {
     }
   });
 
-  it('a negative last point uses #FF3B5C', () => {
+  it('a negative last point uses #DE6170', () => {
     const r = render([10, -5]);
-    expect(r.root.findAllByType('Path' as any)[0].props.stroke).toBe('#FF3B5C');
+    expect(r.root.findAllByType('Path' as any)[0].props.stroke).toBe('#DE6170');
   });
 
-  it('a non-negative last point uses #00D66F', () => {
+  it('a non-negative last point uses #4CAF50', () => {
     const r = render([-10, 5]);
-    expect(r.root.findAllByType('Path' as any)[0].props.stroke).toBe('#00D66F');
+    expect(r.root.findAllByType('Path' as any)[0].props.stroke).toBe('#4CAF50');
   });
 });

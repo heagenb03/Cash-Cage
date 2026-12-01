@@ -27,5 +27,8 @@ export default {
     success: '#00D66F',
     danger: '#FF3B5C',
     warning: '#D4AF37',
+    statUp: '#4CAF50',
+    statDown: '#DE6170',
+    textPrimary: '#EBEBEB',
   },
 };

@@ -43,7 +43,7 @@ export const formatDayRange = (start: Date, end: Date, invalidFallback = ''): st
  */
 export const getNetBalanceColor = (netBalance: number): string => {
   if (netBalance > 0) return '#4CAF50';  // Green for profit
-  if (netBalance < 0) return '#C04657';  // Red for loss
+  if (netBalance < 0) return '#DE6170';  // Red for loss
   return '#4CAF50';                       // Green for break-even
 };
 

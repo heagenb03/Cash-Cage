@@ -44,9 +44,16 @@ describe('TableLeaderboard', () => {
     expect(rank.parent).not.toBe(name.parent);
   });
 
-  it('rank 1 is gold', () => {
+  it('rank 1 has the same color as rank 2', () => {
     const root = render();
-    expect(StyleSheet.flatten(byText(root, '1').props.style).color).toBe('#D4AF37');
-    expect(StyleSheet.flatten(byText(root, '2').props.style).color).not.toBe('#D4AF37');
+    expect(StyleSheet.flatten(byText(root, '1').props.style).color).toBe(
+      StyleSheet.flatten(byText(root, '2').props.style).color,
+    );
+  });
+
+  it('net uses the stat colors', () => {
+    const root = render();
+    expect(StyleSheet.flatten(byText(root, '+$50').props.style).color).toBe('#4CAF50');
+    expect(StyleSheet.flatten(byText(root, '$-10').props.style).color).toBe('#DE6170');
   });
 });

@@ -91,7 +91,7 @@ function Check({
 
 const netColor = (net: number): string => {
   const o = outcomeOf(net);
-  return o === 'up' ? Colors.dark.success : o === 'down' ? Colors.dark.danger : EVEN;
+  return o === 'up' ? Colors.dark.statUp : o === 'down' ? Colors.dark.statDown : EVEN;
 };
 
 export default function LinkPastGamesSheet({
