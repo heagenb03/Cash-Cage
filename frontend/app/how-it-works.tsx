@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
 import HelpTopicRow from '@/components/HelpTopicRow';
 import { GUIDE_TOPIC_IDS, getTopicsByIds } from '@/constants/helpTopics';
+import Colors from '@/constants/Colors';
 
 export default function HowItWorksScreen() {
   const router = useRouter();
@@ -56,7 +57,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: 'bold',
     letterSpacing: 2,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   closeButton: {
     position: 'absolute',

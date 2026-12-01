@@ -166,7 +166,7 @@ function DynamicCashCageHeader() {
               fontSize: 22,
               fontWeight: 'bold',
               letterSpacing: 3,
-              color: '#FFFFFF',
+              color: Colors.dark.textPrimary,
             }}
           >
             CASH CAGE

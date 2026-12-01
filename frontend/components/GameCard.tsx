@@ -9,6 +9,7 @@ import { Game } from '@/types/game';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { calculateBuyinTotal } from '@/utils/gamePot';
 import { formattersFor, gameCurrencyCode } from '@/utils/gameCurrency';
+import Colors from '@/constants/Colors';
 
 interface GameCardProps {
   game: Game;
@@ -194,7 +195,7 @@ const styles = StyleSheet.create({
   gameCardTitle: {
     fontSize: 17,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     letterSpacing: 0.3,
     flexShrink: 1,
   },
@@ -208,9 +209,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   potValue: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    color: '#FFFFFF',
+    fontSize: 17,
+    fontWeight: '600',
+    color: Colors.dark.textPrimary,
   },
   dataLabel: {
     fontSize: 9,

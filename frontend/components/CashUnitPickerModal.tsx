@@ -10,6 +10,7 @@ import {
   EXACT_CASH_UNIT,
   resolveCashUnit,
 } from '@/constants/CashUnits';
+import Colors from '@/constants/Colors';
 
 interface Props {
   visible: boolean;
@@ -124,7 +125,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   rowText: {
     backgroundColor: 'transparent',

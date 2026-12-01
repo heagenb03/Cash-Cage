@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
+import Colors from '@/constants/Colors';
 
 interface Props {
   visible: boolean;
@@ -48,5 +49,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(176,114,187,0.4)',
   },
-  text: { fontSize: 13, color: '#FFFFFF', fontWeight: '600' },
+  text: { fontSize: 13, color: Colors.dark.textPrimary, fontWeight: '600' },
 });

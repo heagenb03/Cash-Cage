@@ -3,6 +3,7 @@ import { Modal, TouchableOpacity, StyleSheet, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Text, View } from '@/components/Themed';
+import Colors from '@/constants/Colors';
 
 type SettlementMode = 'optimal' | 'banker';
 
@@ -100,7 +101,7 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   subLabel: {
     fontSize: 12,

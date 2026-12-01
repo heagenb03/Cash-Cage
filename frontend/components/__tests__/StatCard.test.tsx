@@ -65,7 +65,7 @@ describe('StatCard', () => {
 
   it('value color defaults to near-white and can be overridden', () => {
     const plain = render(full()).findAllByType(Text)[3];
-    expect(flat(plain).color).toBe('rgba(255,255,255,0.92)');
+    expect(flat(plain).color).toBe('#EBEBEB');
     const colored = render(full({ valueColor: '#00D66F' })).findAllByType(Text)[3];
     expect(flat(colored).color).toBe('#00D66F');
   });

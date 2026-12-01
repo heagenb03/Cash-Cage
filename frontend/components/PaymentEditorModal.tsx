@@ -17,6 +17,7 @@ import { applyPaymentInvariant } from '@/utils/paymentMethods';
 import { AppModalCard } from '@/components/AppModal';
 import ModalButton from '@/components/ModalButton';
 import { modalLayoutStyles } from '@/styles/modal';
+import Colors from '@/constants/Colors';
 
 /**
  * The editor's target: a real carrier-bearing entity (Player or SavedPlayer), OR a
@@ -462,7 +463,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   methodLabelDefault: {
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     fontWeight: '600',
   },
   defaultTag: {
@@ -494,7 +495,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#0A0A0A',
     padding: 12,
     fontSize: 16,
-    color: '#fff',
+    color: Colors.dark.textPrimary,
     borderWidth: 1,
     borderColor: '#2A2A2A',
   },
@@ -541,7 +542,7 @@ const styles = StyleSheet.create({
   pickerLabel: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   addRow: {
     flexDirection: 'row',

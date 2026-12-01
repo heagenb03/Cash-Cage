@@ -59,6 +59,7 @@ import {
   savedCapModalNotice,
   savedCapPaywallMessage,
 } from '@/utils/capCopy';
+import Colors from '@/constants/Colors';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -2454,7 +2455,7 @@ const styles = StyleSheet.create({
   gameInfo: {
     fontSize: 14,
     opacity: 0.5,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   section: {
     marginBottom: 28,
@@ -2493,7 +2494,7 @@ const styles = StyleSheet.create({
     opacity: 0.4,
     textAlign: 'center',
     marginTop: 20,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   actions: {
     paddingVertical: 16,
@@ -2519,7 +2520,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     padding: 16,
     fontSize: 18,
-    color: '#fff',
+    color: Colors.dark.textPrimary,
     borderWidth: 1,
     borderColor: '#2A2A2A',
     marginBottom: 20,
@@ -2613,7 +2614,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     marginBottom: 8,
-    color: '#fff',
+    color: Colors.dark.textPrimary,
   },
   validationError: {
     fontSize: 14,
@@ -2648,7 +2649,7 @@ const styles = StyleSheet.create({
   },
   deleteWarningText: {
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 24,
@@ -2677,7 +2678,7 @@ const styles = StyleSheet.create({
   },
   completionModalConfirmText: {
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 24,
@@ -2685,7 +2686,7 @@ const styles = StyleSheet.create({
   },
   completionModalSubtext: {
     fontSize: 14,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: 24,
@@ -2878,7 +2879,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   addingHeaderText: { fontSize: 15, color: 'rgba(255,255,255,0.7)' },
-  addingHeaderName: { color: '#FFFFFF', fontWeight: '700' },
+  addingHeaderName: { color: Colors.dark.textPrimary, fontWeight: '700' },
   bankerPendingHint: {
     fontSize: 13,
     fontWeight: '600',
@@ -2916,7 +2917,7 @@ const styles = StyleSheet.create({
   },
   menuItemLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'transparent' },
   menuItemRight: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'transparent' },
-  menuItemLabel: { fontSize: 16, color: '#FFFFFF', fontWeight: '500' },
+  menuItemLabel: { fontSize: 16, color: Colors.dark.textPrimary, fontWeight: '500' },
   menuItemValue: { fontSize: 14, color: 'rgba(255,255,255,0.4)' },
   settingsSummaryRow: {
     flexDirection: 'row',

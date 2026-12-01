@@ -21,6 +21,7 @@ import {
 } from '@/services/revenueCatService';
 import { useAuth } from '@/contexts/AuthContext';
 import { setProSince } from '@/services/firebaseService';
+import Colors from '@/constants/Colors';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -578,7 +579,7 @@ const styles = StyleSheet.create({
     }),
   },
   planPriceSelected: {
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
 
   // Error

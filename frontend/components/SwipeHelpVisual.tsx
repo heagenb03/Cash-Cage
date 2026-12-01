@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
+import Colors from '@/constants/Colors';
 
 const GREEN = 'rgba(76,175,80,0.85)';
 const RED = 'rgba(192,70,87,0.85)';
@@ -168,12 +169,12 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     letterSpacing: 0.3,
   },
   renameGlyph: {
     fontSize: 12,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     opacity: 0.4,
   },
   dataRow: {
@@ -194,7 +195,7 @@ const styles = StyleSheet.create({
   },
   dataValue: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.9)',
+    color: Colors.dark.textPrimary,
     fontFamily: 'SpaceMono',
   },
   dataDivider: {
@@ -228,7 +229,7 @@ const styles = StyleSheet.create({
   },
   legendAction: {
     fontSize: 13,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     fontWeight: '600',
   },
   legendSep: {

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Text, View } from '@/components/Themed';
 import { CurrencyCode, CurrencyMeta, SUPPORTED_CURRENCIES } from '@/constants/Currencies';
+import Colors from '@/constants/Colors';
 
 interface CurrencyPickerModalProps {
   visible: boolean;
@@ -103,7 +104,7 @@ const styles = StyleSheet.create({
   },
   symbol: {
     fontSize: 18,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     width: 28,
     textAlign: 'center',
   },
@@ -113,7 +114,7 @@ const styles = StyleSheet.create({
   code: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   name: {
     fontSize: 12,

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Text, View } from '@/components/Themed';
+import Colors from '@/constants/Colors';
 
 interface StatCardProps {
   label: string;
@@ -95,7 +96,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.92)',
+    color: Colors.dark.textPrimary,
     flexShrink: 1,
     backgroundColor: 'transparent',
   },
@@ -108,7 +109,7 @@ const styles = StyleSheet.create({
   value: {
     fontSize: 15,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.92)',
+    color: Colors.dark.textPrimary,
     backgroundColor: 'transparent',
   },
 });

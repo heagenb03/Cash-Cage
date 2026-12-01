@@ -10,6 +10,7 @@ import {
   resolveTolerance,
   EXACT_TOLERANCE,
 } from '@/constants/Tolerances';
+import Colors from '@/constants/Colors';
 
 interface Props {
   visible: boolean;
@@ -114,7 +115,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     backgroundColor: 'transparent',
   },
-  label: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
+  label: { fontSize: 15, fontWeight: '600', color: Colors.dark.textPrimary },
   rowText: { backgroundColor: 'transparent' },
   subLabel: { fontSize: 12, fontWeight: '400', color: 'rgba(255,255,255,0.4)', marginTop: 2 },
   divider: { height: 1, backgroundColor: 'rgba(176,114,187,0.1)', marginHorizontal: 20 },

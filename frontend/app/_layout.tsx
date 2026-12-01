@@ -22,6 +22,7 @@ import { resolveAuthGateNavigation } from '@/utils/authRedirect';
 export {
   ErrorBoundary,
 } from 'expo-router';
+import Colors from '@/constants/Colors';
 
 export const unstable_settings = {
   initialRouteName: '(auth)',
@@ -41,7 +42,7 @@ const CustomDarkTheme = {
     primary: '#B072BB',
     background: '#0A0A0A',
     card: '#1A1A1A',
-    text: '#FFFFFF',
+    text: Colors.dark.textPrimary,
     border: '#2A2A2A',
     notification: '#B072BB',
   },

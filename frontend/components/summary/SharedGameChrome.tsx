@@ -35,6 +35,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, View } from '@/components/Themed';
 import Button from '@/components/Button';
+import Colors from '@/constants/Colors';
 
 export interface SharedGameChromeProps {
   children: React.ReactNode;
@@ -85,7 +86,7 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: 'bold',
     letterSpacing: 3,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   rule: {
     marginTop: 4,

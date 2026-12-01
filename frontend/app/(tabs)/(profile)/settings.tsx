@@ -41,6 +41,7 @@ import { SyncService } from '@/services/syncService';
 import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { applyCurrencySelection, canChangeCurrency } from '@/utils/currencyChangeGate';
+import Colors from '@/constants/Colors';
 
 /** Currency picker fade-out; a refusal alert raised sooner can be dropped by iOS. */
 const PICKER_CLOSE_DELAY_MS = 350;
@@ -1036,7 +1037,7 @@ const styles = StyleSheet.create({
   },
   menuItemLabel: {
     fontSize: 16,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     fontWeight: '500',
     backgroundColor: 'transparent',
   },
@@ -1115,7 +1116,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 16,
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     marginBottom: 12,
   },
   textInputDisabled: {

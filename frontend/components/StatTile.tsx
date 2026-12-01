@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { Text, View } from '@/components/Themed';
+import Colors from '@/constants/Colors';
 
 const GAP = 8;
 
@@ -86,7 +87,7 @@ const styles = StyleSheet.create({
   value: {
     fontSize: 17,
     fontWeight: '600',
-    color: 'rgba(255,255,255,0.92)',
+    color: Colors.dark.textPrimary,
     backgroundColor: 'transparent',
   },
   sub: {

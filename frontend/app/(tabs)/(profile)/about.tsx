@@ -4,6 +4,7 @@ import Constants from 'expo-constants';
 import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
 import { PRIVACY_POLICY_URL, TERMS_URL, SUPPORT_EMAIL } from '@/constants/Links';
+import Colors from '@/constants/Colors';
 
 export default function AboutScreen() {
   const handleEmailPress = () => {
@@ -77,7 +78,7 @@ export default function AboutScreen() {
             <View style={styles.infoRow}>
               <Text style={styles.infoLabel}>Platforms</Text>
               <View style={styles.platformIcons}>
-                <Ionicons name="logo-apple" size={20} color="#FFFFFF" style={styles.platformIcon} />
+                <Ionicons name="logo-apple" size={20} color={Colors.dark.textPrimary} style={styles.platformIcon} />
               </View>
             </View>
           </View>
@@ -143,13 +144,13 @@ const styles = StyleSheet.create({
   },
   infoLabel: {
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     opacity: 0.5,
     fontWeight: '500',
   },
   infoValue: {
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     fontWeight: '600',
   },
   infoValueLink: {
@@ -173,7 +174,7 @@ const styles = StyleSheet.create({
   },
   bodyText: {
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     lineHeight: 24,
     opacity: 0.85,
     marginBottom: 16,
@@ -207,13 +208,13 @@ const styles = StyleSheet.create({
   },
   timelineTitle: {
     fontSize: 17,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     fontWeight: '600',
     marginBottom: 6,
   },
   timelineDescription: {
     fontSize: 14,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     opacity: 0.7,
     lineHeight: 22,
   },
@@ -224,7 +225,7 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontSize: 14,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     opacity: 0.4,
     fontWeight: '600',
     marginBottom: 4,

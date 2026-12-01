@@ -20,6 +20,7 @@ import {
   formatCooldownLabel,
   VERIFY_RESEND_COOLDOWN_MS,
 } from '@/utils/emailVerification';
+import Colors from '@/constants/Colors';
 
 // One-time explainer flag (device-scoped). Shown once to cushion the existing-user wave.
 const INTRO_SEEN_KEY = 'email_verify_intro_seen';
@@ -207,7 +208,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 26,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     letterSpacing: 0.5,
     textAlign: 'center',
   },

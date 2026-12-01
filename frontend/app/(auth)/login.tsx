@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { signInWithEmail, signInWithGoogleCredential, signInWithAppleCredential } from '@/services/firebaseService';
 import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
+import Colors from '@/constants/Colors';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -100,7 +101,6 @@ export default function LoginScreen() {
         <View style={styles.header}>
           <Text style={styles.logo}>CASH CAGE</Text>
           <View style={styles.logoDivider} />
-          <Text style={styles.tagline}>Your poker night, sorted.</Text>
         </View>
 
         {/* Email / Password form */}
@@ -195,10 +195,10 @@ export default function LoginScreen() {
             activeOpacity={0.8}
           >
             {googleLoading ? (
-              <ActivityIndicator color="#FFFFFF" size="small" />
+              <ActivityIndicator color={Colors.dark.textPrimary} size="small" />
             ) : (
               <>
-                <Ionicons name="logo-google" size={20} color="#FFFFFF" />
+                <Ionicons name="logo-google" size={20} color={Colors.dark.textPrimary} />
                 <Text style={styles.socialButtonText}>Continue with Google</Text>
               </>
             )}
@@ -212,10 +212,10 @@ export default function LoginScreen() {
               activeOpacity={0.8}
             >
               {appleLoading ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
+                <ActivityIndicator color={Colors.dark.textPrimary} size="small" />
               ) : (
                 <>
-                  <Ionicons name="logo-apple" size={20} color="#FFFFFF" />
+                  <Ionicons name="logo-apple" size={20} color={Colors.dark.textPrimary} />
                   <Text style={styles.socialButtonText}>Continue with Apple</Text>
                 </>
               )}
@@ -282,7 +282,7 @@ const styles = StyleSheet.create({
     fontSize: 36,
     fontWeight: 'bold',
     letterSpacing: 6,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   logoDivider: {
     width: 40,
@@ -295,11 +295,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
     shadowRadius: 8,
     shadowOpacity: 0.7,
-  },
-  tagline: {
-    fontSize: 14,
-    color: '#888',
-    letterSpacing: 0.5,
   },
   form: {
     gap: 16,
@@ -324,7 +319,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   passwordRow: {
     position: 'relative',
@@ -395,7 +390,7 @@ const styles = StyleSheet.create({
   socialButtonText: {
     fontSize: 15,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   footer: {
     flexDirection: 'row',

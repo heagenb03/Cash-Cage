@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { resetPassword } from '@/services/firebaseService';
+import Colors from '@/constants/Colors';
 
 type ScreenState = 'input' | 'sent';
 
@@ -157,7 +158,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     letterSpacing: 0.5,
   },
   subtitle: {
@@ -186,7 +187,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   primaryButton: {
     backgroundColor: '#B072BB',
@@ -223,7 +224,7 @@ const styles = StyleSheet.create({
   successTitle: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   successMessage: {
     fontSize: 14,
@@ -233,7 +234,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   emailHighlight: {
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     fontWeight: '600',
   },
   successButton: {

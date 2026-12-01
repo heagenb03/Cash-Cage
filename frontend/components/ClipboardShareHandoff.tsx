@@ -39,6 +39,7 @@ import ModalButton from '@/components/ModalButton';
 import { useAuth } from '@/contexts/AuthContext';
 import { needsVerification } from '@/utils/emailVerification';
 import { lastOfferedShareKeyFor, pickClipboardShare } from '@/utils/clipboardHandoff';
+import Colors from '@/constants/Colors';
 
 export default function ClipboardShareHandoff() {
   const { user, emailVerified, isLoading } = useAuth();
@@ -115,7 +116,7 @@ const styles = StyleSheet.create({
   message: {
     fontSize: 15,
     textAlign: 'center',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     marginBottom: 20,
   },
   buttonRow: {

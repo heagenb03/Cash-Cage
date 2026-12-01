@@ -15,7 +15,7 @@ export default {
     tabIconSelected: tintColorLight,
   },
   dark: {
-    text: '#FFFFFF',
+    text: '#EBEBEB',
     background: darkBg,
     tint: tintColorDark,
     tabIconDefault: '#666',

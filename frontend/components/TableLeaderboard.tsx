@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 16,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.92)',
+    color: Colors.dark.textPrimary,
     backgroundColor: 'transparent',
     flexShrink: 1,
   },
@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
   net: {
     fontSize: 15,
     fontWeight: '700',
-    color: 'rgba(255,255,255,0.92)',
+    color: Colors.dark.textPrimary,
     marginLeft: 12,
     backgroundColor: 'transparent',
   },

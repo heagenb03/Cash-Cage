@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
   block: { backgroundColor: 'transparent' },
   plot: { height: PLOT_HEIGHT, marginTop: 8, backgroundColor: 'transparent' },
   headRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: 'transparent' },
-  headline: { fontSize: 28, fontWeight: 'bold', color: '#FFFFFF' },
+  headline: { fontSize: 28, fontWeight: 'bold', color: Colors.dark.textPrimary },
   suffix: { fontSize: 15, color: MUTED },
   caption: { fontSize: 13, color: MUTED },
   // Always mounted at a fixed height so the plot never shifts when a bar is selected.

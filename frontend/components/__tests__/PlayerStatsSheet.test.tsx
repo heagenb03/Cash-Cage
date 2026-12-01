@@ -288,7 +288,7 @@ describe('PlayerStatsSheet', () => {
     const r = await render({ ...base, biggestWin: null });
     ['BIGGEST NIGHT', 'WORST NIGHT', 'AVG BUY-IN', 'HOT STREAK', 'COLD STREAK'].forEach((l) => {
       expect(blockTexts(r, l)).toEqual([l, '—']);
-      expect(colorOf(r, l, '—')).toBe('rgba(255,255,255,0.92)');
+      expect(colorOf(r, l, '—')).toBe('#EBEBEB');
     });
   });
 

@@ -39,6 +39,7 @@ import { formatHandleForDisplay } from '@/utils/paymentLinks';
 import { resolvePayment, paymentWriteBackPatch } from '@/utils/paymentMethods';
 import { savedCapCounter, savedCapPaywallMessage } from '@/utils/capCopy';
 import { buildSavedPlayersListData, SavedPlayersListItem } from '@/utils/savedPlayersListData';
+import Colors from '@/constants/Colors';
 
 // Exported so the reference-stability test can import the real discriminant type used by
 // usePaymentEditorTarget below (see __tests__/saved-players-payment-editor.test.tsx).
@@ -664,7 +665,7 @@ const styles = StyleSheet.create({
   topSide: { width: 70, alignItems: 'flex-start' },
   topSideRight: { alignItems: 'flex-end' },
   topAction: { fontSize: 15, color: '#B072BB', fontWeight: '600' },
-  title: { fontSize: 18, fontWeight: 'bold', color: '#FFFFFF', letterSpacing: 1 },
+  title: { fontSize: 18, fontWeight: 'bold', color: Colors.dark.textPrimary, letterSpacing: 1 },
   capCounter: {
     fontSize: 11,
     color: 'rgba(255,255,255,0.35)',
@@ -688,7 +689,7 @@ const styles = StyleSheet.create({
   },
   checkbox: { marginRight: 2 },
   rowTextWrap: { flex: 1, gap: 3 },
-  rowName: { fontSize: 16, color: '#FFFFFF', fontWeight: '600' },
+  rowName: { fontSize: 16, color: Colors.dark.textPrimary, fontWeight: '600' },
   rowBadge: { fontSize: 12, color: 'rgba(176,114,187,0.9)', fontFamily: 'SpaceMono' },
   rowBadgeMuted: { fontSize: 12, color: 'rgba(255,255,255,0.35)' },
   empty: { alignItems: 'center', paddingVertical: 64, gap: 10 },
@@ -710,7 +711,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   rowPayBtn: {
     justifyContent: 'center',
@@ -733,13 +734,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
     fontSize: 16,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     marginBottom: 16,
   },
   warningIcon: { alignSelf: 'center', marginBottom: 12 },
   deleteWarningText: {
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 20,

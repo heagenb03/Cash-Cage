@@ -21,6 +21,7 @@ import Animated, {
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { backdropPressAction } from '@/utils/modalBackdrop';
 import { computeCardLift } from '@/utils/keyboardLift';
+import Colors from '@/constants/Colors';
 
 export interface AppModalCardProps {
   /** Called when the modal should close (backdrop tap, Android back). */
@@ -277,7 +278,7 @@ export const appModalStyles = StyleSheet.create({
     fontSize: 22,
     fontWeight: 'bold',
     marginBottom: 20,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     textAlign: 'center',
   },
   centeredContent: {

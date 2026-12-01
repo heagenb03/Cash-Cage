@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
 import { HelpTopic } from '@/constants/helpTopics';
 import SwipeHelpVisual from '@/components/SwipeHelpVisual';
+import Colors from '@/constants/Colors';
 
 interface Props {
   topic: HelpTopic;
@@ -70,7 +71,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'transparent',
   },
-  title: { fontSize: 15, fontWeight: '600', color: '#FFFFFF', flex: 1 },
+  title: { fontSize: 15, fontWeight: '600', color: Colors.dark.textPrimary, flex: 1 },
   body: {
     paddingHorizontal: 16,
     paddingBottom: 16,
@@ -79,7 +80,7 @@ const styles = StyleSheet.create({
   paragraph: {
     fontSize: 14,
     lineHeight: 22,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     opacity: 0.85,
     marginBottom: 10,
   },

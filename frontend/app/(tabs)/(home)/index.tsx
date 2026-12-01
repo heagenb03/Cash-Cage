@@ -16,6 +16,7 @@ import { getTrialLabel } from '@/utils/trialUtils';
 import { groupGamesByMonth } from '@/utils/historyGrouping';
 import { completedNewestFirst, splitCompletedHistory } from '@/utils/tierLimits';
 import HistoryMonthHeader from '@/components/HistoryMonthHeader';
+import Colors from '@/constants/Colors';
 
 function HudSectionHeader({ label }: { label: string }) {
   return (
@@ -359,7 +360,7 @@ const styles = StyleSheet.create({
   },
   deleteWarningText: {
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     opacity: 0.8,
     marginBottom: 24,
     textAlign: 'center',

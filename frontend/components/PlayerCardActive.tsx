@@ -10,6 +10,7 @@ import { useCurrency } from '@/contexts/CurrencyContext';
 import { getPaymentMethodMeta } from '@/constants/PaymentMethods';
 import { formatHandleForDisplay } from '@/utils/paymentLinks';
 import { resolvePayment, paymentSignature } from '@/utils/paymentMethods';
+import Colors from '@/constants/Colors';
 
 interface PlayerCardActiveProps {
   player: Player;
@@ -181,12 +182,12 @@ const styles = StyleSheet.create({
   playerName: {
     fontSize: 17,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     letterSpacing: 0.3,
   },
   nameEditIcon: {
     fontSize: 14,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     opacity: 0.4,
   },
   dataRow: {
@@ -208,7 +209,7 @@ const styles = StyleSheet.create({
   },
   dataValue: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.9)',
+    color: Colors.dark.textPrimary,
     fontFamily: 'SpaceMono',
   },
   dataDivider: {

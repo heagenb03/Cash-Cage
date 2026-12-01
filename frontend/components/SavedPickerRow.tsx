@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SavedPickerRowProps, savedPickerRowPropsEqual } from '@/utils/savedPickerRow';
+import Colors from '@/constants/Colors';
 
 function SavedPickerRow({ id, name, badge, inGame, disabled, isFirst, isLast, onSelect }: SavedPickerRowProps) {
   // An added row is deliberately NOT pressable. Under the alphabetical show-all list it keeps
@@ -97,7 +98,7 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 12,
   },
   pickerRowDisabled: { opacity: 0.4 },
-  pickerRowName: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  pickerRowName: { color: Colors.dark.textPrimary, fontSize: 15, fontWeight: '600' },
   // Added rows carry two right-hand tags, so the name is what must give way.
   pickerRowNameShrink: { flexShrink: 1 },
   pickerRowBadge: {

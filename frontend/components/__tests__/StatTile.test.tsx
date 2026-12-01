@@ -53,7 +53,7 @@ describe('StatTile', () => {
     ).findAllByType(Text)[1];
     expect(flat(colored).color).toBe('#00D66F');
     const plain = render(tile()).findAllByType(Text)[1];
-    expect(flat(plain).color).toBe('rgba(255,255,255,0.92)');
+    expect(flat(plain).color).toBe('#EBEBEB');
   });
 
   it('omits the sub line when sub is null', () => {

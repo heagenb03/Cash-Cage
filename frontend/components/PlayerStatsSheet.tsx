@@ -283,7 +283,7 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 22,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     marginBottom: 2,
     backgroundColor: 'transparent',
   },
@@ -306,7 +306,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   historyLeft: { flex: 1, marginRight: 12, backgroundColor: 'transparent' },
-  historyName: { fontSize: 14, color: 'rgba(255,255,255,0.92)', backgroundColor: 'transparent' },
+  historyName: { fontSize: 14, color: Colors.dark.textPrimary, backgroundColor: 'transparent' },
   historyDate: { fontSize: 12, color: MUTED, marginTop: 2, backgroundColor: 'transparent' },
   historyNet: { fontSize: 14, fontWeight: '600', backgroundColor: 'transparent' },
   linkRow: { alignSelf: 'center', marginTop: 24, paddingVertical: 8, paddingHorizontal: 12 },

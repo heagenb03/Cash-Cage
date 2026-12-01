@@ -11,6 +11,7 @@
  * pot, actions row, fallback banner, reopen modal).
  */
 import { StyleSheet } from 'react-native';
+import Colors from '@/constants/Colors';
 
 export const summaryStyles = StyleSheet.create({
   // padding moved to listContent: RN documents contentContainerStyle as the place for a
@@ -116,7 +117,7 @@ export const summaryStyles = StyleSheet.create({
   recipientName: {
     fontSize: 17,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     letterSpacing: 0.3,
   },
   totalSection: {
@@ -131,7 +132,7 @@ export const summaryStyles = StyleSheet.create({
   },
   totalAmount: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.9)',
+    color: Colors.dark.textPrimary,
     fontFamily: 'SpaceMono',
   },
   paymentDetailsSection: {
@@ -225,7 +226,7 @@ export const summaryStyles = StyleSheet.create({
   },
   paymentAmountValue: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.9)',
+    color: Colors.dark.textPrimary,
     fontFamily: 'SpaceMono',
   },
   // Player Card styles (read-only version)
@@ -254,7 +255,7 @@ export const summaryStyles = StyleSheet.create({
   playerName: {
     fontSize: 17,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     letterSpacing: 0.3,
   },
   // Copied VERBATIM from PlayerCardActive.tsx's bankerLabel so the summary's
@@ -294,7 +295,7 @@ export const summaryStyles = StyleSheet.create({
   },
   dataValue: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.9)',
+    color: Colors.dark.textPrimary,
     fontFamily: 'SpaceMono',
   },
   dataDivider: {
@@ -367,7 +368,7 @@ export const summaryStyles = StyleSheet.create({
   },
   payoutAmount: {
     fontSize: 15,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     fontFamily: 'SpaceMono',
     fontWeight: '600',
   },

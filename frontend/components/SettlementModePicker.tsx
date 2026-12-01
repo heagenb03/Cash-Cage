@@ -5,6 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Text, View } from '@/components/Themed';
 import { Player } from '@/types/game';
 import { buildBankerPickerListData, BankerPickerItem } from '@/utils/bankerPickerListData';
+import Colors from '@/constants/Colors';
 
 interface Props {
   visible: boolean;
@@ -116,7 +117,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     paddingVertical: 14, paddingHorizontal: 20, backgroundColor: 'transparent',
   },
-  label: { fontSize: 15, fontWeight: '600', color: '#FFFFFF' },
+  label: { fontSize: 15, fontWeight: '600', color: Colors.dark.textPrimary },
   divider: { height: 1, backgroundColor: 'rgba(176,114,187,0.1)', marginHorizontal: 20 },
   addRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,

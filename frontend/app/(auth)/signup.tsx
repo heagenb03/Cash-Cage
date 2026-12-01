@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import { signUpWithEmail } from '@/services/firebaseService';
+import Colors from '@/constants/Colors';
 
 export default function SignupScreen() {
   const router = useRouter();
@@ -250,7 +251,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     letterSpacing: 0.5,
   },
   subtitle: {
@@ -281,7 +282,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   passwordRow: {
     position: 'relative',

@@ -9,6 +9,7 @@ import { SavedPlayer } from '@/services/savedPlayersService';
 import { getPaymentMethodMeta } from '@/constants/PaymentMethods';
 import { formatHandleForDisplay } from '@/utils/paymentLinks';
 import { resolvePayment, paymentSignature } from '@/utils/paymentMethods';
+import Colors from '@/constants/Colors';
 
 interface SavedPlayerCardProps {
   player: SavedPlayer;
@@ -141,12 +142,12 @@ const styles = StyleSheet.create({
   playerName: {
     fontSize: 17,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     letterSpacing: 0.3,
   },
   nameEditIcon: {
     fontSize: 14,
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
     opacity: 0.4,
   },
   linkRow: { alignSelf: 'flex-start', paddingTop: 6, paddingBottom: 2, backgroundColor: 'transparent' },
