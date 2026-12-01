@@ -4,19 +4,24 @@ import * as path from 'path';
 /**
  * Guard: primary text on a dark background is Colors.dark.textPrimary (#EBEBEB),
  * never pure white. Pure white stays only on a colored fill (button labels,
- * selected chips, badges) and is listed in ALLOWED with its expected count.
+ * selected chips, badges) and is listed in ALLOWED as the exact trimmed source
+ * line. Each hit consumes one matching entry, so a duplicate line needs two
+ * entries, and a swapped line (one allowed removed, another added) fails.
  * Key = path relative to frontend/, forward slashes.
  */
-const ALLOWED: Record<string, number> = {
+const ALLOWED: Record<string, string[]> = {
   // Both: label on a colored fill. Success (#4CAF50) complete-confirm label, and the active
   // segment label on the #49264F purple pill.
-  'app/(tabs)/(home)/game/active.tsx': 2,
-  // destructiveButtonText on the red fill, successButtonText on the green fill.
-  'components/Button.tsx': 2,
+  'app/(tabs)/(home)/game/active.tsx': [
+    "color: '#FFFFFF',",
+    "segmentTextActive: { color: '#FFFFFF' },",
+  ],
+  // destructiveButtonText on the red fill, successButtonText on the green fill (identical lines).
+  'components/Button.tsx': ["color: '#FFFFFF',", "color: '#FFFFFF',"],
   // destructiveButtonText on the #C04657 red fill.
-  'components/ModalButton.tsx': 1,
+  'components/ModalButton.tsx': ["color: '#FFFFFF',"],
   // chipTextSelected: label on the selected chip's #49264F purple fill.
-  'components/summary/PlayerFilterChips.tsx': 1,
+  'components/summary/PlayerFilterChips.tsx': ["color: '#FFFFFF',"],
 };
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -46,25 +51,62 @@ function scan(): { hits: Record<string, string[]> } {
     lines.forEach((line, i) => {
       WHITE_RE.lastIndex = 0;
       const n = (line.match(WHITE_RE) ?? []).length;
-      for (let k = 0; k < n; k++) (hits[rel] ??= []).push(`${rel}:${i + 1}`);
+      for (let k = 0; k < n; k++) (hits[rel] ??= []).push(line.trim());
     });
   }
   return { hits };
 }
 
+/**
+ * Pure matcher. `hits` and `allowed` hold trimmed source lines per file. Each hit
+ * consumes one matching unused allowed entry; leftover hits and unused entries
+ * are problems.
+ */
+export function findProblems(
+  hits: Record<string, string[]>,
+  allowed: Record<string, string[]>,
+): string[] {
+  const problems: string[] = [];
+  const files = new Set([...Object.keys(hits), ...Object.keys(allowed)]);
+  for (const rel of files) {
+    const unused = [...(allowed[rel] ?? [])];
+    for (const line of hits[rel] ?? []) {
+      const idx = unused.indexOf(line);
+      if (idx === -1) problems.push(`${rel}: pure white not allowed -> ${line}`);
+      else unused.splice(idx, 1);
+    }
+    for (const line of unused) problems.push(`${rel}: ALLOWED entry not found -> ${line}`);
+  }
+  return problems;
+}
+
 describe('primary white sweep', () => {
   it('has no pure-white primary text outside the ALLOWED fills', () => {
     const { hits } = scan();
-    const problems: string[] = [];
-    for (const [rel, locs] of Object.entries(hits)) {
-      const allowed = ALLOWED[rel] ?? 0;
-      if (locs.length !== allowed) {
-        problems.push(`${rel}: expected ${allowed} pure white, found ${locs.length} -> ${locs.join(', ')}`);
-      }
-    }
-    for (const rel of Object.keys(ALLOWED)) {
-      if (!hits[rel]) problems.push(`${rel}: ALLOWED lists ${ALLOWED[rel]} but none found`);
-    }
-    expect(problems).toEqual([]);
+    expect(findProblems(hits, ALLOWED)).toEqual([]);
+  });
+});
+
+describe('findProblems', () => {
+  const allowed = { 'a.tsx': ["color: '#FFFFFF',", "label: { color: '#FFF' },"] };
+
+  it('exact match passes', () => {
+    expect(findProblems({ 'a.tsx': ["label: { color: '#FFF' },", "color: '#FFFFFF',"] }, allowed)).toEqual([]);
+  });
+
+  it('net-zero swap fails', () => {
+    const hits = { 'a.tsx': ["color: '#FFFFFF',", "title: { color: '#FFFFFF' },"] };
+    expect(findProblems(hits, allowed)).toHaveLength(2);
+  });
+
+  it('duplicate allowed line needs two entries', () => {
+    const hits = { 'a.tsx': ["color: '#FFFFFF',", "color: '#FFFFFF',"] };
+    expect(findProblems(hits, { 'a.tsx': ["color: '#FFFFFF',"] })).toHaveLength(1);
+    expect(findProblems(hits, { 'a.tsx': ["color: '#FFFFFF',", "color: '#FFFFFF',"] })).toEqual([]);
+  });
+
+  it('stale entry and a new file with a white both fail', () => {
+    expect(findProblems({}, allowed)).toHaveLength(2);
+    expect(findProblems({ 'b.tsx': ["color: '#FFFFFF',"] }, {})).toHaveLength(1);
   });
 });
