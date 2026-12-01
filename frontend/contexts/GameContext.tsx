@@ -20,6 +20,12 @@ interface GameContextType {
    * Same-uid reloads (reconnect, refreshGames) never set it back to false.
    */
   remoteSettled: boolean;
+  /**
+   * The uid whose LOCAL games load has finished (the merge is remoteSettled's job).
+   * Null from a uid change until that uid's local load lands, so a consumer can tell
+   * the previous account's games from the current account's.
+   */
+  loadedUid: string | null;
   createGame: (name: string) => Promise<Game>;
   setActiveGame: (gameId: string | null) => void;
   updateGame: (game: Game) => Promise<void>;
@@ -43,6 +49,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const [activeGame, setActiveGameState] = useState<Game | null>(null);
   const [loading, setLoading] = useState(true);
   const [remoteSettled, setRemoteSettled] = useState(false);
+  const [loadedUid, setLoadedUid] = useState<string | null>(null);
   // The uid the remoteSettled flag currently belongs to (undefined = none yet), so a
   // same-uid reload leaves it alone, plus the safety timeout for a hanging fetch.
   const settledUidRef = useRef<string | null | undefined>(undefined);
@@ -102,6 +109,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (signal?.aborted) return;
 
       setGames(localGames);
+      setLoadedUid(currentUid);
 
       const activeGameId = await StorageService.loadActiveGameId();
       if (activeGameId) {
@@ -135,6 +143,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     // hangs instead of rejecting must not hold the profile forever).
     if (settledUidRef.current !== uid) {
       settledUidRef.current = uid;
+      setLoadedUid(null);
       clearSettleTimer();
       if (uid === null) {
         setRemoteSettled(true);
@@ -358,6 +367,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         activeGame,
         loading,
         remoteSettled,
+        loadedUid,
         createGame,
         setActiveGame,
         updateGame,

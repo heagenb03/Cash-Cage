@@ -166,4 +166,28 @@ describe('GameContext.remoteSettled', () => {
     expect(seen!.remoteSettled).toBe(true);
     r.unmount();
   });
+
+  it('loadedUid follows the local load', async () => {
+    mockUser = { uid: 'u1' };
+    const r = await mount();
+    expect(seen!.loadedUid).toBe('u1');
+    // Hold u2's local load open so the gap right after the switch is observable.
+    let release!: () => void;
+    const { SyncService } = require('@/services/syncService');
+    (SyncService.loadGames as jest.Mock).mockImplementationOnce(
+      (uid: string | null, _u: unknown, signal?: AbortSignal, settle?: () => void) => {
+        settlers.push({ uid, settle, signal });
+        return new Promise(res => {
+          release = () => res([]);
+        });
+      },
+    );
+    await setUser(r, 'u2');
+    expect(seen!.loadedUid).toBeNull();
+    await act(async () => {
+      release();
+    });
+    expect(seen!.loadedUid).toBe('u2');
+    r.unmount();
+  });
 });

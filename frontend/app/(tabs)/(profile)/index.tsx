@@ -50,7 +50,7 @@ export default function AccountScreen() {
   const wide = windowWidth > CONTENT_MAX_WIDTH;
   const { user, isPro, isTrialing, trialDaysRemaining, accountCreatedAt } = useAuth();
   const { formatAmount, formatAmountCompact, currency, currencySettled } = useCurrency();
-  const { games, loading: gamesLoading, remoteSettled } = useGame();
+  const { games, loading: gamesLoading, remoteSettled, loadedUid } = useGame();
   const { isOnline } = useNetwork();
   const uid = user?.uid;
   const { openPicker, sheet: linkSheet } = useLinkPastGames(uid ?? null);
@@ -67,10 +67,14 @@ export default function AccountScreen() {
   // reconnect re-sync flips gamesLoading true) must not close the gate, or the chart
   // unmounts and loses its range and selection. Cleared on an account change.
   const readyUidRef = useRef<string | undefined>(undefined);
-  if (lastUidRef.current !== uid) {
+  const uidChanged = lastUidRef.current !== uid;
+  if (uidChanged) {
     lastUidRef.current = uid;
     readyUidRef.current = undefined;
     setExpanded(SECTIONS_PREVIEW);
+    // The saved pool belongs to the old account too; B's focus load refills it.
+    setSavedLoaded(false);
+    setSavedPlayers([]);
   }
   const toggle = useCallback(
     (section: keyof SectionsExpanded) => setExpanded((prev) => ({ ...prev, [section]: !prev[section] })),
@@ -110,7 +114,11 @@ export default function AccountScreen() {
   // currencySettled, not currencyReady: on an offline new device the currency can
   // stay unresolved; the table then classifies with the default (display only).
   const readyNow =
-    profileGamesReady(gamesLoading, games.length, remoteSettled, isOnline) && currencySettled && savedLoaded;
+    profileGamesReady(gamesLoading, games.length, remoteSettled, isOnline) &&
+    currencySettled &&
+    savedLoaded &&
+    !uidChanged && // this pass still holds the old account's state; React re-renders it at once
+    loadedUid === (uid ?? null); // games in context are this account's, not the previous one's
   if (readyNow && uid) readyUidRef.current = uid;
   const ready = readyNow || (uid !== undefined && readyUidRef.current === uid);
 

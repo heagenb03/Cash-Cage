@@ -141,7 +141,14 @@ const mockAuth: any = {
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => mockAuth }));
 
 const mockGame: any = { games: [], loading: false, remoteSettled: true };
-jest.mock('@/contexts/GameContext', () => ({ useGame: () => mockGame }));
+// loadedUid follows the signed-in uid (a fully loaded context) unless a test pins it.
+let mockLoadedUid: string | null | undefined;
+jest.mock('@/contexts/GameContext', () => ({
+  useGame: () => ({
+    ...mockGame,
+    loadedUid: mockLoadedUid === undefined ? mockAuth.user?.uid ?? null : mockLoadedUid,
+  }),
+}));
 let mockOnline = true;
 jest.mock('@/contexts/NetworkContext', () => ({ useNetwork: () => ({ isOnline: mockOnline }) }));
 
@@ -269,6 +276,7 @@ beforeEach(async () => {
   mockAuth.isTrialing = false;
   mockGame.games = [];
   mockGame.loading = false;
+  mockLoadedUid = undefined;
   mockCurrency.currencyReady = true;
   mockCurrency.currencySettled = true;
   mockCurrency.currency = 'USD';
@@ -843,6 +851,50 @@ describe('Account pot chart', () => {
     });
     expect(texts(r.toJSON())).toContain('POTCHART');
     expect(mockChartMounts).toBe(1);
+  });
+
+  it("A to B with A's values still in context shows dashes", async () => {
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect(texts(r.toJSON())).toContain('POTCHART');
+    const prevUser = mockAuth.user;
+    try {
+      // GameContext has not reset yet: A's games, A's loadedUid, then its load flips.
+      mockAuth.user = { ...prevUser, uid: 'u2' };
+      mockLoadedUid = 'u1';
+      await act(async () => {
+        r.update(<AccountScreen />);
+      });
+      mockGame.loading = true;
+      await act(async () => {
+        r.update(<AccountScreen />);
+      });
+      const t = texts(r.toJSON());
+      expect(t).toContain('Loading your table…');
+      expect(t).not.toContain('POTCHART');
+      expect(t.filter((s) => s === '—').length).toBeGreaterThanOrEqual(5);
+    } finally {
+      mockAuth.user = prevUser;
+    }
+  });
+
+  it("A to B does not reuse A's saved-players flag while B's list is pending", async () => {
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect(texts(r.toJSON())).toContain('POTCHART');
+    const prevUser = mockAuth.user;
+    try {
+      mockGetSaved.mockReturnValue(new Promise(() => {})); // B's saved pool never answers
+      mockAuth.user = { ...prevUser, uid: 'u2' };
+      await act(async () => {
+        r.update(<AccountScreen />);
+      });
+      const t = texts(r.toJSON());
+      expect(t).toContain('Loading your table…');
+      expect(t).not.toContain('POTCHART');
+    } finally {
+      mockAuth.user = prevUser;
+    }
   });
 
   it('an account switch closes the gate until the new account is ready', async () => {
