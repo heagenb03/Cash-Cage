@@ -91,7 +91,8 @@ export const summaryStyles = StyleSheet.create({
   },
   emptyStateText: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.35)',
+    color: '#8A8A8A',
+    textAlign: 'center',
     letterSpacing: 0.5,
   },
   settlementCard: {
