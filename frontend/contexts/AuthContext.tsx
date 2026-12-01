@@ -8,9 +8,11 @@ import {
   loginPurchases,
   logoutPurchases,
   getIsPro,
+  getAppUserId,
 } from '@/services/revenueCatService';
 import { isTrialActive, getTrialDaysRemaining } from '@/utils/trialUtils';
 import { deriveLapsed } from './authDerivations';
+import { RcPro, rcProFor, shouldCommitRc } from '@/utils/rcPro';
 import { fetchUserDocFor, UserDocFetchOutcome } from '@/services/userDocFetch';
 import {
   effectiveTierDoc,
@@ -94,6 +96,12 @@ interface AuthContextType {
    */
   accountCreatedAt: Date | null;
   signOut: () => Promise<void>;
+  /**
+   * Whether this account's tier is known: a live or cached tier doc for the signed-in uid,
+   * a settled doc fetch, or Pro already proven. False means "don't know yet", so a gate must
+   * not lock a feature on it.
+   */
+  tierKnown: boolean;
   /** Re-fetch RevenueCat entitlements (e.g., after a purchase or restore) */
   refreshEntitlements: () => Promise<void>;
 }
@@ -110,7 +118,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [userDocUid, setUserDocUid] = useState<string | null>(null);
   const [userDocSettledUid, setUserDocSettledUid] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [rcIsPro, setRcIsPro] = useState(false);
+  // RevenueCat's answer, tagged with the uid it was fetched for.
+  const [rcPro, setRcPro] = useState<RcPro | null>(null);
   const [emailVerified, setEmailVerified] = useState(false);
   // This account's device copy of the tier fields, used only until a live doc arrives.
   const [cachedTier, setCachedTierState] = useState<{ uid: string; snap: TierSnapshot } | null>(null);
@@ -168,10 +177,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       apply: applyFetchedUserDoc,
     });
 
-  const fetchRcEntitlements = async (): Promise<void> => {
+  const fetchRcEntitlements = async (uid: string): Promise<void> => {
     try {
       const proStatus = await getIsPro();
-      setRcIsPro(proStatus);
+      const appUserId = await getAppUserId();
+      const signedInUid = auth.currentUser?.uid;
+      if (shouldCommitRc(uid, signedInUid, appUserId)) {
+        setRcPro({ uid, isPro: proStatus });
+      } else if (signedInUid === uid) {
+        // Still this account, but the SDK answered for someone else (failed logIn): not Pro from RC.
+        setRcPro({ uid, isPro: false });
+      }
     } catch (err) {
       console.error('AuthContext: failed to fetch RC entitlements', err);
     }
@@ -258,6 +274,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (firebaseUser) {
         noDocUidRef.current = null;
+        setRcPro(null);
         // Start (or restart) the live user-doc subscription — this is what keeps
         // stats current without a reload and heals a missing doc on any app open.
         subscribeUserDoc(firebaseUser);
@@ -276,7 +293,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           fetchUserDoc(firebaseUser.uid),
           (async () => {
             await loginPurchases(firebaseUser.uid);
-            await fetchRcEntitlements();
+            await fetchRcEntitlements(firebaseUser.uid);
           })(),
         ]);
         // Set install date once on first sign-in
@@ -292,7 +309,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUserDoc(null);
         setUserDocUid(null);
         setUserDocSettledUid(null);
-        setRcIsPro(false);
+        setRcPro(null);
         await logoutPurchases();
       }
 
@@ -313,7 +330,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const refreshEntitlements = async (): Promise<void> => {
-    await fetchRcEntitlements();
+    if (user) await fetchRcEntitlements(user.uid);
     // Also refresh the Firestore doc in case the webhook has already updated the tier
     if (user) {
       await fetchUserDoc(user.uid);
@@ -360,7 +377,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     liveDocUid: userDocUid,
     cached: cachedTier,
   });
-  const paidPro = tierDoc?.tier === 'pro' || rcIsPro;
+  const paidPro = tierDoc?.tier === 'pro' || rcProFor(rcPro, user?.uid);
 
   // Trial: only active if user is not already a paid Pro subscriber
   // Counter incremented when the trial expires mid-session to force a re-render
@@ -373,6 +390,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // isPro is true if paid Pro, active trial, or dev override.
   const isPro = DEV_FORCE_PRO || paidPro || isTrialing;
+
+  const tierKnown =
+    isPro ||
+    (user != null &&
+      (userDocUid === user.uid ||
+        cachedTier?.uid === user.uid ||
+        userDocSettledUid === user.uid));
 
   // trialExpired: had a trial, it's over, and user hasn't upgraded
   const trialExpired = !isTrialing && !!trialEndsAt && !paidPro;
@@ -417,6 +441,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         userDocSettledUid,
         isLoading,
         isPro,
+        tierKnown,
         isTrialing,
         trialDaysRemaining,
         trialExpired,

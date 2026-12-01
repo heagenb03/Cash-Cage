@@ -105,6 +105,19 @@ export async function getIsPro(): Promise<boolean> {
 }
 
 /**
+ * The SDK's current app user id, or null when RevenueCat is not configured or the call fails.
+ */
+export async function getAppUserId(): Promise<string | null> {
+  if (!isConfigured()) return null;
+  try {
+    return await Purchases.getAppUserID();
+  } catch (err) {
+    console.error('[RevenueCat] getAppUserID failed:', err);
+    return null;
+  }
+}
+
+/**
  * Returns the full CustomerInfo object, or null on error / if not configured.
  */
 export async function getCustomerInfo(): Promise<CustomerInfo | null> {
