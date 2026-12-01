@@ -226,11 +226,24 @@ describe('TablePotChart', () => {
     expect(onView).toHaveBeenCalledWith('g2');
   });
 
-  it('changing range clears the selection; Last 10 headline is the last 10 pots\' sum', () => {
+  it('a range switch keeps the pin when the game is in the new window', () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => row(i, (i + 1) * 10, 4, new Date(2024, 9 + i, 14)));
+    const r = render(twelve);
+    tapAt(slotCenter(4, 12));
+    expect(has(r, '$50')).toBe(true);
+    act(() => {
+      rangeButtons(r)[0].props.onPress();
+    });
+    expect(has(r, 'pot')).toBe(true);
+    expect(has(r, '$50')).toBe(true);
+    expect(all(r).includes('View game ›')).toBe(true);
+  });
+
+  it('a range switch clears the pin when the game is not in the new window; Last 10 headline is the last 10 pots\' sum', () => {
     const twelve = Array.from({ length: 12 }, (_, i) => row(i, (i + 1) * 10, 4, new Date(2024, 9 + i, 14)));
     const r = render(twelve);
     expect(has(r, '$780')).toBe(true);
-    tapAt(slotCenter(4, 12));
+    tapAt(slotCenter(0, 12));
     expect(has(r, 'pot')).toBe(true);
     act(() => {
       rangeButtons(r)[0].props.onPress();
@@ -238,6 +251,7 @@ describe('TablePotChart', () => {
     expect(has(r, 'tracked')).toBe(true);
     // pots 30..120 = 750
     expect(has(r, '$750')).toBe(true);
+    expect(all(r).includes('View game ›')).toBe(false);
   });
 
   it('an emptied range falls back to All', () => {
@@ -419,13 +433,26 @@ describe('TablePotChart', () => {
       expect(onViewGame).toHaveBeenCalledTimes(1);
       expect(onViewGame).toHaveBeenCalledWith('g0');
     });
-    it('a range change after a selection returns to the summary label', () => {
-      const r = render();
+    it('a range change keeps the selected value and hint when the game is in the new window', () => {
+      const r = render(); // rows3, all inside Last 10
       a11yAction(r, 'increment');
+      const before = plotLabel(r);
+      expect(before.startsWith('3 games, ')).toBe(false);
       act(() => {
         rangeButtons(r)[0].props.onPress();
       });
-      expect(plotLabel(r).startsWith('3 games, ')).toBe(true);
+      expect(plotLabel(r)).toBe(before);
+      expect(plotNode(r).props.accessibilityHint).toBe('Double-tap to view this game');
+    });
+    it('a range change returns to the summary value when the selected game is not in the new window', () => {
+      const twelve = Array.from({ length: 12 }, (_, i) => row(i, (i + 1) * 10, 4, new Date(2024, 9 + i, 14)));
+      const r = render(twelve);
+      a11yAction(r, 'increment'); // idle increment selects the oldest game, g0
+      act(() => {
+        rangeButtons(r)[0].props.onPress();
+      });
+      expect(plotLabel(r).startsWith('10 games, ')).toBe(true);
+      expect(plotNode(r).props.accessibilityHint).toBeUndefined();
     });
   });
 

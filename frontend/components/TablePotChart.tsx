@@ -133,10 +133,8 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
     apply(win[next].gameId);
   };
 
-  const changeRange = (r: ChartRange) => {
-    apply(null);
-    setRange(r);
-  };
+  // The pin survives the switch when its game is in the new window; the effect above clears it otherwise.
+  const changeRange = (r: ChartRange) => setRange(r);
 
   return (
     <View style={styles.block}>
