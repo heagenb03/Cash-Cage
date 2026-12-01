@@ -1,7 +1,12 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { View } from 'react-native';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useGame } from '@/contexts/GameContext';
 import GameSummaryContent from '@/components/summary/GameSummaryContent';
+import Button from '@/components/Button';
+import PaywallModal from '@/components/PaywallModal';
+import { useAuth } from '@/contexts/AuthContext';
+import { FREE_HISTORY_LIMIT, visibleHistoryIds } from '@/utils/tierLimits';
 import SummaryEmptyState from '@/components/summary/SummaryEmptyState';
 
 /**
@@ -13,16 +18,38 @@ import SummaryEmptyState from '@/components/summary/SummaryEmptyState';
  */
 export default function PlayedGameScreen() {
   const { gameId } = useLocalSearchParams<{ gameId?: string }>();
-  const { games } = useGame();
+  const { games, loadedUid } = useGame();
+  const { user, isPro, tierKnown } = useAuth();
   const navigation = useNavigation();
+  const [showPaywall, setShowPaywall] = useState(false);
 
+  // A cold-start deep link can land before this account's games have loaded.
+  const gamesLoaded = loadedUid !== null && loadedUid === user?.uid;
   const game = games.find(g => g.id === gameId);
 
   useEffect(() => {
-    if (!game && navigation.canGoBack()) navigation.goBack();
-  }, [game, navigation]);
+    if (gamesLoaded && !game && navigation.canGoBack()) navigation.goBack();
+  }, [gamesLoaded, game, navigation]);
 
+  if (!gamesLoaded) return <SummaryEmptyState label="Loading game" icon="hourglass-outline" />;
   // Never blank: if goBack could not run, the stale screen still says why.
   if (!game) return <SummaryEmptyState label="Game not found" icon="game-controller-outline" />;
+  // Unknown tier is "don't know yet", never the lock: a Pro user must not see it flash.
+  if (!tierKnown) return <SummaryEmptyState label="Loading game" icon="hourglass-outline" />;
+
+  if (!isPro && !visibleHistoryIds(games, isPro).has(game.id)) {
+    const message = `Free accounts can open their ${FREE_HISTORY_LIMIT} most recent games. Upgrade to open every game.`;
+    return (
+      <View style={{ paddingHorizontal: 20 }}>
+        <SummaryEmptyState label={message} icon="lock-closed-outline" />
+        <Button title="Upgrade" onPress={() => setShowPaywall(true)} fullWidth />
+        <PaywallModal
+          visible={showPaywall}
+          onClose={() => setShowPaywall(false)}
+          triggerMessage={message}
+        />
+      </View>
+    );
+  }
   return <GameSummaryContent game={game} allowReopen={false} />;
 }
