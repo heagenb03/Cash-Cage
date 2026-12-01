@@ -39,6 +39,7 @@ import {
   canAddMoreSavedPlayers,
   legacyIdFor,
   newSavedPlayerId,
+  purgeSavedPlayersLocal,
 } from '@/services/savedPlayersService';
 import { fetchSavedPlayersFromFirestore, saveSavedPlayersToFirestore } from '@/services/firebaseService';
 import { resolvePayment, withLegacyPaymentList } from '@/utils/paymentMethods';
@@ -912,5 +913,28 @@ describe('a handle-less method survives the storage round trip (bug-416)', () =>
     });
     const [, players] = (saveSavedPlayersToFirestore as jest.Mock).mock.calls.at(-1)!;
     expect(players[0].methods).toEqual({ cash: '', venmo: 'cara' });
+  });
+});
+
+describe('purge vs a late merge (bug-576 review)', () => {
+  const tick = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
+  it('a merge whose fetch resolves after the purge does not re-create the keys', async () => {
+    let release!: () => void;
+    (fetchSavedPlayersFromFirestore as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          release = () => resolve(remoteDoc([{ id: 'sp_carol', name: 'Carol', updatedAt: 9 }]));
+        }),
+    );
+    const onRemote = jest.fn();
+    // No signal: a screen's load that nothing aborted before the account was deleted.
+    await loadSavedPlayers('purgedU', onRemote);
+    await purgeSavedPlayersLocal('purgedU');
+    release();
+    for (let i = 0; i < 10; i++) await tick();
+    expect(await AsyncStorage.getItem('saved_player_names:purgedU')).toBeNull();
+    expect(await AsyncStorage.getItem('saved_player_tombstones:purgedU')).toBeNull();
+    expect(onRemote).not.toHaveBeenCalled();
   });
 });

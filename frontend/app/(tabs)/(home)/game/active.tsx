@@ -22,7 +22,7 @@ import { Player, PlayerBalance, Validation, PaymentCarrier } from '@/types/game'
 import { incrementProfileStats } from '@/services/firebaseService';
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { stepBuyInTotal } from '@/utils/buyInStep';
-import { loadSavedPlayers, SavedPlayer, savedCapFor, canAddMoreSavedPlayers, getSavedPlayersByName, getSavedPlayerById, createSavedPlayer, updateSavedPlayer } from '@/services/savedPlayersService';
+import { SavedPlayer, savedCapFor, canAddMoreSavedPlayers, getSavedPlayersByName, getSavedPlayerById, createSavedPlayer, updateSavedPlayer } from '@/services/savedPlayersService';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PlayerCardActive from '@/components/PlayerCardActive';
 import PlayerCardCompleted from '@/components/PlayerCardCompleted';
@@ -50,6 +50,7 @@ import { useLinkPastGames } from '@/hooks/useLinkPastGames';
 import { formatSettingsSummary, toleranceCaption } from '@/utils/settingsSummary';
 import { addPlayerCardMaxHeight } from '@/utils/modalCardHeight';
 import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
+import { useSavedPlayersLoad } from '@/hooks/useSavedPlayersLoad';
 import { canAddMorePlayers } from '@/utils/tierLimits';
 import { buildAddPlayerPickerListData, AddPlayerPickerItem } from '@/utils/addPlayerPickerListData';
 import { buildActiveGameListData, ActiveGameListItem } from '@/utils/activeGameListData';
@@ -196,11 +197,17 @@ function ActiveGameScreenBody() {
   }, [router]);
 
   const uid = user?.uid ?? null;
+  // Each refresh aborts the previous server wait; a uid change or unmount aborts the last.
+  const { load: loadSaved } = useSavedPlayersLoad(uid);
   const refreshSavedNames = useCallback(() => {
     if (!uid) return;
     const apply = (list: SavedPlayer[]) => setSavedPlayers(list);
-    loadSavedPlayers(uid, apply).then(apply).catch(() => {});
-  }, [uid]);
+    loadSaved(apply)
+      .then(list => {
+        if (list) apply(list);
+      })
+      .catch(() => {});
+  }, [uid, loadSaved]);
 
   // Helper function to highlight critical values in error/warning messages
   const highlightCriticalValues = (message: string): React.ReactNode => {

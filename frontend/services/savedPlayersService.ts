@@ -323,12 +323,21 @@ function enqueue<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * Uids whose local saved-players data was purged (account deletion) this session. A remote
+ * merge for one of them writes nothing: its fetch may resolve after the purge (a screen's
+ * load nothing aborted), and merging would re-create the deleted account's keys.
+ */
+const purgedUids = new Set<string>();
+
+/**
  * Remove this account's saved-players and tombstones keys (account deletion). Runs in the
  * write queue, so a write already under way finishes first and cannot re-create the key
- * after the purge. A failed removal is logged, never thrown.
+ * after the purge; a remote merge that arrives later is refused (`purgedUids`). A failed
+ * removal is logged, never thrown.
  */
 export async function purgeSavedPlayersLocal(uid: string): Promise<void> {
   return enqueue(async () => {
+    purgedUids.add(uid);
     for (const key of [keyFor(uid), tombstonesKeyFor(uid)]) {
       try {
         await AsyncStorage.removeItem(key);
@@ -558,6 +567,7 @@ export function hasMergedRemote(uid: string): boolean {
 /** Test-only: forget which uids have merged. */
 export function resetMergedRemoteForTests(): void {
   mergedRemoteUids.clear();
+  purgedUids.clear();
 }
 
 /**
@@ -582,8 +592,9 @@ export async function loadSavedPlayers(
         const remote = normalize(remoteDoc.players);
         if (signal?.aborted) return;
         const merged = await enqueue(async () => {
-          // An abort can land while this waits in the queue: write nothing then.
-          if (signal?.aborted) return null;
+          // An abort can land while this waits in the queue: write nothing then. Nor for an
+          // account whose local data was purged (deleted) while the fetch was out.
+          if (signal?.aborted || purgedUids.has(uid)) return null;
           const cur = await readLocal(uid);
           // Merge tombstones from both sides so a delete on either device propagates and
           // is honored here — otherwise a stale remote copy of a just-deleted entry would

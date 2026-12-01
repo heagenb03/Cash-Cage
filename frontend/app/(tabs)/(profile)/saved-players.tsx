@@ -20,6 +20,7 @@ import SavedPlayerCard from '@/components/SavedPlayerCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLinkPastGames } from '@/hooks/useLinkPastGames';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
+import { useSavedPlayersLoad } from '@/hooks/useSavedPlayersLoad';
 import {
   savePlayer,
   updateSavedPlayer,
@@ -27,7 +28,6 @@ import {
   deleteSavedPlayersByIds,
   getSavedPlayer,
   getSavedPlayersByName,
-  loadSavedPlayers,
   renameSavedPlayer,
   savedCapFor,
   canAddMoreSavedPlayers,
@@ -129,18 +129,27 @@ export default function SavedPlayersScreen() {
   const cap = savedCapFor(isPro);
   const reduceMotion = useReduceMotion();
   const [players, setPlayers] = useState<SavedPlayer[]>([]);
+  // Each reload aborts the previous server wait; blur, a uid change or unmount abort the last.
+  const { load: loadSaved, abort: abortSavedLoad } = useSavedPlayersLoad(uid);
   const reload = useCallback(() => {
     if (!uid) return;
-    loadSavedPlayers(uid, setPlayers)
-      .then(setPlayers)
+    loadSaved(setPlayers)
+      .then(list => {
+        if (list) setPlayers(list);
+      })
       .catch(() => Alert.alert('Error', 'Could not load saved players.'));
-  }, [uid]);
+  }, [uid, loadSaved]);
   // Reload on every focus (not just mount) so a saved player created elsewhere — e.g. the
   // active-game add-player flow (active.tsx) writing to the same uid-scoped store — shows up
   // when the user switches back to this already-mounted screen. `reload` is memoized on
   // [uid], so this runs on first focus and again on each refocus. (bug: stale list until
   // backing out and re-entering.)
-  useFocusEffect(reload);
+  useFocusEffect(
+    useCallback(() => {
+      reload();
+      return abortSavedLoad;
+    }, [reload, abortSavedLoad]),
+  );
 
   // A link or undo can rewrite a saved player's payment; re-read so the row badge follows.
   const { openPicker, offerAfterSave, sheet: linkSheet } = useLinkPastGames(uid, {
