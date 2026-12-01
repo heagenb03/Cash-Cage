@@ -347,6 +347,18 @@ describe('PlayerNetChart', () => {
     expect(has(r, '+$69')).toBe(true);
   });
 
+  it('a pin dropped by a range switch does not come back when switching back to All', () => {
+    const r = render();
+    tapAt(gameX(0, INNER, 12));
+    act(() => {
+      buttons(r)[0].props.onPress();
+    });
+    act(() => {
+      buttons(r)[2].props.onPress();
+    });
+    expect(all(r).some((t) => t.includes('·'))).toBe(false);
+  });
+
   it('a tap after a range switch dropped the pin selects', () => {
     const r = render();
     tapAt(gameX(0, INNER, 12));
