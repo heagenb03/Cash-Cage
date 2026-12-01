@@ -24,6 +24,7 @@ import {
 } from '@/services/firebaseService';
 import { getCustomerManagementURL } from '@/services/revenueCatService';
 import { useAuth } from '@/contexts/AuthContext';
+import { purgeAccountLocalData } from '@/services/accountKeys';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { useGame } from '@/contexts/GameContext';
 import CurrencyPickerModal from '@/components/CurrencyPickerModal';
@@ -286,12 +287,22 @@ export default function SettingsScreen() {
   // handleDeleteAccount must be defined before handleDeleteConfirm and
   // handleDeleteAccountWithReauth so they can include it in their deps.
   const handleDeleteAccount = useCallback(async () => {
+    const uid = user?.uid;
     setModalLoading(true);
     setModalError('');
     try {
       // Calls the Cloud Function which recursively deletes Firestore data
       // and then deletes the Firebase Auth user server-side.
       await callDeleteUserData();
+      // Clear this account's device copies (prefs, tier cache, saved players) before
+      // sign-out. A failure here must never block sign-out.
+      if (uid) {
+        try {
+          await purgeAccountLocalData(uid);
+        } catch (purgeErr) {
+          console.warn('Failed to clear local account data:', purgeErr);
+        }
+      }
       // The Cloud Function deletes the user server-side, but onAuthStateChanged
       // doesn't fire for server-side deletions — the local auth token remains
       // valid until it expires. Sign out locally to clear auth state and trigger
@@ -301,7 +312,7 @@ export default function SettingsScreen() {
       setModalError(friendlyFirebaseError(err));
       setModalLoading(false);
     }
-  }, [signOut]);
+  }, [signOut, user?.uid]);
 
   const handleDeleteConfirm = useCallback(() => {
     if (deleteConfirmInput !== 'DELETE') return;

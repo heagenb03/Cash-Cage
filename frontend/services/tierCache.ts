@@ -27,6 +27,11 @@ export const TIER_CACHE_KEY = 'cc.tierCache';
 // every stat counter change, and the tier fields rarely change.
 const lastWritten = new Map<string, string>();
 
+/** Drops the session write memo for a uid so a purged copy is not skipped as unchanged. */
+export function forgetTierCacheMemo(uid: string): void {
+  lastWritten.delete(uid);
+}
+
 export function tierSnapshotOf(doc: TierSnapshotInput): TierSnapshot {
   return {
     tier: typeof doc.tier === 'string' ? doc.tier : null,

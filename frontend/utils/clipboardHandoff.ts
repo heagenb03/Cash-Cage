@@ -24,7 +24,7 @@ import { CLIPBOARD_PREFIX, isShareId } from '@/utils/shareLink';
  * silently suppresses another account's offer on a shared device (bug-364's
  * exact failure mode, reproduced here if this key stayed global).
  */
-const LAST_OFFERED_KEY_BASE = '@cashcage:lastOfferedShare';
+export const LAST_OFFERED_KEY_BASE = '@cashcage:lastOfferedShare';
 
 /**
  * Per-account storage key for the "last offered" id, following the same

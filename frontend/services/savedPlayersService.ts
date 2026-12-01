@@ -9,13 +9,17 @@ import {
 
 /** Legacy device-global key (pre account-scoping). Migrated once per device. */
 const LEGACY_KEY = 'saved_player_names';
+/** Base of the per-account local key (`<base>:<uid>`). */
+export const SAVED_PLAYER_NAMES_KEY_BASE = 'saved_player_names';
+/** Base of the per-account tombstone key. */
+export const SAVED_PLAYER_TOMBSTONES_KEY_BASE = 'saved_player_tombstones';
 /** Per-account local key. */
 function keyFor(uid: string): string {
-  return `saved_player_names:${uid}`;
+  return `${SAVED_PLAYER_NAMES_KEY_BASE}:${uid}`;
 }
 /** Per-account local key for deletion tombstones (see Tombstones). */
 function tombstonesKeyFor(uid: string): string {
-  return `saved_player_tombstones:${uid}`;
+  return `${SAVED_PLAYER_TOMBSTONES_KEY_BASE}:${uid}`;
 }
 
 /**
