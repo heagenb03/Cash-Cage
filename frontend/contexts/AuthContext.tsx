@@ -12,6 +12,13 @@ import {
 import { isTrialActive, getTrialDaysRemaining } from '@/utils/trialUtils';
 import { deriveLapsed } from './authDerivations';
 import { fetchUserDocFor, UserDocFetchOutcome } from '@/services/userDocFetch';
+import {
+  effectiveTierDoc,
+  readTierCache,
+  tierSnapshotOf,
+  writeTierCache,
+  TierSnapshot,
+} from '@/services/tierCache';
 
 // Initialize RevenueCat once when this module loads
 initializePurchases();
@@ -81,6 +88,11 @@ interface AuthContextType {
   trialExpired: boolean;
   /** Had a paid subscription that is no longer active (distinct from an expired trial). */
   lapsed: boolean;
+  /**
+   * When this account was created. Comes from the live doc, or from this account's
+   * device copy while the doc has not arrived (offline cold start).
+   */
+  accountCreatedAt: Date | null;
   signOut: () => Promise<void>;
   /** Re-fetch RevenueCat entitlements (e.g., after a purchase or restore) */
   refreshEntitlements: () => Promise<void>;
@@ -100,22 +112,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [rcIsPro, setRcIsPro] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
+  // This account's device copy of the tier fields, used only until a live doc arrives.
+  const [cachedTier, setCachedTierState] = useState<{ uid: string; snap: TierSnapshot } | null>(null);
+  // The uid a real "no doc" answer (missing or error) came for. The copy is read in
+  // parallel with the doc fetch, so a late read must not resurrect it after that answer.
+  const noDocUidRef = useRef<string | null>(null);
+  const clearCachedTierFor = (uid: string | null): void => {
+    noDocUidRef.current = uid;
+    setCachedTierState(null);
+  };
 
   const applyFetchedUserDoc = (uid: string, outcome: UserDocFetchOutcome): void => {
     switch (outcome.kind) {
       case 'found': {
         const data = outcome.data as any;
-        setUserDoc({
+        const converted = {
           ...data,
           proSince: data.proSince?.toDate?.() ?? data.proSince ?? null,
           trialEndsAt: data.trialEndsAt?.toDate?.() ?? data.trialEndsAt ?? null,
           createdAt: data.createdAt?.toDate?.() ?? data.createdAt ?? null,
-        } as UserDocument);
+        } as UserDocument;
+        setUserDoc(converted);
+        void writeTierCache(uid, tierSnapshotOf(converted));
         setUserDocUid(uid);
         setUserDocSettledUid(uid);
         return;
       }
       case 'missing':
+        clearCachedTierFor(uid);
         setUserDoc(null);
         setUserDocUid(null);
         setUserDocSettledUid(uid);
@@ -128,6 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       case 'error':
         console.error('AuthContext: failed to fetch user doc', outcome.error);
+        clearCachedTierFor(uid);
         setUserDoc(null);
         setUserDocUid(null);
         setUserDocSettledUid(uid);
@@ -159,13 +184,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userDocUnsubRef = useRef<null | (() => void)>(null);
   const healingRef = useRef(false);
 
-  const applyUserDocSnapshot = (data: any): void => {
-    setUserDoc({
+  const applyUserDocSnapshot = (uid: string, data: any): void => {
+    const converted = {
       ...data,
       proSince: data.proSince?.toDate?.() ?? data.proSince ?? null,
       trialEndsAt: data.trialEndsAt?.toDate?.() ?? data.trialEndsAt ?? null,
       createdAt: data.createdAt?.toDate?.() ?? data.createdAt ?? null,
-    } as UserDocument);
+    } as UserDocument;
+    setUserDoc(converted);
+    void writeTierCache(uid, tierSnapshotOf(converted));
   };
 
   const subscribeUserDoc = (firebaseUser: User, attempt = 0): void => {
@@ -176,12 +203,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (snapshot) => {
         if (snapshot.exists()) {
           healingRef.current = false;
-          applyUserDocSnapshot(snapshot.data());
+          applyUserDocSnapshot(firebaseUser.uid, snapshot.data());
           setUserDocUid(firebaseUser.uid);
           setUserDocSettledUid(firebaseUser.uid);
           return;
         }
         // Doc missing — heal it once. The listener re-fires with the created doc.
+        clearCachedTierFor(firebaseUser.uid);
         setUserDoc(null);
         setUserDocUid(null);
         setUserDocSettledUid(firebaseUser.uid);
@@ -222,12 +250,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setEmailVerified(firebaseUser?.emailVerified ?? false);
 
       if (firebaseUser) {
+        noDocUidRef.current = null;
         // Start (or restart) the live user-doc subscription — this is what keeps
         // stats current without a reload and heals a missing doc on any app open.
         subscribeUserDoc(firebaseUser);
         // Initial load: one-shot fetch (so we don't render past the splash with a
         // null doc) plus RC entitlements, in parallel.
         await Promise.all([
+          readTierCache(firebaseUser.uid).then(snap => {
+            if (
+              snap &&
+              auth.currentUser?.uid === firebaseUser.uid &&
+              noDocUidRef.current !== firebaseUser.uid
+            ) {
+              setCachedTierState({ uid: firebaseUser.uid, snap });
+            }
+          }),
           fetchUserDoc(firebaseUser.uid),
           (async () => {
             await loginPurchases(firebaseUser.uid);
@@ -243,6 +281,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         userDocUnsubRef.current?.();
         userDocUnsubRef.current = null;
         healingRef.current = false;
+        clearCachedTierFor(null);
         setUserDoc(null);
         setUserDocUid(null);
         setUserDocSettledUid(null);
@@ -307,14 +346,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Paid Pro: Firestore tier or RevenueCat entitlement
-  const paidPro = userDoc?.tier === 'pro' || rcIsPro;
+  // Tier fields come from the live doc, or this account's device copy until it arrives.
+  const tierDoc = effectiveTierDoc({
+    uid: user?.uid,
+    liveDoc: userDoc,
+    liveDocUid: userDocUid,
+    cached: cachedTier,
+  });
+  const paidPro = tierDoc?.tier === 'pro' || rcIsPro;
 
   // Trial: only active if user is not already a paid Pro subscriber
   // Counter incremented when the trial expires mid-session to force a re-render
   const [, setTrialExpiredTick] = useState(0);
   const trialTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const trialEndsAt = userDoc?.trialEndsAt ?? null;
+  const trialEndsAt = tierDoc?.trialEndsAt ?? null;
   const isTrialing = !paidPro && isTrialActive(trialEndsAt);
   const trialDaysRemaining = getTrialDaysRemaining(trialEndsAt);
 
@@ -326,7 +372,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Churned subscriber vs expired trial — different copy. proSince is written once
   // (purchase AND restore paths) and never cleared, so it survives a lapse.
-  const lapsed = deriveLapsed(paidPro, userDoc?.proSince);
+  const lapsed = deriveLapsed(paidPro, tierDoc?.proSince);
+  const accountCreatedAt = tierDoc?.createdAt ?? null;
 
   // Live trial expiry: schedule a re-render when the trial expires while the app is open
   useEffect(() => {
@@ -367,6 +414,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         trialDaysRemaining,
         trialExpired,
         lapsed,
+        accountCreatedAt,
         signOut: handleSignOut,
         refreshEntitlements,
       }}

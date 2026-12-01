@@ -42,6 +42,7 @@ jest.mock('@/services/revenueCatService', () => ({
 }));
 
 import { onSnapshot as mockOnSnapshotFn, doc as mockDocFn } from 'firebase/firestore';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 
 let seen: ReturnType<typeof useAuth> | null = null;
@@ -67,6 +68,7 @@ beforeEach(() => {
   mockAuthCb = null;
   seen = null;
   mockGetDoc.mockReset();
+  return AsyncStorage.clear();
 });
 
 describe('AuthContext user-doc signals', () => {
@@ -164,5 +166,57 @@ describe('AuthContext user-doc signals', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('offline cold start tier copy (bug-550)', () => {
+  const created = new Date('2026-01-05T00:00:00Z');
+  const seed = (uid: string) =>
+    AsyncStorage.setItem(
+      `cc.tierCache:${uid}`,
+      JSON.stringify({ tier: 'pro', trialEndsAt: null, proSince: null, createdAt: created.getTime() }),
+    );
+
+  it('keeps Pro and createdAt from the copy while offline', async () => {
+    await seed('u1');
+    await mount();
+    mockGetDoc.mockRejectedValue({ code: 'unavailable' });
+    await act(async () => {
+      await mockAuthCb!(user('u1'));
+    });
+    expect(seen!.isPro).toBe(true);
+    expect(seen!.accountCreatedAt?.getTime()).toBe(created.getTime());
+  });
+
+  it('does not show another account copy', async () => {
+    await seed('u1');
+    await mount();
+    mockGetDoc.mockRejectedValue({ code: 'unavailable' });
+    await act(async () => {
+      await mockAuthCb!(user('u2'));
+    });
+    expect(seen!.isPro).toBe(false);
+  });
+
+  it('a missing doc clears the copy fallback', async () => {
+    await seed('u1');
+    await mount();
+    mockGetDoc.mockResolvedValue({ exists: () => false, data: () => undefined });
+    await act(async () => {
+      await mockAuthCb!(user('u1'));
+    });
+    expect(seen!.isPro).toBe(false);
+  });
+
+  it('a live free doc wins and rewrites the copy', async () => {
+    await seed('u1');
+    await mount();
+    mockGetDoc.mockResolvedValue(existing({ tier: 'free' }));
+    await act(async () => {
+      await mockAuthCb!(user('u1'));
+    });
+    expect(seen!.isPro).toBe(false);
+    const stored = JSON.parse((await AsyncStorage.getItem('cc.tierCache:u1'))!);
+    expect(stored.tier).toBe('free');
   });
 });

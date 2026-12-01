@@ -45,7 +45,7 @@ const DASH = '—';
 export default function AccountScreen() {
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
-  const { user, userDoc, isPro, isTrialing, trialDaysRemaining } = useAuth();
+  const { user, isPro, isTrialing, trialDaysRemaining, accountCreatedAt } = useAuth();
   const { formatAmount, formatAmountCompact, currency, currencySettled } = useCurrency();
   const { games, loading: gamesLoading, remoteSettled } = useGame();
   const { isOnline } = useNetwork();
@@ -137,7 +137,7 @@ export default function AccountScreen() {
 
   const isFree = !isPro && !isTrialing;
 
-  const hostingSince = userDoc?.createdAt ? formatMonthYear(userDoc.createdAt) : DASH;
+  const hostingSince = accountCreatedAt ? formatMonthYear(accountCreatedAt) : DASH;
 
   // Totals tracked in other currencies go on a small second line, formatted in
   // their own currency.

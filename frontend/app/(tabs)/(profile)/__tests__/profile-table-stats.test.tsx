@@ -128,6 +128,7 @@ async function refocus() {
 const mockAuth: any = {
   user: { uid: 'u1', displayName: 'Heagen', email: 'h@x.com' },
   userDoc: { totalGamesPlayed: 17, createdAt: new Date('2026-01-05') },
+  accountCreatedAt: new Date('2026-01-05'),
   isPro: true,
   isTrialing: false,
   trialDaysRemaining: 0,
