@@ -208,6 +208,39 @@ describe('offline cold start tier copy (bug-550)', () => {
     expect(seen!.isPro).toBe(false);
   });
 
+  const emitMissing = (fromCache: boolean) => {
+    const cb = (mockOnSnapshotFn as jest.Mock).mock.calls.at(-1)![1];
+    return act(async () => {
+      cb({ exists: () => false, data: () => undefined, metadata: { fromCache } });
+    });
+  };
+
+  it('a cache-only empty snapshot keeps the copy and does not heal', async () => {
+    const { createUserDocument } = require('@/services/firebaseService');
+    (createUserDocument as jest.Mock).mockClear();
+    await seed('u1');
+    await mount();
+    mockGetDoc.mockRejectedValue({ code: 'unavailable' });
+    await act(async () => {
+      await mockAuthCb!(user('u1'));
+    });
+    await emitMissing(true);
+    expect(seen!.isPro).toBe(true);
+    expect(seen!.userDocSettledUid).toBe('u1');
+    expect(createUserDocument).not.toHaveBeenCalled();
+  });
+
+  it('a server-confirmed missing snapshot clears the copy', async () => {
+    await seed('u1');
+    await mount();
+    mockGetDoc.mockRejectedValue({ code: 'unavailable' });
+    await act(async () => {
+      await mockAuthCb!(user('u1'));
+    });
+    await emitMissing(false);
+    expect(seen!.isPro).toBe(false);
+  });
+
   it('a live free doc wins and rewrites the copy', async () => {
     await seed('u1');
     await mount();

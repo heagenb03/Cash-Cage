@@ -208,7 +208,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUserDocSettledUid(firebaseUser.uid);
           return;
         }
-        // Doc missing — heal it once. The listener re-fires with the created doc.
+        // An empty snapshot served from the cache (Firestore raises one once it knows it is
+        // offline) says nothing about the server: treat it like the 'offline' fetch outcome.
+        // Absent metadata counts as server-confirmed.
+        if (snapshot.metadata?.fromCache === true) {
+          setUserDocSettledUid(firebaseUser.uid);
+          return;
+        }
+        // Doc missing on the server — heal it once. The listener re-fires with the created doc.
         clearCachedTierFor(firebaseUser.uid);
         setUserDoc(null);
         setUserDocUid(null);

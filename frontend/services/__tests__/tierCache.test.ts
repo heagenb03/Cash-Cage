@@ -73,6 +73,18 @@ describe('effectiveTierDoc', () => {
     ).toBeNull();
   });
 
+  it("a different account's live doc is never shown when there is no copy", () => {
+    expect(
+      effectiveTierDoc({ uid: 'uB', liveDoc: { tier: 'pro' }, liveDocUid: 'uA', cached: null }),
+    ).toBeNull();
+  });
+
+  it('no uid falls back to the live doc', () => {
+    expect(
+      effectiveTierDoc({ uid: undefined, liveDoc: { tier: 'pro' }, liveDocUid: null, cached: null })!.tier,
+    ).toBe('pro');
+  });
+
   it('no uid and no live doc is null', () => {
     expect(
       effectiveTierDoc({ uid: undefined, liveDoc: null, liveDocUid: null, cached: null }),

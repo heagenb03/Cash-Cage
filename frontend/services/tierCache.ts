@@ -91,5 +91,7 @@ export function effectiveTierDoc(p: {
 }): TierSnapshot | null {
   if (p.uid && p.liveDocUid === p.uid && p.liveDoc) return tierSnapshotOf(p.liveDoc);
   if (p.cached && p.cached.uid === p.uid) return p.cached.snap;
+  // Signed in as someone else with no copy: never show the previous account's live doc.
+  if (p.uid) return null;
   return p.liveDoc ? tierSnapshotOf(p.liveDoc) : null;
 }
