@@ -10,6 +10,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import 'react-native-reanimated';
 
 import ClipboardShareHandoff from '@/components/ClipboardShareHandoff';
+import Colors from '@/constants/Colors';
 import { GameProvider } from '@/contexts/GameContext';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { CurrencyProvider } from '@/contexts/CurrencyContext';
@@ -22,7 +23,6 @@ import { resolveAuthGateNavigation } from '@/utils/authRedirect';
 export {
   ErrorBoundary,
 } from 'expo-router';
-import Colors from '@/constants/Colors';
 
 export const unstable_settings = {
   initialRouteName: '(auth)',

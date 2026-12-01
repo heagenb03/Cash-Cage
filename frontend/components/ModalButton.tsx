@@ -3,6 +3,7 @@ import { Animated, StyleSheet, Text } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
+import Colors from '@/constants/Colors';
 
 interface ModalButtonProps {
   onPress: () => void;
@@ -166,7 +167,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   cancelButtonText: {
-    color: '#FFFFFF',
+    color: Colors.dark.textPrimary,
   },
   confirmButtonText: {
     color: '#B072BB',

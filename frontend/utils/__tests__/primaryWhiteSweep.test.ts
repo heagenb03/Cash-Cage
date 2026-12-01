@@ -13,8 +13,8 @@ const ALLOWED: Record<string, number> = {
   'app/(tabs)/(home)/game/active.tsx': 2,
   // destructiveButtonText on the red fill, successButtonText on the green fill.
   'components/Button.tsx': 2,
-  // cancelButtonText (kept pure white per spec; button is transparent with a grey outline, no fill) and destructiveButtonText (red fill).
-  'components/ModalButton.tsx': 2,
+  // destructiveButtonText on the #C04657 red fill.
+  'components/ModalButton.tsx': 1,
   // chipTextSelected: label on the selected chip's #49264F purple fill.
   'components/summary/PlayerFilterChips.tsx': 1,
 };
