@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkArgs } from '../lib/args.mjs';
+import { checkArgs, parseArgv } from '../lib/args.mjs';
 import { UsageError } from '../lib/lock.mjs';
 
 for (const [cmd, args] of [
@@ -49,3 +49,35 @@ for (const state of ['free', 'pro', 'lapsed', 'trial-expired']) {
     );
   });
 }
+
+test('parseArgv: --account after the command', () => {
+  assert.deepEqual(parseArgv(['status', '--account', 'signup1']), { cmd: 'status', account: 'signup1', args: [] });
+});
+test('parseArgv: --account between and after command args', () => {
+  assert.deepEqual(parseArgv(['tier', '--account', 'main', 'trial', '5']), { cmd: 'tier', account: 'main', args: ['trial', '5'] });
+  assert.deepEqual(parseArgv(['seed', 'one-game', '--account', 'main']), { cmd: 'seed', account: 'main', args: ['one-game'] });
+});
+const usage = (re) => (e) => e instanceof UsageError && re.test(e.message);
+test('missing --account is a usage error naming the accounts', () => {
+  assert.throws(() => parseArgv(['wipe']), usage(/--account <main|signup1>/));
+});
+test('duplicate --account is a usage error', () => {
+  assert.throws(() => parseArgv(['status', '--account', 'main', '--account', 'signup1']), UsageError);
+});
+test('--account with no value is a usage error', () => {
+  assert.throws(() => parseArgv(['status', '--account']), UsageError);
+});
+for (const name of ['other', 'toString', '__proto__', 'MAIN']) {
+  test(`rejects --account ${name}`, () => {
+    assert.throws(() => parseArgv(['status', '--account', name]), usage(/main|signup1/));
+  });
+}
+test('--account takes exactly the next token (tier --account pro is an unknown account)', () => {
+  assert.throws(() => parseArgv(['tier', '--account', 'pro']), usage(/main|signup1/));
+});
+test('--account=signup1 is a usage error, not a positional arg', () => {
+  assert.throws(() => parseArgv(['status', '--account=signup1']), UsageError);
+});
+test('parseArgv still applies checkArgs to the remaining args', () => {
+  assert.throws(() => parseArgv(['tier', '--account', 'main', 'free', '5']), usage(/only tier trial takes days/));
+});
