@@ -88,13 +88,48 @@ describe('every per-uid key base in the services is listed', () => {
       if (m[2] === 'base') continue;
       add(m[2], m[1]);
     }
-    for (const m of src.matchAll(/`\$\{(\w+)\}:\$\{uid\}`/g)) {
-      if (m[1] === 'base') continue; // prefKeyFor's own parameter
-      add(m[1], undefined);
+    // Any template ending in `:${uid}`: a lone `${NAME}` resolves through the file's
+    // consts, a plain literal is the base, anything else fails loudly as UNRESOLVED.
+    for (const m of src.matchAll(/`([^`]*):\$\{uid\}`/g)) {
+      const body = m[1];
+      const ref = /^\$\{([\w.]+)\}$/.exec(body);
+      if (ref) {
+        if (ref[1] !== 'base') add(ref[1], undefined); // `base` is prefKeyFor's own parameter
+      } else if (!body.includes('${')) add(undefined, body);
+      else bases.push(`UNRESOLVED:${body}`);
     }
-    for (const m of src.matchAll(/`([^`$]+):\$\{uid\}`/g)) add(undefined, m[1]);
     return bases;
   }
+
+  describe('extraction proves itself on synthetic sources', () => {
+    const missing = (src: string): string[] =>
+      basesIn(src).filter((b) => !ACCOUNT_KEY_BASES.includes(b));
+
+    it('finds prefKeyFor with a literal base', () => {
+      expect(missing(`prefKeyFor('cc.newThing', uid)`)).toEqual(['cc.newThing']);
+    });
+    it('finds a named const used as a template base', () => {
+      const src = "const NEW_BASE = 'cc.newThing';\nconst k = `${NEW_BASE}:${uid}`;";
+      expect(missing(src)).toEqual(['cc.newThing']);
+    });
+    it('finds an inline template base', () => {
+      expect(missing('const k = `new_thing:${uid}`;')).toEqual(['new_thing']);
+    });
+    it('finds a named const passed to prefKeyFor', () => {
+      const src = "const NEW_BASE = 'cc.newThing';\nprefKeyFor(NEW_BASE, uid);";
+      expect(missing(src)).toEqual(['cc.newThing']);
+    });
+    it('fails loudly on a base it cannot resolve (object property)', () => {
+      expect(missing('const k = `${KEYS.thing}:${uid}`;')).toEqual(['UNRESOLVED:KEYS.thing']);
+      expect(missing('prefKeyFor(PREF_KEYS.newThing, uid)')).toEqual([
+        'UNRESOLVED:PREF_KEYS.newThing',
+      ]);
+      expect(missing('const k = `${a}${b}:${uid}`;')).toEqual(['UNRESOLVED:${a}${b}']);
+    });
+    it('does not flag a listed base', () => {
+      expect(missing(`prefKeyFor('cc.currency', uid)`)).toEqual([]);
+    });
+  });
 
   it('finds the bases it should', () => {
     const found = files.flatMap((f) => basesIn(read(f)));
