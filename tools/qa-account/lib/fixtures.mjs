@@ -52,16 +52,55 @@ export function assertFixtureName(name) {
   }
 }
 
+// The app's PaymentMethod union (frontend/types/game.ts).
+export const PAYMENT_METHOD_KEYS = ['cash', 'venmo', 'paypal', 'cashapp', 'zelle', 'applecash', 'other'];
+
+/** methods / defaultMethod fields for a player entry; unknown keys throw. */
+function paymentFields(name, p) {
+  const out = {};
+  if (p.methods !== undefined) {
+    for (const k of Object.keys(p.methods)) {
+      if (!PAYMENT_METHOD_KEYS.includes(k)) {
+        throw new UsageError(`fixture ${name}: ${p.name} has unknown payment method "${k}"`);
+      }
+    }
+    out.methods = { ...p.methods };
+  }
+  if (p.defaultMethod !== undefined) {
+    if (!PAYMENT_METHOD_KEYS.includes(p.defaultMethod)) {
+      throw new UsageError(`fixture ${name}: ${p.name} has unknown defaultMethod "${p.defaultMethod}"`);
+    }
+    out.defaultMethod = p.defaultMethod;
+  }
+  return out;
+}
+
+/** Read and parse a fixture file. Throws UsageError for an unknown name. */
+export function readFixtureSpec(name) {
+  assertFixtureName(name);
+  return JSON.parse(readFileSync(`${FIXTURE_DIR}${name}.json`, 'utf8'));
+}
+
 /**
  * Expand a fixture file into app-shaped games and saved players, dates resolved against now.
  * accountCurrency is the stamp for active games that don't name their own currency.
+ * Returns { games, savedPlayers, account } where account is the fixture's `account` or null.
  */
 export function buildFixture(name, now, accountCurrency = 'USD') {
-  assertFixtureName(name);
-  const spec = JSON.parse(readFileSync(`${FIXTURE_DIR}${name}.json`, 'utf8'));
+  return buildFixtureFromSpec(name, readFixtureSpec(name), now, accountCurrency);
+}
+
+export function buildFixtureFromSpec(name, spec, now, accountCurrency = 'USD') {
+  const account = spec.account ?? null;
+  if (account && !ACCOUNT_CURRENCIES.includes(account.currency)) {
+    throw new UsageError(`fixture ${name}: account.currency "${account.currency}" is not one of ${ACCOUNT_CURRENCIES.join(', ')}`);
+  }
+  const cashUnit = spec.cashUnit ?? 5;
+  const imbalanceTolerance = spec.imbalanceTolerance ?? 2.5;
   const savedPlayers = spec.savedPlayers.map((p) => ({
     id: savedId(p.name),
     name: p.name,
+    ...paymentFields(name, p),
     updatedAt: now.getTime(),
   }));
   const savedIds = new Set(savedPlayers.map((p) => p.id));
@@ -85,6 +124,7 @@ export function buildFixture(name, now, accountCurrency = 'USD') {
         id: playerId,
         name: p.name,
         completedAt: completed ? new Date(date.getTime() + 4 * UNIT_MS.h) : undefined,
+        ...paymentFields(name, p),
         savedPlayerId,
       });
       transactions.push({
@@ -112,16 +152,17 @@ export function buildFixture(name, now, accountCurrency = 'USD') {
       players,
       transactions,
       createdAt: date,
-      cashUnit: 5,
-      imbalanceTolerance: 2.5,
+      cashUnit,
+      imbalanceTolerance,
       settlementMode: 'optimal',
-      currency: fixtureGameCurrency(g, completed, accountCurrency),
+      // unstamped: the key stays absent (undefined is dropped by toFirestoreGame); null would be stamped by `??`.
+      currency: g.unstamped === true ? undefined : fixtureGameCurrency(g, completed, accountCurrency),
       // false: seeding never raises the user-doc counters, so reopening a seeded game must not
       // subtract it. Re-completing it then counts it once, like any uncounted game.
       statsCounted: completed ? false : undefined,
     };
   });
-  return { games, savedPlayers };
+  return { games, savedPlayers, account };
 }
 
 const pick = (obj, keys) => {

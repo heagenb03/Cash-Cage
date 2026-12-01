@@ -6,7 +6,7 @@ import { getAdmin } from './lib/admin.mjs';
 import { resolveQaUid, QA_ACCOUNTS } from './lib/lock.mjs';
 import { parseArgv } from './lib/args.mjs';
 import { tierFields, parseDays, DELETE } from './lib/tier.mjs';
-import { buildFixture, toFirestoreGame, assertFixtureName, accountCurrencyFrom } from './lib/fixtures.mjs';
+import { seed } from './lib/seed.mjs';
 import { wipeDevice, preflightDevice } from './lib/deviceStorage.mjs';
 import { runWipe, wipeUserDocUpdate } from './lib/wipe.mjs';
 import { sharedGamesQuery, deleteSharedGamesForOwner } from './lib/sharedGames.mjs';
@@ -59,40 +59,6 @@ async function tier(ctx, [state, daysArg]) {
     tierUpdatedAt: FieldValue.serverTimestamp(),
   });
   return status(ctx);
-}
-
-async function seed(ctx, [name]) {
-  const { db, uid, FieldValue } = ctx;
-  // An unknown fixture is a usage error before any Firestore call, read or write.
-  assertFixtureName(name);
-  const userRef = db.collection('users').doc(uid);
-  const accountCurrency = accountCurrencyFrom((await userRef.get()).data()?.currency);
-  const { games, savedPlayers } = buildFixture(name, new Date(), accountCurrency);
-  const batch = db.batch();
-  for (const g of games) {
-    batch.set(userRef.collection('games').doc(g.id), {
-      ...toFirestoreGame(g),
-      syncedAt: FieldValue.serverTimestamp(),
-    });
-  }
-  await batch.commit();
-
-  const savedRef = userRef.collection('savedPlayers').doc('list');
-  await db.runTransaction(async (tx) => {
-    const snap = await tx.get(savedRef);
-    const data = snap.exists ? snap.data() : {};
-    const byId = new Map((Array.isArray(data.players) ? data.players : []).map((p) => [p.id, p]));
-    for (const p of savedPlayers) byId.set(p.id, p);
-    // Keep other tombstones; drop any for the ids being seeded so the union merge keeps them.
-    const tombstones = { ...(data.tombstones ?? {}) };
-    for (const p of savedPlayers) delete tombstones[p.id];
-    tx.set(savedRef, {
-      players: [...byId.values()],
-      tombstones,
-      syncedAt: FieldValue.serverTimestamp(),
-    });
-  });
-  return { seeded: name, gamesWritten: games.length, savedPlayersMerged: savedPlayers.length, ...(await status(ctx)) };
 }
 
 const log = (msg) => process.stderr.write(`wipe: ${msg}\n`);

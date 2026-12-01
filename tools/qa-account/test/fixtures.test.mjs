@@ -184,3 +184,63 @@ test('assertFixtureName throws UsageError for an unknown fixture and passes a kn
   assert.throws(() => assertFixtureName('nope'), (e) => e.name === 'UsageError');
   assert.doesNotThrow(() => assertFixtureName('active-game'));
 });
+
+// --- payments, unstamped games, account currency, per-fixture settings ---
+import { buildFixtureFromSpec, PAYMENT_METHOD_KEYS } from '../lib/fixtures.mjs';
+
+const specOf = (extra = {}, gameExtra = {}, playerExtra = {}) => ({
+  savedPlayers: [{ name: 'Ann', methods: { venmo: '@ann' }, defaultMethod: 'venmo' }],
+  games: [
+    {
+      name: 'G', date: '-1d', status: 'completed', ...gameExtra,
+      players: [{ name: 'Ann', saved: true, buyin: 10, cashout: 10, methods: { zelle: 'a@b.c' }, defaultMethod: 'zelle', ...playerExtra }],
+    },
+  ],
+  ...extra,
+});
+
+test('PAYMENT_METHOD_KEYS lists the 7 app keys', () => {
+  assert.deepEqual([...PAYMENT_METHOD_KEYS].sort(),
+    ['applecash', 'cash', 'cashapp', 'other', 'paypal', 'venmo', 'zelle']);
+});
+
+test('methods and defaultMethod pass through to game players and saved players', () => {
+  const { games, savedPlayers } = buildFixtureFromSpec('t', specOf(), now, 'USD');
+  assert.deepEqual(games[0].players[0].methods, { zelle: 'a@b.c' });
+  assert.equal(games[0].players[0].defaultMethod, 'zelle');
+  assert.deepEqual(savedPlayers[0].methods, { venmo: '@ann' });
+  assert.equal(savedPlayers[0].defaultMethod, 'venmo');
+  assert.deepEqual(toFirestoreGame(games[0]).players[0].methods, { zelle: 'a@b.c' });
+});
+
+test('an unknown method key or defaultMethod throws', () => {
+  assert.throws(() => buildFixtureFromSpec('t', specOf({}, {}, { methods: { bitcoin: 'x' } }), now), /bitcoin/);
+  assert.throws(() => buildFixtureFromSpec('t', specOf({}, {}, { defaultMethod: 'bitcoin' }), now), /bitcoin/);
+  const bad = specOf();
+  bad.savedPlayers[0].methods = { nope: 'x' };
+  assert.throws(() => buildFixtureFromSpec('t', bad, now), /nope/);
+});
+
+test('unstamped game has no currency key; others stay stamped', () => {
+  const spec = specOf();
+  spec.games.push({ ...spec.games[0], name: 'H', unstamped: true });
+  const { games } = buildFixtureFromSpec('t', spec, now, 'EUR');
+  const docs = games.map(toFirestoreGame);
+  assert.equal(docs[0].currency, 'USD');
+  assert.equal('currency' in docs[1], false);
+});
+
+test('fixture cashUnit / imbalanceTolerance override the defaults; absent keeps 5 / 2.5', () => {
+  const { games } = buildFixtureFromSpec('t', specOf({ cashUnit: 1, imbalanceTolerance: 0 }), now);
+  assert.equal(games[0].cashUnit, 1);
+  assert.equal(games[0].imbalanceTolerance, 0);
+  const d = buildFixtureFromSpec('t', specOf(), now).games[0];
+  assert.equal(d.cashUnit, 5);
+  assert.equal(d.imbalanceTolerance, 2.5);
+});
+
+test('account is returned; a bad account currency throws', () => {
+  assert.deepEqual(buildFixtureFromSpec('t', specOf({ account: { currency: 'EUR' } }), now).account, { currency: 'EUR' });
+  assert.equal(buildFixtureFromSpec('t', specOf(), now).account, null);
+  assert.throws(() => buildFixtureFromSpec('t', specOf({ account: { currency: 'XXX' } }), now), /XXX/);
+});
