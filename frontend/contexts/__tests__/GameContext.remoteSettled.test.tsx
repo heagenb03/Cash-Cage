@@ -28,6 +28,9 @@ jest.mock('@/services/storageService', () => ({
 // Each loadGames call records its onRemoteSettled so the test decides when (if ever) the
 // background merge "finishes".
 const settlers: Array<{ uid: string | null; settle?: () => void; signal?: AbortSignal }> = [];
+jest.mock('@/services/savedPlayersService', () => ({
+  loadSavedPlayers: jest.fn(() => Promise.resolve([])),
+}));
 jest.mock('@/services/syncService', () => ({
   SyncService: {
     loadGames: jest.fn(

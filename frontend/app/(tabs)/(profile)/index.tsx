@@ -104,7 +104,7 @@ export default function AccountScreen() {
         cancelled = true;
         controller.abort();
       };
-    }, [uid]),
+    }, [uid, isOnline]), // isOnline: re-pull when the connection returns while on the tab
   );
 
   // currencySettled, not currencyReady: on an offline new device the currency can

@@ -32,6 +32,9 @@ jest.mock('@/services/storageService', () => ({
 let mockLockDepth = 0;
 let mockClearAllDepths: number[] = [];
 const loads: Array<{ uid: string | null; signal?: AbortSignal }> = [];
+jest.mock('@/services/savedPlayersService', () => ({
+  loadSavedPlayers: jest.fn(() => Promise.resolve([])),
+}));
 jest.mock('@/services/syncService', () => ({
   SyncService: {
     loadGames: jest.fn((uid: string | null, _onUpdate: unknown, signal?: AbortSignal) => {

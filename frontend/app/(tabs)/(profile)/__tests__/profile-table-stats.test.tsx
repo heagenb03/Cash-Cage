@@ -118,7 +118,7 @@ jest.mock('expo-router', () => {
         return () => {
           if (typeof mockFocusCleanup === 'function') mockFocusCleanup();
         };
-      }, []);
+      }, [cb]); // like the real hook, re-runs when the callback identity changes
     },
   };
 });
@@ -142,7 +142,8 @@ jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => mockAuth }));
 
 const mockGame: any = { games: [], loading: false, remoteSettled: true };
 jest.mock('@/contexts/GameContext', () => ({ useGame: () => mockGame }));
-jest.mock('@/contexts/NetworkContext', () => ({ useNetwork: () => ({ isOnline: true }) }));
+let mockOnline = true;
+jest.mock('@/contexts/NetworkContext', () => ({ useNetwork: () => ({ isOnline: mockOnline }) }));
 
 // Lets one test hand the page its records out of RECORD_ORDER.
 let mockReverseRecords = false;
@@ -272,6 +273,7 @@ beforeEach(async () => {
   mockCurrency.currencySettled = true;
   mockCurrency.currency = 'USD';
   mockRemote = {};
+  mockOnline = true;
   mockReverseRecords = false;
   mockGetSaved.mockReset();
   mockGetSaved.mockResolvedValue(SAVED);
@@ -385,6 +387,22 @@ describe('profile table stats', () => {
     const t = texts(r.toJSON());
     expect(t).not.toContain('Sam');
     expect(t).toContain('Alex');
+  });
+
+  it('reloads saved players when the device comes back online while on the tab', async () => {
+    mockGame.games = [alexGame('g1', 1)];
+    mockOnline = false;
+    mockGetSaved.mockResolvedValue([]); // nothing local, remote unreachable
+    const r = await render();
+    expect(texts(r.toJSON())).toContain('Save players when you add them to a game to start their records.');
+    mockOnline = true;
+    mockGetSaved.mockResolvedValue(SAVED);
+    await act(async () => {
+      r.update(<AccountScreen />);
+    });
+    const t = texts(r.toJSON());
+    expect(t).toContain('Alex');
+    expect(t).toContain('Leaderboard');
   });
 
   it('a remote update for a blurred focus is aborted and ignored', async () => {

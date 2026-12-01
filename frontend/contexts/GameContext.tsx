@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { Game } from '@/types/game';
 import { GameService } from '@/services/gameService';
 import { StorageService } from '@/services/storageService';
+import { loadSavedPlayers } from '@/services/savedPlayersService';
 import { SyncService, withStorageLock, LinkReceipt } from '@/services/syncService';
 import type { EntryRef } from '@/utils/linkPastGames';
 import { useAuth } from '@/contexts/AuthContext';
@@ -163,6 +164,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
       if (!controller.signal.aborted) {
         loadGames(uid, controller.signal);
+        // Fills saved_player_names:<uid> for offline starts (bug-556); aborted with the load.
+        if (uid) loadSavedPlayers(uid, undefined, controller.signal).catch(() => {});
       }
     })();
 
@@ -199,6 +202,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         if (uid) {
           // Read the signal at fire time: a uid switch during the debounce aborts it.
           loadGames(uid, abortRef.current?.signal);
+          loadSavedPlayers(uid, undefined, abortRef.current?.signal).catch(() => {});
         }
       }, 2000);
     }
