@@ -33,11 +33,13 @@ export function formatRecordValue(r: TableRecord, fmt: RecordFormatters): string
   if (SIGNED.has(r.id)) return netBalanceDisplay(r.value, fmt.formatAmountCompact);
   if (r.id === 'biggestBuyIn') return fmt.formatAmount(r.value);
   if (r.id === 'mostGames') return `${r.value} ${r.value === 1 ? 'game' : 'games'}`;
-  if (r.id === 'hotStreak' || r.id === 'coldStreak') return `${r.value} in a row`;
+  if (r.id === 'hotStreak' || r.id === 'coldStreak') return `${r.id === 'hotStreak' ? 'W' : 'L'}${r.value}`;
   return `${Math.round(r.value * 100)}%`;
 }
 
 export function recordValueColor(r: TableRecord): string | undefined {
+  if (r.id === 'hotStreak') return GREEN;
+  if (r.id === 'coldStreak') return RED;
   if (!SIGNED.has(r.id)) return undefined;
   return r.value > 0 ? GREEN : r.value < 0 ? RED : undefined;
 }

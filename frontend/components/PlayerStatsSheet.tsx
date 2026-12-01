@@ -218,13 +218,13 @@ export default function PlayerStatsSheet({
                     <Section label="Streaks">
                       <StatCard
                         label="HOT STREAK"
-                        value={hotStreak ? `${hotStreak.length} in a row` : DASH}
+                        value={formatStreak(hotStreak)}
                         valueColor={hotStreak ? Colors.dark.statUp : undefined}
                         detail={streakRange(stats.rows, hotStreak)}
                       />
                       <StatCard
                         label="COLD STREAK"
-                        value={coldStreak ? `${coldStreak.length} in a row` : DASH}
+                        value={formatStreak(coldStreak)}
                         valueColor={coldStreak ? Colors.dark.statDown : undefined}
                         detail={streakRange(stats.rows, coldStreak)}
                       />

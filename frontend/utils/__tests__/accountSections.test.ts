@@ -55,7 +55,7 @@ describe('formatRecordValue', () => {
   const fmt = createCurrencyFormatters('USD');
 
   it('formats counts and percentages', () => {
-    expect(formatRecordValue(rec('hotStreak', { value: 4 }), fmt)).toBe('4 in a row');
+    expect(formatRecordValue(rec('hotStreak', { value: 4 }), fmt)).toBe('W4');
     expect(formatRecordValue(rec('mostGames', { value: 1 }), fmt)).toBe('1 game');
     expect(formatRecordValue(rec('mostGames', { value: 3 }), fmt)).toBe('3 games');
     expect(formatRecordValue(rec('sharpest', { value: 0.666 }), fmt)).toBe('67%');
