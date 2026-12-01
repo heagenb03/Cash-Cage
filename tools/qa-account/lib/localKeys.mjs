@@ -1,7 +1,8 @@
 /**
  * AsyncStorage keys a wipe clears for one account. Device-scoped keys (review_*, cc.intro_seen,
  * cc.help_hint_seen) and Firebase Auth persistence stay, so the QA account stays signed in.
- * Source: frontend/services/{storageService,savedPlayersService,userPrefsService}.ts.
+ * Source: the per-uid keys are frontend/services/accountKeys.ts ACCOUNT_KEY_BASES (test/localKeys.test.mjs
+ * fails if they drift); the game keys are frontend/services/storageService.ts.
  */
 export function localWipeKeys(uid) {
   if (typeof uid !== 'string' || uid.length === 0) throw new Error('localWipeKeys needs a uid');
@@ -19,5 +20,9 @@ export function localWipeKeys(uid) {
     `cc.defaultSettlementMode:${uid}`,
     `cc.defaultTolerance:${uid}`,
     `cc.defaultBuyIn:${uid}`,
+    `cc.tierCache:${uid}`,
+    `@cashcage:lastOfferedShare:${uid}`,
+    // Retired and unread, but older installs may still hold it.
+    `cc.accountSectionsExpanded:${uid}`,
   ];
 }
