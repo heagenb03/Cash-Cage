@@ -1,7 +1,7 @@
 import { initializeApp, getApps, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
-import { QA_PROJECT, assertNoEmulatorEnv } from './lock.mjs';
+import { QA_PROJECT, QA_ACCOUNT_NAMES, assertNoEmulatorEnv } from './lock.mjs';
 
 let cached = null;
 
@@ -11,7 +11,7 @@ export function getAdmin() {
   if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
     throw new Error(
       'GOOGLE_APPLICATION_CREDENTIALS is set (it points at another project). Run with: ' +
-        'env -u GOOGLE_APPLICATION_CREDENTIALS node tools/qa-account/qa.mjs <cmd>',
+        `env -u GOOGLE_APPLICATION_CREDENTIALS node tools/qa-account/qa.mjs <cmd> --account <${QA_ACCOUNT_NAMES.join('|')}> [args]`,
     );
   }
   assertNoEmulatorEnv(process.env);

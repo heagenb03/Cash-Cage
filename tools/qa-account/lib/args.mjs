@@ -31,8 +31,8 @@ export function checkArgs(cmd, args) {
 /**
  * Split argv (command first) into { cmd, account, args }. `--account <name>` is required, once, and may sit
  * anywhere after the command; it always takes the next token as its value. Any other `--` token (including
- * `--account=name`) is refused rather than passed through as a positional arg. Throws UsageError before
- * anything connects.
+ * `--account=name`) and any single-dash token other than a negative integer (e.g. `-1`) is refused rather
+ * than passed through as a positional arg. Throws UsageError before anything connects.
  */
 export function parseArgv(argv) {
   const [cmd, ...rest] = argv;
@@ -46,7 +46,7 @@ export function parseArgv(argv) {
       if (account !== undefined) throw new UsageError(`--account given twice; ${USAGE[cmd]}`);
       if (i + 1 >= rest.length) throw new UsageError(`--account needs a value; ${USAGE[cmd]}`);
       account = rest[++i];
-    } else if (tok.startsWith('--')) {
+    } else if (tok.startsWith('--') || /^-(?!\d+$)/.test(tok)) {
       throw new UsageError(`unknown option "${tok}"; ${USAGE[cmd]}`);
     } else {
       args.push(tok);

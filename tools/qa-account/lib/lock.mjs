@@ -53,7 +53,7 @@ export async function resolveQaUid(auth, projectId, account) {
   } catch (err) {
     throw new QaLockError(`refusing: lookup of ${expected} failed: ${err?.message ?? err}`);
   }
-  const email = typeof user?.email === 'string' ? user.email.trim() : '';
+  const email = typeof user?.email === 'string' ? user.email : '';
   if (email !== expected) {
     throw new QaLockError(`refusing: lookup returned "${email}", expected "${expected}"`);
   }

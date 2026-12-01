@@ -77,3 +77,12 @@ test('refuses when the returned user has no uid', async () => {
   const auth = fakeAuth(() => ({ uid: '', email: 'cashcageapp@gmail.com' }));
   await assert.rejects(resolveQaUid(auth, 'cashcage-app', 'main'), QaLockError);
 });
+
+for (const email of [' cashcageapp@gmail.com', 'cashcageapp@gmail.com\n']) {
+  test(`refuses an Auth email with surrounding whitespace (${JSON.stringify(email)})`, async () => {
+    await assert.rejects(
+      resolveQaUid(fakeAuth(() => ({ uid: 'u1', email })), 'cashcage-app', 'main'),
+      QaLockError,
+    );
+  });
+}

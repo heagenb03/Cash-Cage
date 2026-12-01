@@ -81,3 +81,16 @@ test('--account=signup1 is a usage error, not a positional arg', () => {
 test('parseArgv still applies checkArgs to the remaining args', () => {
   assert.throws(() => parseArgv(['tier', '--account', 'main', 'free', '5']), usage(/only tier trial takes days/));
 });
+
+for (const argv of [
+  ['status', '-x', '--account', 'main'],
+  ['seed', 'one-game', '-a', 'main'],
+]) {
+  test(`refuses single-dash option in ${argv.join(' ')}`, () => {
+    assert.throws(() => parseArgv(argv), (e) => e instanceof UsageError && /unknown option "-/.test(e.message));
+  });
+}
+
+test('a negative integer token is not an option at parse time', () => {
+  assert.doesNotThrow(() => parseArgv(['tier', 'trial', '-1', '--account', 'main']));
+});
