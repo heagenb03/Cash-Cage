@@ -12,7 +12,7 @@ import {
 } from '@/services/revenueCatService';
 import { isTrialActive, getTrialDaysRemaining } from '@/utils/trialUtils';
 import { deriveLapsed } from './authDerivations';
-import { RcPro, rcProFor, shouldCommitRc } from '@/utils/rcPro';
+import { RcPro, rcProFor, shouldCommitRc, tierKnownFor } from '@/utils/rcPro';
 import { fetchUserDocFor, UserDocFetchOutcome } from '@/services/userDocFetch';
 import {
   effectiveTierDoc,
@@ -177,20 +177,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       apply: applyFetchedUserDoc,
     });
 
+  // Every exit leaves an answer for `uid` while it is still the signed-in user, so
+  // tierKnown can never wedge false for a signed-in account.
   const fetchRcEntitlements = async (uid: string): Promise<void> => {
+    let answer: RcPro = { uid, isPro: false };
     try {
       const proStatus = await getIsPro();
       const appUserId = await getAppUserId();
-      const signedInUid = auth.currentUser?.uid;
-      if (shouldCommitRc(uid, signedInUid, appUserId)) {
-        setRcPro({ uid, isPro: proStatus });
-      } else if (signedInUid === uid) {
-        // Still this account, but the SDK answered for someone else (failed logIn): not Pro from RC.
-        setRcPro({ uid, isPro: false });
+      // Commit the real answer only while this account is signed in and the SDK is logged in
+      // as it; a failed logIn leaves the SDK on someone else, which is not Pro from RC.
+      if (shouldCommitRc(uid, auth.currentUser?.uid, appUserId)) {
+        answer = { uid, isPro: proStatus };
       }
     } catch (err) {
       console.error('AuthContext: failed to fetch RC entitlements', err);
     }
+    if (auth.currentUser?.uid === uid) setRcPro(answer);
   };
 
   // Live subscription to /users/{uid} so stat/tier/trial changes reflect in the
@@ -391,12 +393,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // isPro is true if paid Pro, active trial, or dev override.
   const isPro = DEV_FORCE_PRO || paidPro || isTrialing;
 
-  const tierKnown =
-    isPro ||
-    (user != null &&
-      (userDocUid === user.uid ||
-        cachedTier?.uid === user.uid ||
-        userDocSettledUid === user.uid));
+  const tierKnown = tierKnownFor({
+    isPro,
+    uid: user?.uid,
+    rcPro,
+    userDocUid,
+    cachedTierUid: cachedTier?.uid,
+    userDocSettledUid,
+  });
 
   // trialExpired: had a trial, it's over, and user hasn't upgraded
   const trialExpired = !isTrialing && !!trialEndsAt && !paidPro;

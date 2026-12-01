@@ -1,4 +1,4 @@
-import { rcProFor, shouldCommitRc } from '../rcPro';
+import { rcProFor, shouldCommitRc, tierKnownFor } from '../rcPro';
 
 describe('rcProFor', () => {
   it('is false with no answer', () => {
@@ -33,5 +33,36 @@ describe('shouldCommitRc', () => {
   });
   it('is true when all three match', () => {
     expect(shouldCommitRc('A', 'A', 'A')).toBe(true);
+  });
+});
+
+describe('tierKnownFor', () => {
+  const base = {
+    isPro: false,
+    uid: 'A' as string | undefined,
+    rcPro: { uid: 'A', isPro: false } as { uid: string; isPro: boolean } | null,
+    userDocUid: null as string | null,
+    cachedTierUid: undefined as string | undefined,
+    userDocSettledUid: 'A' as string | null,
+  };
+  it('is false while RevenueCat has not answered, even if the doc settled', () => {
+    expect(tierKnownFor({ ...base, rcPro: null })).toBe(false);
+  });
+  it('is false when the RevenueCat answer belongs to another uid', () => {
+    expect(tierKnownFor({ ...base, rcPro: { uid: 'B', isPro: true } })).toBe(false);
+  });
+  it('is false when RevenueCat answered but no doc signal landed', () => {
+    expect(tierKnownFor({ ...base, userDocSettledUid: null })).toBe(false);
+  });
+  it('is true once both sides answered (each doc signal)', () => {
+    expect(tierKnownFor(base)).toBe(true);
+    expect(tierKnownFor({ ...base, userDocSettledUid: null, userDocUid: 'A' })).toBe(true);
+    expect(tierKnownFor({ ...base, userDocSettledUid: null, cachedTierUid: 'A' })).toBe(true);
+  });
+  it('is true when already Pro', () => {
+    expect(tierKnownFor({ ...base, isPro: true, rcPro: null, userDocSettledUid: null })).toBe(true);
+  });
+  it('is false when signed out', () => {
+    expect(tierKnownFor({ ...base, uid: undefined })).toBe(false);
   });
 });

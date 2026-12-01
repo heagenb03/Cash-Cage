@@ -20,3 +20,23 @@ export function shouldCommitRc(
 ): boolean {
   return fetchedForUid === signedInUid && sdkAppUserId === fetchedForUid;
 }
+
+export interface TierKnownInput {
+  isPro: boolean;
+  uid: string | undefined;
+  rcPro: RcPro | null;
+  userDocUid: string | null;
+  cachedTierUid: string | undefined;
+  userDocSettledUid: string | null;
+}
+
+/**
+ * Whether the signed-in account's tier is known. Paid tier is the Firestore tier OR
+ * RevenueCat, so it is known only once BOTH sides have answered for this uid (or Pro is
+ * already proven). False means "don't know yet".
+ */
+export function tierKnownFor(i: TierKnownInput): boolean {
+  if (i.isPro) return true;
+  if (i.uid == null || i.rcPro?.uid !== i.uid) return false;
+  return i.userDocUid === i.uid || i.cachedTierUid === i.uid || i.userDocSettledUid === i.uid;
+}
