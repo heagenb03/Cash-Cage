@@ -190,4 +190,17 @@ describe('GameContext.remoteSettled', () => {
     expect(seen!.loadedUid).toBe('u2');
     r.unmount();
   });
+
+  it('loadedUid is set even when the local load throws', async () => {
+    const err = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { SyncService } = require('@/services/syncService');
+    (SyncService.loadGames as jest.Mock).mockImplementationOnce(() =>
+      Promise.reject(new Error('storage broke')),
+    );
+    mockUser = { uid: 'u1' };
+    const r = await mount();
+    expect(seen!.loadedUid).toBe('u1');
+    err.mockRestore();
+    r.unmount();
+  });
 });

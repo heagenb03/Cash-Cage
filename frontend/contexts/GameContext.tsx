@@ -119,6 +119,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       if (signal?.aborted) return;
       console.error('GameContext: error loading games', error);
+      // The load is over even though it failed: let loadedUid gates (played-game, Account)
+      // show whatever games state exists instead of waiting forever.
+      setLoadedUid(currentUid);
     } finally {
       if (!signal?.aborted) {
         setLoading(false);
