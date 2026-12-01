@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
@@ -43,8 +43,9 @@ const outcomeColor = (net: number): string => {
 export default function PlayerNetChart({ rows, width, now }: Props) {
   const { formatAmount, formatAmountCompact } = useCurrency();
   const [range, setRange] = useState<ChartRange>('all');
-  const [selected, setSelected] = useState<number | null>(null);
-  const selectedRef = useRef<number | null>(null);
+  // Selection is keyed on the game id, so it survives a range switch while that game is still in the window.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedRef = useRef<string | null>(null);
   const panActiveRef = useRef(false);
   const nowRef = useRef<Date>(now ?? new Date());
   const clock = now ?? nowRef.current;
@@ -60,16 +61,24 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
   const plotWidth = Math.max(width - Y_LABEL_W, 1);
   const innerWidth = Math.max(plotWidth - X_INSET_RIGHT, 1);
 
-  const apply = useCallback((i: number | null) => {
-    selectedRef.current = i;
-    setSelected(i);
+  const apply = useCallback((id: string | null) => {
+    selectedRef.current = id;
+    setSelectedId(id);
   }, []);
 
+  // A selected game that left the window (range switch, or its row removed) is cleared for real,
+  // so the next tap selects and the old id cannot reappear if its row returns.
+  useEffect(() => {
+    const id = selectedRef.current;
+    if (id != null && !win.some((r) => r.gameId === id)) apply(null);
+  }, [win, apply]);
+
   const gesture = useMemo(() => {
+    const live = () => selectedRef.current != null && win.some((r) => r.gameId === selectedRef.current);
     const select = (x: number) => {
       if (n === 0) return;
-      const i = gameIndexAtX(x, innerWidth, n);
-      if (i !== selectedRef.current) apply(i);
+      const id = win[gameIndexAtX(x, innerWidth, n)].gameId;
+      if (id !== selectedRef.current) apply(id);
     };
     const pan = Gesture.Pan()
       .runOnJS(true)
@@ -91,17 +100,18 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
       .maxDistance(10)
       .onEnd((e) => {
         if (n === 0) return;
-        const i = gameIndexAtX(e.x, innerWidth, n);
+        const id = win[gameIndexAtX(e.x, innerWidth, n)].gameId;
         // Any tap while a selection exists clears it; re-tapping the same game is impractical at 100 games.
-        apply(selectedRef.current != null ? null : i);
+        apply(live() ? null : id);
       });
     return Gesture.Race(pan, tap);
-  }, [n, innerWidth, apply]);
+  }, [n, innerWidth, apply, win]);
 
   if (rows.length === 0) return null;
 
   const signed = (v: number): string => (v > 0 ? `+${formatAmount(v)}` : formatAmount(v));
-  const sel = selected != null && selected < n ? selected : null;
+  const selIndex = selectedId == null ? -1 : win.findIndex((r) => r.gameId === selectedId);
+  const sel = selIndex < 0 ? null : selIndex;
   const shown = sel != null ? points[sel] : points[n - 1];
   const row = sel != null ? win[sel] : null;
 
@@ -115,10 +125,8 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
       ? `Net over time, 1 game, ${formatMonthYear(win[0].date)}, ${signed(total)}`
       : `Net over time, ${n} games, ${windowSpanSpoken(win)}, ending ${signed(total)}`;
 
-  const changeRange = (r: ChartRange) => {
-    apply(null);
-    setRange(r);
-  };
+  // The pin survives the switch when its game is in the new window; the effect above clears it otherwise.
+  const changeRange = (r: ChartRange) => setRange(r);
 
   return (
     <View style={styles.block}>

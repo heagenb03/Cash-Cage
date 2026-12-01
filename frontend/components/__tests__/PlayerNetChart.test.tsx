@@ -311,12 +311,58 @@ describe('PlayerNetChart', () => {
     expect(btns[2].props.accessibilityState).toEqual({ selected: true, disabled: false });
   });
 
-  it('changing range clears the selection', () => {
+  it('a range switch keeps the pin when the game is in the new window; headline is its running net there', () => {
     const r = render();
     tapAt(gameX(4, INNER, 12));
     expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
+    expect(has(r, '+$30')).toBe(true);
     act(() => {
       buttons(r)[0].props.onPress();
+    });
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
+    expect(has(r, '+$40')).toBe(true);
+  });
+
+  it('switching back to All keeps the pin and restores its All running net', () => {
+    const r = render();
+    tapAt(gameX(4, INNER, 12));
+    act(() => {
+      buttons(r)[0].props.onPress();
+    });
+    act(() => {
+      buttons(r)[2].props.onPress();
+    });
+    expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
+    expect(has(r, '+$30')).toBe(true);
+  });
+
+  it('a range switch clears the pin when the game is not in the new window', () => {
+    const r = render();
+    tapAt(gameX(0, INNER, 12));
+    expect(readout(r)).toBe('Oct 14, 2024 · Game 1+$10');
+    act(() => {
+      buttons(r)[0].props.onPress();
+    });
+    expect(all(r).some((t) => t.includes('·'))).toBe(false);
+    expect(has(r, '+$69')).toBe(true);
+  });
+
+  it('a tap after a range switch dropped the pin selects', () => {
+    const r = render();
+    tapAt(gameX(0, INNER, 12));
+    act(() => {
+      buttons(r)[0].props.onPress();
+    });
+    tapAt(gameX(0, INNER, 10)); // first game of Last 10 = Game 3
+    expect(readout(r)).toBe('Dec 14, 2024 · Game 3+$30');
+  });
+
+  it('a pinned game that disappears from rows clears the selection', () => {
+    const r = render();
+    tapAt(gameX(4, INNER, 12));
+    const without = rows12.filter((x) => x.gameId !== 'g4');
+    act(() => {
+      r.update(<PlayerNetChart rows={without} width={WIDTH} now={NOW} />);
     });
     expect(all(r).some((t) => t.includes('·'))).toBe(false);
   });
