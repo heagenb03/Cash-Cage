@@ -109,15 +109,20 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
 
   const span = windowSpanCaption(win);
   const gamesLabel = `${n} ${n === 1 ? 'game' : 'games'}`;
-  const a11y = `Pot per game, ${gamesLabel}, ${windowSpanSpoken(win)}, total ${formatAmount(total)}, average ${formatAmount(avg)}`;
+  const a11y = `${gamesLabel}, ${windowSpanSpoken(win)}, total ${formatAmount(total)}, average ${formatAmount(avg)}`;
 
-  const plotLabel = row
+  // VoiceOver speaks accessibilityValue after a step, not a changed label, so the text lives there.
+  const plotValue = row
     ? `${formatShortDate(row.date)}, ${row.name}, pot ${formatAmount(row.pot)}, ${row.players} ${row.players === 1 ? 'player' : 'players'}, game ${selIndex + 1} of ${n}`
     : a11y;
 
   // Screen-reader stepping: idle increment starts at the oldest game, idle decrement at the newest.
   const onA11yAction = (e: { nativeEvent: { actionName: string } }) => {
     const name = e.nativeEvent.actionName;
+    if (name === 'activate') {
+      if (row) onViewGame(row.gameId);
+      return;
+    }
     if (n === 0 || (name !== 'increment' && name !== 'decrement')) return;
     const next =
       selIndex < 0
@@ -166,9 +171,15 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
           testID="pot-plot"
           style={[styles.plot, { width }]}
           accessible
-          accessibilityLabel={plotLabel}
+          accessibilityLabel="Pot per game"
+          accessibilityValue={{ text: plotValue }}
+          accessibilityHint={row ? 'Double-tap to view this game' : undefined}
           accessibilityRole="adjustable"
-          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          accessibilityActions={
+            row
+              ? [{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]
+              : [{ name: 'increment' }, { name: 'decrement' }]
+          }
           onAccessibilityAction={onA11yAction}
         >
           <Svg width={width} height={PLOT_HEIGHT}>

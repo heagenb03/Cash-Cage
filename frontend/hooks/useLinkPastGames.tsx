@@ -80,6 +80,8 @@ export function useLinkPastGames(
 ): UseLinkPastGames {
   const { games, loading, remoteSettled, linkPastEntries, undoLinkPastEntries } = useGame();
   const { isPro } = useAuth();
+  // Inside a GameCurrencyScope this is the GAME's currency, not the account's. The sheet below gets it as
+  // accountCurrency, so do not render it inside a game scope without passing the account currency explicitly.
   const { currency } = useCurrency();
 
   // The offer is called from async flows (after an add finishes), so read the latest

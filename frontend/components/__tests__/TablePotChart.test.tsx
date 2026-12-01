@@ -122,7 +122,7 @@ const a11yAction = (r: ReactTestRenderer, actionName: 'increment' | 'decrement')
   act(() => {
     plotNode(r).props.onAccessibilityAction({ nativeEvent: { actionName } });
   });
-const plotLabel = (r: ReactTestRenderer): string => plotNode(r).props.accessibilityLabel;
+const plotLabel = (r: ReactTestRenderer): string => plotNode(r).props.accessibilityValue?.text;
 
 describe('TablePotChart', () => {
   afterEach(() => {
@@ -138,7 +138,7 @@ describe('TablePotChart', () => {
   it('plot label collapses a one-month span like the caption', () => {
     mockLocale = 'de-DE';
     const r = render([row(0, 100, 5, new Date(2026, 10, 2)), row(1, 200, 5, new Date(2026, 10, 20))]);
-    expect(plotNode(r).props.accessibilityLabel).toContain(', Nov 2026, total');
+    expect(plotLabel(r)).toContain(', Nov 2026, total');
   });
 
   it('renders nothing with no rows', () => {
@@ -354,11 +354,10 @@ describe('TablePotChart', () => {
     inner.forEach((v) => expect(StyleSheet.flatten(v.props.style).backgroundColor).toBe('transparent'));
   });
 
-  it('plot accessibilityLabel names count, span, total and average', () => {
+  it('plot value text names count, span, total and average; label is constant', () => {
     const r = render();
-    expect(plotNode(r).props.accessibilityLabel).toBe(
-      'Pot per game, 3 games, from Jan 2025 to Mar 2025, total $600, average $200',
-    );
+    expect(plotLabel(r)).toBe('3 games, from Jan 2025 to Mar 2025, total $600, average $200');
+    expect(plotNode(r).props.accessibilityLabel).toBe('Pot per game');
   });
 
   describe('screen reader stepping', () => {
@@ -395,13 +394,38 @@ describe('TablePotChart', () => {
       a11yAction(r, 'increment');
       expect(plotLabel(r)).toContain(', 1 player, game 1 of 2');
     });
+    it('label stays constant while the value text carries the selection', () => {
+      const r = render();
+      a11yAction(r, 'increment');
+      expect(plotNode(r).props.accessibilityLabel).toBe('Pot per game');
+      a11yAction(r, 'increment');
+      expect(plotNode(r).props.accessibilityLabel).toBe('Pot per game');
+    });
+    it('idle: no activate action and no hint', () => {
+      const p = plotNode(render()).props;
+      expect((p.accessibilityActions as { name: string }[]).map((a) => a.name)).not.toContain('activate');
+      expect(p.accessibilityHint).toBeUndefined();
+    });
+    it('selected: activate opens the selected game and a hint is set', () => {
+      const onViewGame = jest.fn();
+      const r = render(undefined, onViewGame);
+      a11yAction(r, 'increment');
+      const p = plotNode(r).props;
+      expect((p.accessibilityActions as { name: string }[]).map((a) => a.name)).toContain('activate');
+      expect(p.accessibilityHint).toBe('Double-tap to view this game');
+      act(() => {
+        p.onAccessibilityAction({ nativeEvent: { actionName: 'activate' } });
+      });
+      expect(onViewGame).toHaveBeenCalledTimes(1);
+      expect(onViewGame).toHaveBeenCalledWith('g0');
+    });
     it('a range change after a selection returns to the summary label', () => {
       const r = render();
       a11yAction(r, 'increment');
       act(() => {
         rangeButtons(r)[0].props.onPress();
       });
-      expect(plotLabel(r).startsWith('Pot per game, ')).toBe(true);
+      expect(plotLabel(r).startsWith('3 games, ')).toBe(true);
     });
   });
 

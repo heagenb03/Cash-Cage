@@ -639,7 +639,7 @@ setSettlementResult(cachedResult);
           <View style={styles.titleColumn}>
             <Text style={styles.gameTitle}>{game.name}</Text>
             <Text style={styles.gameDate}>
-              {new Date(game.date).toLocaleDateString()}
+              {new Date(game.date).toLocaleDateString('en-US')}
             </Text>
           </View>
           <TouchableOpacity

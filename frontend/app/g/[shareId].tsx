@@ -220,7 +220,7 @@ export default function SharedGameScreen() {
             is one screen-reader announcement instead of two fragments. */}
         <Text style={styles.gameMeta}>
           {[
-            new Date(snapshot.date).toLocaleDateString(),
+            new Date(snapshot.date).toLocaleDateString('en-US'),
             sharedAt && sharedAt.getTime() > 0 ? formatSharedAgo(sharedAt, new Date()) : null,
           ]
             .filter(Boolean)

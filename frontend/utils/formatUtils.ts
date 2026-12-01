@@ -13,10 +13,10 @@ export const formatStatNumber = (value: number): string => {
   return value.toFixed(0);
 };
 
-/** Format a date as "Mon YYYY" (e.g., "Jan 2026"). Pass locale from CurrencyContext for locale-aware output. */
-export const formatMonthYear = (date: Date, locale = 'en-US'): string => {
+/** Format a date as "Mon YYYY" (e.g., "Jan 2026"). Always en-US. */
+export const formatMonthYear = (date: Date): string => {
   if (isNaN(date.getTime())) return '';
-  return date.toLocaleDateString(locale, { month: 'short', year: 'numeric' });
+  return date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
 };
 
 /**

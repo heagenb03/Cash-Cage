@@ -23,9 +23,12 @@ jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => {
     default: R.forwardRef(({ children }: any, _ref: any) => R.createElement(R.Fragment, null, children)),
   };
 });
+// GameCard formats with formattersFor(gameCurrencyCode(game, currency)). The unstamped-game tests set the
+// account to GBP so they prove an unstamped game follows the account, not the USD default.
+let mockAccountCurrency = 'USD';
 jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => ({
-    currency: 'USD',
+    currency: mockAccountCurrency,
     formatAmount: (n: number) =>
       '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
   }),
@@ -141,14 +144,21 @@ describe('GameCard (design C)', () => {
     expect(label.endsWith(pot)).toBe(true);
   });
 
+  afterEach(() => {
+    mockAccountCurrency = 'USD';
+  });
+
   it('an unstamped game uses the account currency', () => {
+    mockAccountCurrency = 'GBP';
     const pot = texts(render(makeGame(2, [100, 50]))).find((t) => t.includes('150'))!;
-    expect(pot).toContain('$');
+    expect(pot).toContain('£');
+    expect(pot).not.toContain('$');
   });
 
   it('an unsupported stamp falls back without throwing', () => {
     const g = { ...makeGame(2, [100, 50]), currency: 'XYZ' } as unknown as Game;
+    mockAccountCurrency = 'GBP';
     const pot = texts(render(g)).find((t) => t.includes('150'))!;
-    expect(pot).toContain('$');
+    expect(pot).toContain('£');
   });
 });
