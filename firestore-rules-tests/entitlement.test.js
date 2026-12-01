@@ -119,6 +119,11 @@ test('webhookPreflight', async (t) => {
     assert.deepEqual(webhookPreflight('nope', 'secret', { event: {} }), unauthorized);
     assert.deepEqual(webhookPreflight(undefined, 'secret', { event: {} }), unauthorized);
   });
+  await t.test('401 on same-length wrong token, longer header, multibyte same string length', () => {
+    assert.deepEqual(webhookPreflight('secrex', 'secret', { event: {} }), unauthorized);
+    assert.deepEqual(webhookPreflight('secretX', 'secret', { event: {} }), unauthorized);
+    assert.deepEqual(webhookPreflight('secreé', 'secret', { event: {} }), unauthorized);
+  });
   await t.test('400 without event', () => {
     for (const body of [undefined, null, {}]) {
       assert.deepEqual(webhookPreflight('secret', 'secret', body), {

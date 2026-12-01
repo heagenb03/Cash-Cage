@@ -4,6 +4,8 @@
  * absent for lifetime) and an optional `grace_period_expires_date`.
  */
 
+import {timingSafeEqual} from 'crypto';
+
 function isFuture(value: unknown, now: Date): boolean {
   if (typeof value !== 'string') return false;
   const ms = Date.parse(value);
@@ -101,6 +103,13 @@ export type WebhookPreflight =
   | {ok: true; id: string; eventType: string}
   | {ok: false; status: number; body: {error: string} | Record<string, string>; warn?: string};
 
+/** Constant-time compare of the raw header value with the token (byte-wise). */
+function tokenMatches(header: string, token: string): boolean {
+  const a = Buffer.from(header);
+  const b = Buffer.from(token);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
 /**
  * Every decision the webhook makes before touching RevenueCat or Firestore, in
  * the handler's order: token (401), event present (400), app_user_id.
@@ -110,7 +119,7 @@ export function webhookPreflight(
   expectedToken: string | undefined,
   body: unknown,
 ): WebhookPreflight {
-  if (!expectedToken || !authHeader || authHeader !== expectedToken) {
+  if (!expectedToken || !authHeader || !tokenMatches(authHeader, expectedToken)) {
     return {
       ok: false,
       status: 401,
