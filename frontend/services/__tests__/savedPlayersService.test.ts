@@ -364,6 +364,32 @@ describe('hasMergedRemote', () => {
     expect(onRemote).not.toHaveBeenCalled();
     expect(hasMergedRemote('u1')).toBe(false);
   });
+
+  it('writes and pushes nothing when the abort lands while the merge waits in the queue', async () => {
+    const controller = new AbortController();
+    let release!: () => void;
+    (fetchSavedPlayersFromFirestore as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          release = () => resolve(remoteDoc([{ id: 'sp_carol', name: 'Carol', updatedAt: 9 }]));
+        }),
+    );
+    const onRemote = jest.fn();
+    await loadSavedPlayers('u1', onRemote, controller.signal);
+    // Hold the queue with another write; the abort lands while it is under way.
+    (AsyncStorage.setItem as jest.Mock).mockImplementationOnce(async () => {
+      controller.abort();
+    });
+    const busy = savePlayer('u1', 'Busy');
+    release();
+    await busy;
+    (saveSavedPlayersToFirestore as jest.Mock).mockClear();
+    await settle();
+    await settle();
+    expect(await getSavedPlayerNames('u1')).not.toContain('Carol');
+    expect(onRemote).not.toHaveBeenCalled();
+    expect(saveSavedPlayersToFirestore).not.toHaveBeenCalled();
+  });
 });
 
 describe('loadSavedPlayers push skip (#10)', () => {

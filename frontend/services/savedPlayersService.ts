@@ -565,6 +565,8 @@ export async function loadSavedPlayers(
         const remote = normalize(remoteDoc.players);
         if (signal?.aborted) return;
         const merged = await enqueue(async () => {
+          // An abort can land while this waits in the queue: write nothing then.
+          if (signal?.aborted) return null;
           const cur = await readLocal(uid);
           // Merge tombstones from both sides so a delete on either device propagates and
           // is honored here — otherwise a stale remote copy of a just-deleted entry would
@@ -580,11 +582,11 @@ export async function loadSavedPlayers(
           await writeTombstones(uid, prunedTombstones);
           return { players: m, tombstones: prunedTombstones };
         });
+        if (!merged || signal?.aborted) return;
         // Skip the write when the merge changed nothing: every launch used to rewrite the doc.
         if (!remoteMatches(remoteDoc, merged.players, merged.tombstones)) {
           pushRemote(uid, merged.players, merged.tombstones);
         }
-        if (signal?.aborted) return;
         mergedRemoteUids.add(uid);
         onRemoteUpdate?.(merged.players);
       } catch (err) {
