@@ -206,9 +206,9 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
           )}
         </View>
       </GestureDetector>
-      {rows.length > 1 && (
-        <View style={styles.rangeRow} testID="pot-range-row">
-          {CHART_RANGES.map((r) => {
+      <View style={styles.rangeRow} testID="pot-range-row">
+        {rows.length > 1 ? (
+          CHART_RANGES.map((r) => {
             const disabled = windowRows(rows, r, clock).length === 0;
             const active = r === effectiveRange;
             return (
@@ -225,9 +225,16 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
                 </Text>
               </Pressable>
             );
-          })}
-        </View>
-      )}
+          })
+        ) : (
+          // One game: no range to pick, but keep the row's height so the tiles below don't jump.
+          <View
+            style={[styles.rangeBtn, styles.rangeBtnBlank]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
+        )}
+      </View>
     </View>
   );
 }

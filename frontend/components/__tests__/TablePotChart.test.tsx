@@ -160,6 +160,7 @@ describe('TablePotChart', () => {
     const r = render([row(0, 150)]);
     expect(bars(r)).toHaveLength(1);
     expect(buttons(r)).toHaveLength(0);
+    expect(r.root.findAll((n: any) => n.props.testID === 'pot-range-row').length).toBeGreaterThan(0);
     expect(all(r).some((t) => t.startsWith('avg'))).toBe(false);
     expect(r.root.findAllByType('Line' as any)).toHaveLength(0);
     expect(caption(r)).toBe('1 game · Jan 10, 2025');
@@ -448,6 +449,27 @@ describe('TablePotChart', () => {
       expect(has(r, '—')).toBe(true);
       expect(has(r, 'tracked')).toBe(true);
       expect(bars(r)).toHaveLength(0);
+    });
+
+    it('one-game chart reserves the range row with the placeholder spacer, hidden from screen readers', () => {
+      const p = renderPlaceholder(WIDTH);
+      const c = render([row(0, 150)]);
+      const rowOf = (r: ReactTestRenderer) => r.root.findAll((n: any) => n.props.testID === 'pot-range-row')[0];
+      const spacerOf = (r: ReactTestRenderer) =>
+        rowOf(r).findAll((n: any) => StyleSheet.flatten(n.props.style)?.minHeight === 44)[0];
+      const spacer = spacerOf(c);
+      expect(StyleSheet.flatten(spacer.props.style)).toEqual(StyleSheet.flatten(spacerOf(p).props.style));
+      expect(spacer.props.accessibilityElementsHidden).toBe(true);
+      expect(spacer.props.importantForAccessibility).toBe('no-hide-descendants');
+      expect(c.root.findAllByType(Pressable)).toHaveLength(0);
+    });
+
+    it('placeholder and one-game chart share the frame styles', () => {
+      const p = renderPlaceholder(WIDTH);
+      const c = render([row(0, 150)]);
+      for (const id of ['pot-head', 'pot-caption', 'pot-plot', 'pot-range-row']) {
+        expect(flat(p, id)).toEqual(flat(c, id));
+      }
     });
 
     it('placeholder and chart share the frame styles', () => {
