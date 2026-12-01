@@ -111,6 +111,23 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
   const gamesLabel = `${n} ${n === 1 ? 'game' : 'games'}`;
   const a11y = `Pot per game, ${gamesLabel}, ${windowSpanSpoken(win)}, total ${formatAmount(total)}, average ${formatAmount(avg)}`;
 
+  const plotLabel = row
+    ? `${formatShortDate(row.date)}, ${row.name}, pot ${formatAmount(row.pot)}, ${row.players} ${row.players === 1 ? 'player' : 'players'}, game ${selIndex + 1} of ${n}`
+    : a11y;
+
+  // Screen-reader stepping: idle increment starts at the oldest game, idle decrement at the newest.
+  const onA11yAction = (e: { nativeEvent: { actionName: string } }) => {
+    const name = e.nativeEvent.actionName;
+    if (n === 0 || (name !== 'increment' && name !== 'decrement')) return;
+    const next =
+      selIndex < 0
+        ? name === 'increment'
+          ? 0
+          : n - 1
+        : Math.min(Math.max(selIndex + (name === 'increment' ? 1 : -1), 0), n - 1);
+    apply(win[next].gameId);
+  };
+
   const changeRange = (r: ChartRange) => {
     apply(null);
     setRange(r);
@@ -149,7 +166,10 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
           testID="pot-plot"
           style={[styles.plot, { width }]}
           accessible
-          accessibilityLabel={a11y}
+          accessibilityLabel={plotLabel}
+          accessibilityRole="adjustable"
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+          onAccessibilityAction={onA11yAction}
         >
           <Svg width={width} height={PLOT_HEIGHT}>
             {win.map((r, i) => {

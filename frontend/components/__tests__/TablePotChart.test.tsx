@@ -117,10 +117,12 @@ const tapAt = (x: number) =>
   act(() => {
     mockRec.tap.cb.onEnd({ x });
   });
-const plotNode = (r: ReactTestRenderer) =>
-  r.root.findAll(
-    (n: any) => typeof n.props.accessibilityLabel === 'string' && n.props.accessibilityLabel.startsWith('Pot per game'),
-  )[0];
+const plotNode = (r: ReactTestRenderer) => r.root.findAll((n: any) => n.props.testID === 'pot-plot')[0];
+const a11yAction = (r: ReactTestRenderer, actionName: 'increment' | 'decrement') =>
+  act(() => {
+    plotNode(r).props.onAccessibilityAction({ nativeEvent: { actionName } });
+  });
+const plotLabel = (r: ReactTestRenderer): string => plotNode(r).props.accessibilityLabel;
 
 describe('TablePotChart', () => {
   afterEach(() => {
@@ -357,7 +359,52 @@ describe('TablePotChart', () => {
       'Pot per game, 3 games, from Jan 2025 to Mar 2025, total $600, average $200',
     );
   });
-describe('bar width cap', () => {
+
+  describe('screen reader stepping', () => {
+    const date1 = 'Jan 10, 2025';
+    it('plot is adjustable with increment and decrement actions', () => {
+      const p = plotNode(render()).props;
+      expect(p.accessibilityRole ?? p.role).toBe('adjustable');
+      const names = (p.accessibilityActions as { name: string }[]).map((a) => a.name);
+      expect(names).toEqual(expect.arrayContaining(['increment', 'decrement']));
+    });
+    it('increment from idle selects the oldest game and shows View', () => {
+      const r = render();
+      a11yAction(r, 'increment');
+      const l = plotLabel(r);
+      expect(l.startsWith(`${date1}, Game 1, pot `)).toBe(true);
+      expect(l.endsWith('game 1 of 3')).toBe(true);
+      expect(l).toContain('5 players');
+      expect(viewBtn(r).props.accessibilityLabel).toBe('View Game 1');
+    });
+    it('increment stays on the last game at the end', () => {
+      const r = render();
+      for (let i = 0; i < 4; i++) a11yAction(r, 'increment');
+      expect(plotLabel(r).endsWith('game 3 of 3')).toBe(true);
+    });
+    it('decrement from idle selects the newest; repeated decrement stops at the first', () => {
+      const r = render();
+      a11yAction(r, 'decrement');
+      expect(plotLabel(r).endsWith('game 3 of 3')).toBe(true);
+      for (let i = 0; i < 4; i++) a11yAction(r, 'decrement');
+      expect(plotLabel(r).endsWith('game 1 of 3')).toBe(true);
+    });
+    it('"1 player" is singular in the spoken label', () => {
+      const r = render([row(0, 100, 1), row(1, 200, 3)]);
+      a11yAction(r, 'increment');
+      expect(plotLabel(r)).toContain(', 1 player, game 1 of 2');
+    });
+    it('a range change after a selection returns to the summary label', () => {
+      const r = render();
+      a11yAction(r, 'increment');
+      act(() => {
+        rangeButtons(r)[0].props.onPress();
+      });
+      expect(plotLabel(r).startsWith('Pot per game, ')).toBe(true);
+    });
+  });
+
+  describe('bar width cap', () => {
     const W = 335;
     const plot = W - PAD * 2;
     it('n=1 bar is capped at 28', () => {
