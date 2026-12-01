@@ -198,5 +198,18 @@ describe('PlayedGameScreen', () => {
       expect(empty[0].props.label).toBe('Loading game');
       expect(mockGoBack).not.toHaveBeenCalled();
     });
+
+    it("another account's games loaded (A then B): loading, no lock, no summary, no goBack", () => {
+      mockLoadedUid = 'A';
+      mockParams = { gameId: 'g10' };
+      const r = render();
+      const empty = r.root.findAllByType('empty-stub' as any);
+      expect(empty).toHaveLength(1);
+      expect(empty[0].props.label).toBe('Loading game');
+      expect(JSON.stringify(r.toJSON())).not.toContain('lock-closed-outline');
+      expect(r.root.findAllByType('summary-stub' as any)).toHaveLength(0);
+      expect(r.root.findAllByType('button-stub' as any)).toHaveLength(0);
+      expect(mockGoBack).not.toHaveBeenCalled();
+    });
   });
 });
