@@ -8,6 +8,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Game } from '@/types/game';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { calculateBuyinTotal } from '@/utils/gamePot';
+import { formattersFor, gameCurrencyCode } from '@/utils/gameCurrency';
 
 interface GameCardProps {
   game: Game;
@@ -28,7 +29,8 @@ function formatDate(date: Date): string {
 
 const GameCard: React.FC<GameCardProps> = ({ game, onPress, onDelete, isCompleted = false, reduceMotion, entryIndex }) => {
   const swipeableRef = useRef<SwipeableMethods>(null);
-  const { formatAmount } = useCurrency();
+  const { currency } = useCurrency();
+  const { formatAmount } = formattersFor(gameCurrencyCode(game, currency));
   const scaleAnim = useRef(new Animated.Value(1)).current;
   // Capture whether this card should animate at mount time — prevents opacity
   // from dropping to 0 if entryIndex changes due to sibling deletion.

@@ -25,6 +25,7 @@ jest.mock('react-native-gesture-handler/ReanimatedSwipeable', () => {
 });
 jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => ({
+    currency: 'USD',
     formatAmount: (n: number) =>
       '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
   }),
@@ -128,5 +129,26 @@ describe('GameCard (design C)', () => {
   it('completed card keeps the checkmark', () => {
     const r = render(POT_GAME, true);
     expect(r.root.findAll((n: any) => n.type === ('Ionicons' as any) && n.props.name === 'checkmark-circle')).toHaveLength(1);
+  });
+
+  it('formats the pot in the game own currency', () => {
+    const g = { ...makeGame(2, [100, 50]), currency: 'EUR' } as Game;
+    const r = render(g);
+    const pot = texts(r).find((t) => t.includes('150'))!;
+    expect(pot).toContain('€');
+    expect(pot).not.toContain('$');
+    const label = labels(r).find((l) => l.startsWith('Untitled Game'))!;
+    expect(label.endsWith(pot)).toBe(true);
+  });
+
+  it('an unstamped game uses the account currency', () => {
+    const pot = texts(render(makeGame(2, [100, 50]))).find((t) => t.includes('150'))!;
+    expect(pot).toContain('$');
+  });
+
+  it('an unsupported stamp falls back without throwing', () => {
+    const g = { ...makeGame(2, [100, 50]), currency: 'XYZ' } as unknown as Game;
+    const pot = texts(render(g)).find((t) => t.includes('150'))!;
+    expect(pot).toContain('$');
   });
 });
