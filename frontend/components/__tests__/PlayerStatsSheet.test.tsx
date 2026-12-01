@@ -103,6 +103,13 @@ const streakOf = (kind: 'up' | 'down', length: number) => ({ kind, length, endIn
 const textNode = (r: ReactTestRenderer, value: string) =>
   r.root.findAllByType(ThemedText).filter((n: any) => n.props.children === value)[0];
 
+/** The nearest ancestor of the name Text with a bottom border (the header View). */
+const headerOf = (r: ReactTestRenderer): any => {
+  let n: any = (textNode(r, 'Alex') as any).parent;
+  while (n && !StyleSheet.flatten(n.props.style)?.borderBottomWidth) n = n.parent;
+  return n;
+};
+
 /** Texts inside the tile or card whose label Text reads `label`, in render order. */
 const blockTexts = (r: ReactTestRenderer, label: string): string[] => {
   const block = (textNode(r, label) as any).parent;
@@ -125,35 +132,26 @@ describe('PlayerStatsSheet', () => {
     expect(st.marginBottom).toBe(2);
   });
 
-  it('subline reads "9 games · since Oct 2026" under the name', async () => {
+  it('has no "since" subline, and the name is followed by a hairline header View', async () => {
     const stats = {
       ...base,
       rows: [row('a', 'A', new Date(2026, 9, 1), 10), row('b', 'B', new Date(2026, 9, 8), -5)],
     };
-    const all = texts((await render(stats)).toJSON());
-    const i = all.indexOf('9 games · since Oct 2026');
-    expect(i).toBe(all.indexOf('Alex') + 1);
-    const st = StyleSheet.flatten(textNode(await render(stats), '9 games · since Oct 2026').props.style);
-    expect(st.fontSize).toBe(13);
-    expect(st.marginBottom).toBe(20);
+    const r = await render(stats);
+    expect(texts(r.toJSON()).some((t) => t.includes(' · since '))).toBe(false);
+    const header = headerOf(r);
+    const st = StyleSheet.flatten(header.props.style);
+    expect(st.borderBottomWidth).toBe(StyleSheet.hairlineWidth);
+    expect(st.borderBottomColor).toBe('rgba(176,114,187,0.35)');
+    expect(st.paddingBottom).toBe(12);
+    expect(st.backgroundColor).toBe('transparent');
   });
 
-  it('subline month is en-US under a de-DE currency locale', async () => {
-    mockLocale = 'de-DE';
-    try {
-      const stats = { ...base, rows: [row('a', 'A', new Date(2026, 9, 1), 10)] };
-      const joined = texts((await render(stats)).toJSON()).join('|');
-      expect(joined).toContain('since Oct 2026');
-      expect(joined).not.toContain('Okt');
-    } finally {
-      mockLocale = 'en-US';
-    }
-  });
-
-  it('one game reads "1 game · since …"', async () => {
-    const stats = { ...base, games: 1, rows: [row('a', 'A', new Date(2026, 9, 1), 10)] };
-    const all = texts((await render(stats)).toJSON());
-    expect(all).toContain('1 game · since Oct 2026');
+  it('a player with no games still renders the name, the hairline header and the empty note', async () => {
+    const r = await render({ ...base, games: 0, rows: [] });
+    const header = headerOf(r);
+    expect(StyleSheet.flatten(header.props.style).borderBottomWidth).toBe(StyleSheet.hairlineWidth);
+    expect(texts(r.toJSON())).toContain('No completed games yet');
   });
 
   it('three tiles: WIN RATE 56%, STREAK W3 green, AVG NIGHT +$28 green', async () => {

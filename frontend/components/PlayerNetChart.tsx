@@ -143,7 +143,10 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
             <Text style={styles.readoutAmount}>{signed(row.net)}</Text>
           </>
         ) : (
-          <Text style={styles.caption}>{windowSpanCaption(win)}</Text>
+          <>
+            <Text style={[styles.caption, { flex: 1 }]}>{windowSpanCaption(win)}</Text>
+            <Text style={styles.caption}>{`${n} ${n === 1 ? 'game' : 'games'}`}</Text>
+          </>
         )}
       </View>
       <View style={styles.chartRow}>

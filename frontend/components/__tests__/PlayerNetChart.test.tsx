@@ -118,6 +118,10 @@ const readout = (r: ReactTestRenderer): string =>
     .findAllByType(Text)
     .map((t) => t.props.children)
     .join('');
+const readoutParts = (r: ReactTestRenderer): string[] =>
+  readoutBox(r)
+    .findAllByType(Text)
+    .map((t) => t.props.children);
 const readoutBox = (r: ReactTestRenderer) =>
   r.root.findAll((n: any) => n.props.testID === 'net-readout')[0];
 const buttons = (r: ReactTestRenderer) => r.root.findAllByType(Pressable);
@@ -199,7 +203,7 @@ describe('PlayerNetChart', () => {
     tapAt(gameX(4, INNER, 12));
     expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
     tapAt(gameX(9, INNER, 12));
-    expect(readout(r)).toBe('Oct 2024 – Sep 2025');
+    expect(readoutParts(r)).toEqual(['Oct 2024 – Sep 2025', '12 games']);
     expect(has(r, '+$59')).toBe(true);
   });
 
@@ -225,19 +229,53 @@ describe('PlayerNetChart', () => {
 
   it('idle, the readout row shows the range caption; selecting a game replaces it', () => {
     const r = render();
-    expect(readout(r)).toBe('Oct 2024 – Sep 2025');
+    expect(readoutParts(r)).toEqual(['Oct 2024 – Sep 2025', '12 games']);
     tapAt(gameX(4, INNER, 12));
     expect(readout(r)).toBe('Feb 14, 2025 · Game 5+$15');
+    expect(readoutParts(r).some((t) => /games?$/.test(t))).toBe(false);
     expect(all(r).filter((t) => t === 'Oct 2024 – Sep 2025')).toHaveLength(0);
   });
 
   it('idle readout follows a range change', () => {
     const r = render();
-    expect(readout(r)).toBe('Oct 2024 – Sep 2025');
+    expect(readoutParts(r)).toEqual(['Oct 2024 – Sep 2025', '12 games']);
     act(() => {
       buttons(r)[0].props.onPress();
     });
-    expect(readout(r)).toBe('Dec 2024 – Sep 2025');
+    expect(readoutParts(r)).toEqual(['Dec 2024 – Sep 2025', '10 games']);
+  });
+
+  it('the idle count sits right of a flexing caption, both in the caption style', () => {
+    const parts = readoutBox(render()).findAllByType(Text);
+    const [cap, count] = parts.map((t) => StyleSheet.flatten(t.props.style));
+    expect(cap.flex).toBe(1);
+    expect(count.fontSize).toBe(cap.fontSize);
+    expect(count.color).toBe(cap.color);
+  });
+
+  it('a window count is singular for one game and plural otherwise', () => {
+    const r = render(rows12.slice(0, 2));
+    act(() => {
+      buttons(r)[0].props.onPress();
+    });
+    expect(readoutParts(r)[1]).toBe('2 games');
+    expect(readoutParts(render([rows12[0]]))[1]).toBe('1 game');
+  });
+
+  it('after the All fallback the count matches the fallback window, not the pressed button', () => {
+    let r!: ReactTestRenderer;
+    const two = rows12.slice(0, 11);
+    act(() => {
+      r = TestRenderer.create(<PlayerNetChart rows={two} width={WIDTH} now={NOW} />);
+    });
+    act(() => {
+      buttons(r)[1].props.onPress(); // 1 year
+    });
+    const old = rows12.slice(0, 3).map((row, i) => ({ ...row, date: new Date(2015, i, 14) }));
+    act(() => {
+      r.update(<PlayerNetChart rows={old} width={WIDTH} now={NOW} />);
+    });
+    expect(readoutParts(r)).toEqual(['Jan 2015 – Mar 2015', '3 games']);
   });
 
   it('selected readout has no separator before the amount', () => {

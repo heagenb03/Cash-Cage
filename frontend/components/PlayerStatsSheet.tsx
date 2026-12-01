@@ -20,7 +20,6 @@ import { isStatLocked, StatId } from '@/utils/statGate';
 import { outcomeOf, PlayerGameRow, PlayerStats, Streak } from '@/utils/tableStats';
 import {
   formatDayRange,
-  formatMonthYear,
   formatShortDate,
   netBalanceDisplay,
 } from '@/utils/formatUtils';
@@ -97,12 +96,6 @@ export default function PlayerStatsSheet({
   const played = !!stats && stats.games > 0;
   const rowsNewestFirst = stats ? [...stats.rows].reverse() : [];
   const streak = stats?.currentStreak ?? null;
-  const first = stats?.rows[0];
-  const subline = stats
-    ? `${stats.games} ${stats.games === 1 ? 'game' : 'games'}${
-        first ? ` · since ${formatMonthYear(first.date)}` : ''
-      }`
-    : '';
   const hotStreak = stats?.longestWinStreak ?? null;
   const coldStreak = stats?.longestLossStreak ?? null;
 
@@ -130,16 +123,16 @@ export default function PlayerStatsSheet({
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.content}
             >
-              <Text style={styles.name} numberOfLines={1}>
-                {name}
-              </Text>
+              <View style={styles.header}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {name}
+                </Text>
+              </View>
 
               {!played || !stats ? (
                 <Text style={styles.empty}>No completed games yet</Text>
               ) : (
                 <>
-                  <Text style={styles.subline}>{subline}</Text>
-
                   {show('sheet.chart') && (
                     <PlayerNetChart rows={stats.rows} width={Math.max(0, width - H_PAD * 2 - SHEET_BORDER * 2)} />
                   )}
@@ -291,7 +284,13 @@ const styles = StyleSheet.create({
     marginBottom: 2,
     backgroundColor: 'transparent',
   },
-  subline: { fontSize: 13, color: MUTED, marginBottom: 20, backgroundColor: 'transparent' },
+  header: {
+    paddingBottom: 12,
+    marginBottom: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(176,114,187,0.35)',
+    backgroundColor: 'transparent',
+  },
   tiles: { marginTop: 16, backgroundColor: 'transparent' },
   section: { marginTop: 24, backgroundColor: 'transparent' },
   historyRow: {
