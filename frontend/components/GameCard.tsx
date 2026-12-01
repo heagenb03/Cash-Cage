@@ -146,7 +146,8 @@ const GameCard: React.FC<GameCardProps> = ({ game, onPress, onDelete, isComplete
           <RNView style={styles.cardRow}>
             <RNView style={styles.leftCol}>
               <RNView style={styles.gameCardHeader}>
-                <Text style={styles.gameCardTitle} numberOfLines={1}>{game.name}</Text>              </RNView>
+                <Text style={styles.gameCardTitle} numberOfLines={1}>{game.name}</Text>
+              </RNView>
               <Text style={styles.metaLine} numberOfLines={1}>{metaLine}</Text>
             </RNView>
             {/* The pot never shrinks or wraps; the name gives way instead (bug-501). */}

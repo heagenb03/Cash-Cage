@@ -129,6 +129,19 @@ describe('GameCard (design C)', () => {
     expect(labels(render(POT_GAME))).toContain('Untitled Game, Aug 6, 2026, 12 players, pot $5,110.00');
   });
 
+  it('no View holds a raw text string (native throws "Text strings must be rendered within a <Text>")', () => {
+    // react-native-web renders View as a div, which accepts text, so this has to be checked on the element tree.
+    const { View: RNView } = require('react-native');
+    for (const completed of [true, false]) {
+      const views = render(POT_GAME, completed).root.findAll((n: any) => n.type === RNView);
+      expect(views.length).toBeGreaterThan(0);
+      for (const v of views) {
+        const kids = React.Children.toArray(v.props.children);
+        expect(kids.filter((k) => typeof k === 'string' || typeof k === 'number')).toEqual([]);
+      }
+    }
+  });
+
   it('no card shows a checkmark, completed or active', () => {
     const isCheck = (n: any) => n.type === ('Ionicons' as any) && n.props.name === 'checkmark-circle';
     expect(render(POT_GAME, true).root.findAll(isCheck)).toHaveLength(0);
