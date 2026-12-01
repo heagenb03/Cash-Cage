@@ -328,4 +328,26 @@ describe('account deletion stops the user-doc listener', () => {
     });
     expect(createUserDocument).toHaveBeenCalledTimes(1);
   });
+
+  it('a sign-in after an unfinished deletion re-enables healing', async () => {
+    // runAccountDeletion's "cannot tell" outcome leaves the deletion flags set (no cancel).
+    const { createUserDocument } = require('@/services/firebaseService');
+    (createUserDocument as jest.Mock).mockClear();
+    await mount();
+    mockGetDoc.mockResolvedValue(existing({}));
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    act(() => {
+      seen!.beginAccountDeletion();
+    });
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    const cb = (mockOnSnapshotFn as jest.Mock).mock.calls.at(-1)![1];
+    await act(async () => {
+      cb({ exists: () => false, data: () => undefined, metadata: { fromCache: false } });
+    });
+    expect(createUserDocument).toHaveBeenCalledTimes(1);
+  });
 });
