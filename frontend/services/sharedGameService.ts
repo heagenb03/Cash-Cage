@@ -195,10 +195,11 @@ export async function publishSharedGame(params: {
   balances: PlayerBalance[];
   settlements: Settlement[];
   totalPot: number;
+  currency?: string;
 }): Promise<string> {
-  const { uid, game, balances, settlements, totalPot } = params;
+  const { uid, game, balances, settlements, totalPot, currency } = params;
 
-  const snapshot = buildSharedGameSnapshot({ game, balances, settlements, totalPot });
+  const snapshot = buildSharedGameSnapshot({ game, balances, settlements, totalPot, currency });
 
   // Reuse the existing id when there is one, so the link already in a group chat
   // gets refreshed instead of orphaned. doc() with no path segment mints a

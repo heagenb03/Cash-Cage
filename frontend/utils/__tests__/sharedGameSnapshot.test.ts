@@ -142,6 +142,28 @@ describe('buildSharedGameSnapshot — currency', () => {
     const game = makeGame({ currency: 'XYZ' });
     expect(buildSharedGameSnapshot({ game, ...inputs }).currency).toBe('USD');
   });
+
+  it('uses the currency param over an absent game stamp', () => {
+    const game = makeGame({ currency: undefined });
+    expect(buildSharedGameSnapshot({ game, ...inputs, currency: 'EUR' }).currency).toBe('EUR');
+  });
+
+  it('keeps the game stamp when the param is absent', () => {
+    const game = makeGame({ currency: 'GBP' });
+    expect(buildSharedGameSnapshot({ game, ...inputs }).currency).toBe('GBP');
+  });
+
+  it('falls back to the default for an unsupported param', () => {
+    const game = makeGame({ currency: undefined });
+    expect(buildSharedGameSnapshot({ game, ...inputs, currency: 'XYZ' }).currency).toBe('USD');
+  });
+
+  it('never writes the param onto the input game', () => {
+    const game = makeGame();
+    delete (game as { currency?: string }).currency;
+    buildSharedGameSnapshot({ game, ...inputs, currency: 'EUR' });
+    expect('currency' in game).toBe(false);
+  });
 });
 
 describe('paymentMapFromSnapshot', () => {

@@ -62,6 +62,8 @@ export function buildSharedGameSnapshot(params: {
   balances: PlayerBalance[];
   settlements: Settlement[];
   totalPot: number;
+  /** The game's display currency when the game itself is unstamped. Never written onto `game`. */
+  currency?: string;
 }): SharedGameSnapshot {
   const { game, balances, settlements, totalPot } = params;
 
@@ -97,7 +99,7 @@ export function buildSharedGameSnapshot(params: {
     // Copy, not alias: game.date is a mutable Date reference. "Frozen" below
     // has to be literally true — see the module docstring.
     date: new Date(game.date.getTime()),
-    currency: resolveCurrency(game.currency),
+    currency: resolveCurrency(params.currency ?? game.currency),
     settlementMode: bankerPlayer ? 'banker' : 'optimal',
     ...(bankerPlayer
       ? { bankerName: bankerPlayer.name, bankerPlayerId: bankerPlayer.id }

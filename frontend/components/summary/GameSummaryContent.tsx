@@ -14,7 +14,7 @@ import { reverseProfileStats } from '@/services/firebaseService';
 import { getSettlements, calculateBankerSettlements, SOLVER_TIMEOUT_SENTINEL } from '@/services/settlementService';
 import { Game, PlayerBalance, SettlementResult } from '@/types/game';
 import { groupSettlementsByRecipient } from '@/utils/settlementUtils';
-import { useCurrency } from '@/contexts/CurrencyContext';
+import { GameCurrencyScope, useCurrency } from '@/contexts/CurrencyContext';
 import Button from '@/components/Button';
 import { Ionicons } from '@expo/vector-icons';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
@@ -133,7 +133,18 @@ interface GameSummaryContentProps {
   allowReopen: boolean;
 }
 
-export default function GameSummaryContent({ game, allowReopen }: GameSummaryContentProps) {
+// The default export only installs the game's currency scope. It must not call
+// useCurrency() itself: a hook in the component that renders the scope reads the
+// ACCOUNT currency. The body below reads the game's.
+export default function GameSummaryContent(props: GameSummaryContentProps) {
+  return (
+    <GameCurrencyScope game={props.game}>
+      <GameSummaryContentBody {...props} />
+    </GameCurrencyScope>
+  );
+}
+
+function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) {
   const { updateGame } = useGame();
   const { user } = useAuth();
   const router = useRouter();
@@ -518,6 +529,7 @@ setSettlementResult(cachedResult);
         balances: summary.balances,
         settlements: settlementsToDisplay,
         totalPot: summary.totalPot,
+        currency,
       });
       // If the timeout below wins the race, this promise is still running.
       // Swallow whatever it eventually does — nothing else is awaiting it by

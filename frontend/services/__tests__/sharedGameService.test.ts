@@ -356,6 +356,13 @@ describe('publishSharedGame', () => {
     expect(body.ownerUid).toBe('u1');
   });
 
+  it('writes the currency param into the snapshot for an unstamped game', async () => {
+    const unstamped: Game = { ...game };
+    delete (unstamped as { currency?: string }).currency;
+    await publishSharedGame({ ...params, game: unstamped, currency: 'EUR' });
+    expect(mockSetDoc.mock.calls[0][1].snapshot.currency).toBe('EUR');
+  });
+
   it('reuses game.shareId when present, so a re-share refreshes the existing doc', async () => {
     const existingId = 'existingShareId000001';
     const gameWithShareId: Game = { ...game, shareId: existingId };

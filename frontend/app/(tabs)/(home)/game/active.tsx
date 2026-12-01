@@ -37,7 +37,7 @@ import SettlementModePicker from '@/components/SettlementModePicker';
 import PaymentEditorModal from '@/components/PaymentEditorModal';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import { useAuth } from '@/contexts/AuthContext';
-import { useCurrency } from '@/contexts/CurrencyContext';
+import { GameCurrencyScope, useCurrency } from '@/contexts/CurrencyContext';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { EXACT_CASH_UNIT, resolveCashUnit } from '@/constants/CashUnits';
 import { computeRoundingDistortion, PlayerDistortion } from '@/utils/roundingUtils';
@@ -122,7 +122,17 @@ function SolvingOverlay() {
 const HELP_HINT_SEEN_KEY = 'help_hint_seen';
 const DEFAULT_GAME_NAME = 'Untitled Game';
 
+// Must not call useCurrency(): the scope below only affects descendants.
 export default function ActiveGameScreen() {
+  const { activeGame } = useGame();
+  return (
+    <GameCurrencyScope game={activeGame}>
+      <ActiveGameScreenBody />
+    </GameCurrencyScope>
+  );
+}
+
+function ActiveGameScreenBody() {
   const { activeGame, updateGame, setActiveGame, createGame } = useGame();
   const { user, isPro } = useAuth();
   // In-game offer only (Link / Not now), so the picker sheet is never opened from here.
