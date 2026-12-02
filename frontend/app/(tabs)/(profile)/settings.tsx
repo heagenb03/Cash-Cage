@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   ScrollView,
@@ -41,6 +41,9 @@ import { getTrialLabel } from '@/utils/trialUtils';
 import { runAccountDeletion } from '@/utils/accountDeletion';
 import { signOutBody } from '@/utils/signOutCopy';
 import { SyncService } from '@/services/syncService';
+import { getSavedPlayers } from '@/services/savedPlayersService';
+import { shareCsvFile } from '@/services/csvShareService';
+import { EXPORT_PAYWALL_MESSAGE, exportOutcomeAlert, performExport } from '@/utils/csvExport';
 import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { applyCurrencySelection, canChangeCurrency } from '@/utils/currencyChangeGate';
@@ -153,7 +156,7 @@ export default function SettingsScreen() {
   // ---------------------------------------------------------------------------
 
   const { currency, currencyReady, setCurrency, meta, formatAmount } = useCurrency();
-  const { stampCurrencyForChange, loading: gamesLoading, remoteSettled } = useGame();
+  const { games, stampCurrencyForChange, loading: gamesLoading, remoteSettled } = useGame();
   const currencyChangeReady = canChangeCurrency(gamesLoading, currencyReady, remoteSettled);
   const { defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, setDefaultCashUnit, setDefaultSettlementMode, setDefaultTolerance, setDefaultBuyIn } =
     useGameDefaults();
@@ -163,6 +166,36 @@ export default function SettingsScreen() {
   const [showTolerancePicker, setShowTolerancePicker] = useState(false);
 
   const [showPaywall, setShowPaywall] = useState(false);
+  const [paywallMessage, setPaywallMessage] = useState<string | undefined>(undefined);
+  const exportingRef = useRef(false);
+
+  const handleExportGames = async () => {
+    if (exportingRef.current) return;
+    exportingRef.current = true;
+    try {
+      const uid = user?.uid;
+      const outcome = await performExport({
+        isPro,
+        gamesLoading,
+        remoteSettled,
+        games,
+        accountCurrency: currency,
+        getSaved: async () => (uid ? getSavedPlayers(uid) : []),
+        share: shareCsvFile,
+        now: () => new Date(),
+        log: console.error,
+      });
+      if (outcome === 'paywall') {
+        setPaywallMessage(EXPORT_PAYWALL_MESSAGE);
+        setShowPaywall(true);
+        return;
+      }
+      const alertCopy = exportOutcomeAlert(outcome);
+      if (alertCopy) Alert.alert(alertCopy.title, alertCopy.message);
+    } finally {
+      exportingRef.current = false;
+    }
+  };
   const [activeModal, setActiveModal] = useState<ActiveModal>('none');
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState('');
@@ -547,7 +580,7 @@ export default function SettingsScreen() {
               /* Upgrade to Pro — opens RevenueCat paywall */
               <TouchableOpacity
                 style={styles.menuItem}
-                onPress={() => setShowPaywall(true)}
+                onPress={() => { setPaywallMessage(undefined); setShowPaywall(true); }}
                 activeOpacity={0.7}
               >
                 <View style={styles.menuItemLeft}>
@@ -689,6 +722,20 @@ export default function SettingsScreen() {
         <View style={styles.section}>
           <HudSectionHeader label="Other" centered={true} />
           <View style={styles.menuCard}>
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={handleExportGames}
+              activeOpacity={0.7}
+            >
+              <View style={styles.menuItemLeft}>
+                <Ionicons name="download-outline" size={24} color="#B072BB" />
+                <Text style={styles.menuItemLabel}>Export games (CSV)</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#666" />
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
             <TouchableOpacity
               style={styles.menuItem}
               onPress={() => router.push('/how-it-works' as any)}
@@ -987,6 +1034,7 @@ export default function SettingsScreen() {
       <PaywallModal
         visible={showPaywall}
         onClose={() => setShowPaywall(false)}
+        triggerMessage={paywallMessage}
       />
     </View>
   );

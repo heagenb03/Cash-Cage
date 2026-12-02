@@ -2,6 +2,7 @@ import type { Game } from '@/types/game';
 import {
   buildGamesCsv,
   csvFileName,
+  exportOutcomeAlert,
   performExport,
   type ExportDeps,
 } from '@/utils/csvExport';
@@ -84,5 +85,24 @@ describe('performExport', () => {
     await expect(performExport(deps)).resolves.toBe('failed');
     expect(deps.log).toHaveBeenCalledWith(err);
     expect(deps.share).not.toHaveBeenCalled();
+  });
+});
+
+describe('exportOutcomeAlert', () => {
+  it('returns the fixed copy per outcome and null for paywall/shared', () => {
+    expect(exportOutcomeAlert('paywall')).toBeNull();
+    expect(exportOutcomeAlert('shared')).toBeNull();
+    expect(exportOutcomeAlert('loading')).toEqual({
+      title: 'Games still loading',
+      message: 'Try again in a moment, once your games finish loading.',
+    });
+    expect(exportOutcomeAlert('empty')).toEqual({
+      title: 'Nothing to export',
+      message: 'No completed games to export.',
+    });
+    expect(exportOutcomeAlert('failed')).toEqual({
+      title: 'Export failed',
+      message: 'The file could not be created or shared. Please try again.',
+    });
   });
 });

@@ -106,3 +106,28 @@ export async function performExport(deps: ExportDeps): Promise<ExportOutcome> {
     return 'failed';
   }
 }
+
+export const EXPORT_PAYWALL_MESSAGE =
+  'Exporting your games to a spreadsheet is a Pro feature. Upgrade to export every game.';
+
+/** Alert copy for an export outcome; null when no alert is needed. */
+export function exportOutcomeAlert(
+  outcome: ExportOutcome,
+): { title: string; message: string } | null {
+  switch (outcome) {
+    case 'loading':
+      return {
+        title: 'Games still loading',
+        message: 'Try again in a moment, once your games finish loading.',
+      };
+    case 'empty':
+      return { title: 'Nothing to export', message: 'No completed games to export.' };
+    case 'failed':
+      return {
+        title: 'Export failed',
+        message: 'The file could not be created or shared. Please try again.',
+      };
+    default:
+      return null;
+  }
+}
