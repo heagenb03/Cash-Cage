@@ -520,15 +520,26 @@ describe('account layout', () => {
 
   it('tile values come from the fixture games', async () => {
     // 4 games in Jan 2026, 2 seats each, pot 50 each: 8 seats, 200 bought in.
-    mockGame.games = [1, 2, 3, 4].map((d) => alexGame(`g${d}`, d));
-    const now = new Date();
-    const months = now.getFullYear() * 12 + now.getMonth() - (2026 * 12 + 0) + 1;
-    const { createCurrencyFormatters } = require('@/utils/currencyFormat');
-    const r = await render();
-    const t = texts(r.toJSON());
-    expect(t[t.indexOf('AVG TABLE') + 1]).toBe('2.0');
-    expect(t[t.indexOf('AVG BUY-IN') + 1]).toBe(createCurrencyFormatters('USD').formatAmountCompact(25));
-    expect(t[t.indexOf('GAMES / MONTH') + 1]).toBe((Math.round((4 / months) * 10) / 10).toFixed(1));
+    // Clock pinned to Mar 2026 (Jan..Mar = 3 months): 4 games / 3 months = 1.3.
+    // Only Date is faked so async rendering keeps working.
+    jest.useFakeTimers({
+      now: new Date(2026, 2, 15),
+      doNotFake: [
+        'nextTick', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval',
+        'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame',
+        'requestIdleCallback', 'cancelIdleCallback', 'performance', 'hrtime', 'queueMicrotask',
+      ],
+    });
+    try {
+      mockGame.games = [1, 2, 3, 4].map((d) => alexGame(`g${d}`, d));
+      const r = await render();
+      const t = texts(r.toJSON());
+      expect(t[t.indexOf('AVG TABLE') + 1]).toBe('2.0');
+      expect(t[t.indexOf('AVG BUY-IN') + 1]).toBe('$25.00');
+      expect(t[t.indexOf('GAMES / MONTH') + 1]).toBe('1.3');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('all three tiles show a dash while not ready', async () => {
