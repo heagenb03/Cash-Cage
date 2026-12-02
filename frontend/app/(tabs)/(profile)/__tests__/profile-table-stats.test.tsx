@@ -310,7 +310,7 @@ describe('profile table stats', () => {
     expect(t).not.toContain('0');
     expect(t).not.toContain('$0');
     expect(t).not.toContain('$0.00');
-    expect(t.filter((s) => s === '—').length).toBeGreaterThanOrEqual(5);
+    expect(t.filter((s) => s === '—').length).toBeGreaterThanOrEqual(3);
   });
 
   it('getSavedPlayers rejection ends loading', async () => {
@@ -325,8 +325,7 @@ describe('profile table stats', () => {
     mockGame.games = Array.from({ length: 8 }, (_, i) => alexGame(`g${i}`, i + 1));
     const r = await render();
     const t = texts(r.toJSON());
-    const idx = t.indexOf('GAMES');
-    expect(t[idx + 1]).toBe('8');
+    expect(t[t.indexOf('AVG TABLE') + 1]).toBe('2.0');
     expect(t).not.toContain('17');
   });
 
@@ -363,12 +362,6 @@ describe('profile table stats', () => {
     expect(texts(r.toJSON()).join(' ')).toContain('2 games in EUR not included');
   });
 
-  it('shows other-currency tracked total on a second line without a hardcoded dollar', async () => {
-    mockGame.games = [alexGame('g1', 1), alexGame('e1', 2, 'EUR')];
-    const r = await render();
-    expect(texts(r.toJSON()).join(' ')).toMatch(/\+ .*€/);
-  });
-
   it('deleting a saved player removes them but keeps host totals', async () => {
     mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)];
     const r = await render();
@@ -381,7 +374,7 @@ describe('profile table stats', () => {
     const t = texts(r2.toJSON());
     expect(t).not.toContain('Sam');
     expect(t).toContain('Alex');
-    expect(t[t.indexOf('GAMES') + 1]).toBe('2');
+    expect(t[t.indexOf('AVG TABLE') + 1]).toBe('2.0');
   });
 
   // --- I1: the saved-players list also pulls from Firestore -----------------
@@ -463,21 +456,12 @@ describe('profile table stats', () => {
     expect(t).toContain('1 game in EUR not included');
   });
 
-  it('TRACKED shows a dash when no game is in the account currency, keeping the other-currency line', async () => {
+  it('only other-currency games on the account: all three tiles show a dash', async () => {
     mockGame.games = [alexGame('e1', 1, 'EUR')];
     const r = await render();
     const t = texts(r.toJSON());
-    const idx = t.indexOf('TRACKED');
-    expect(t[idx + 1]).toBe('—');
-    expect(t[idx + 2]).toMatch(/^\+ .*€/);
+    ['AVG TABLE', 'AVG BUY-IN', 'GAMES / MONTH'].forEach((l) => expect(t[t.indexOf(l) + 1]).toBe('—'));
     expect(t).not.toContain('$0');
-  });
-
-  it('TRACKED shows a real zero total as zero, not a dash', async () => {
-    mockGame.games = [mkGame('g1', 1, [{ pid: 'a', saved: 's1', buyin: 0, cashout: 0 }])];
-    const r = await render();
-    const t = texts(r.toJSON());
-    expect(t[t.indexOf('TRACKED') + 1]).toMatch(/^\$0(\.00)?$/); // a real total, not a dash
   });
 
   // --- I4: profile gate --------------------------------------------------------
@@ -508,12 +492,6 @@ describe('account layout', () => {
     mockAuth.userDoc = { totalGamesPlayed: 17, createdAt: new Date('2026-01-05') };
   });
 
-  it('HOSTING SINCE month is en-US under a EUR (de-DE) account', async () => {
-    mockCurrency.currency = 'EUR';
-    const r = await render();
-    expect(texts(r.toJSON())).toContain('Jan 2026');
-  });
-
   it('no name or email block', async () => {
     mockAuth.user = { uid: 'u1', displayName: 'Heagen', email: 'h@x.com' };
     mockAuth.userDoc = { displayName: 'Heagen', email: 'h@x.com', createdAt: new Date('2026-01-05') };
@@ -531,12 +509,34 @@ describe('account layout', () => {
     expect(texts(r.toJSON()).some((s) => s.startsWith('Pro member'))).toBe(false);
   });
 
-  it('all six tile labels render', async () => {
+  it('the three new tile labels render and the old ones are gone', async () => {
     const r = await render();
     const t = texts(r.toJSON());
-    ['GAMES', 'TRACKED', 'PLAYERS', 'BIGGEST POT', 'AVG POT', 'HOSTING SINCE'].forEach((l) =>
-      expect(t).toContain(l),
+    ['AVG TABLE', 'AVG BUY-IN', 'GAMES / MONTH'].forEach((l) => expect(t).toContain(l));
+    ['GAMES', 'TRACKED', 'PLAYERS', 'BIGGEST POT', 'AVG POT', 'HOSTING SINCE', 'Stats'].forEach((l) =>
+      expect(t).not.toContain(l),
     );
+  });
+
+  it('tile values come from the fixture games', async () => {
+    // 4 games in Jan 2026, 2 seats each, pot 50 each: 8 seats, 200 bought in.
+    mockGame.games = [1, 2, 3, 4].map((d) => alexGame(`g${d}`, d));
+    const now = new Date();
+    const months = now.getFullYear() * 12 + now.getMonth() - (2026 * 12 + 0) + 1;
+    const { createCurrencyFormatters } = require('@/utils/currencyFormat');
+    const r = await render();
+    const t = texts(r.toJSON());
+    expect(t[t.indexOf('AVG TABLE') + 1]).toBe('2.0');
+    expect(t[t.indexOf('AVG BUY-IN') + 1]).toBe(createCurrencyFormatters('USD').formatAmountCompact(25));
+    expect(t[t.indexOf('GAMES / MONTH') + 1]).toBe((Math.round((4 / months) * 10) / 10).toFixed(1));
+  });
+
+  it('all three tiles show a dash while not ready', async () => {
+    mockGame.loading = true;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    const t = texts(r.toJSON());
+    ['AVG TABLE', 'AVG BUY-IN', 'GAMES / MONTH'].forEach((l) => expect(t[t.indexOf(l) + 1]).toBe('—'));
   });
 
   it('keeps a 12pt gap below the tile grid', async () => {
@@ -559,17 +559,11 @@ describe('account layout', () => {
     });
   });
 
-  it('tile text never scales and truncates instead, including the TRACKED sub-line', async () => {
-    mockGame.games = [alexGame('g1', 1), alexGame('e1', 2, 'EUR'), alexGame('b1', 3, 'BRL'), alexGame('m1', 4, 'MXN')];
+  it('tile labels never scale and truncate instead', async () => {
+    mockGame.games = [alexGame('g1', 1)];
     const r = await render();
     const { Text } = require('react-native');
-    const sub = r.root.findAll(
-      (n: any) => n.type === Text && typeof n.props.children === 'string' && n.props.children.startsWith('+ '),
-    )[0];
-    expect(sub).toBeDefined();
-    expect(sub.props.adjustsFontSizeToFit).toBeFalsy();
-    expect(sub.props.numberOfLines).toBe(2);
-    ['GAMES', 'HOSTING SINCE'].forEach((label) => {
+    ['AVG TABLE', 'GAMES / MONTH'].forEach((label) => {
       const node = r.root.findAll((n: any) => n.type === Text && n.props.children === label)[0];
       expect(node.props.adjustsFontSizeToFit).toBeFalsy();
       expect(node.props.numberOfLines).toBe(1);
@@ -661,10 +655,10 @@ async function fullRecordCount(): Promise<number> {
 }
 
 describe('section previews', () => {
-  it('all three account headers are centered with no action; only Leaderboard has a right-slot sort control', async () => {
+  it('both account headers are centered with no action; only Leaderboard has a right-slot sort control', async () => {
     mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)];
     const r = await render();
-    ['Stats', 'Table records', 'Leaderboard'].forEach((label) => {
+    ['Table records', 'Leaderboard'].forEach((label) => {
       const [h] = r.root.findAll((n: any) => n.props.testID === `hud:${label}`);
       expect(h).toBeDefined();
       expect(h.props.accessibilityHint).toBe('centered');
@@ -930,14 +924,14 @@ describe('leaderboard sort', () => {
 describe('Account pot chart', () => {
   const lastChart = () => mockChartProps[mockChartProps.length - 1];
 
-  it('the chart renders above the Stats header and below the upgrade card', async () => {
+  it('the chart renders above the stat tiles and below the upgrade card', async () => {
     mockAuth.isPro = false;
     mockGame.games = [alexGame('g1', 1)];
     const r = await render();
     const t = texts(r.toJSON());
     const up = t.indexOf('CASH CAGE PRO');
     const chart = t.indexOf('POTCHART');
-    const stats = t.indexOf('Stats');
+    const stats = t.indexOf('AVG TABLE');
     expect(up).toBeGreaterThanOrEqual(0);
     expect(chart).toBeGreaterThan(up);
     expect(stats).toBeGreaterThan(chart);
@@ -979,7 +973,7 @@ describe('Account pot chart', () => {
       const t = texts(r.toJSON());
       expect(t).toContain('Loading your table…');
       expect(t).not.toContain('POTCHART');
-      expect(t.filter((s) => s === '—').length).toBeGreaterThanOrEqual(5);
+      expect(t.filter((s) => s === '—').length).toBeGreaterThanOrEqual(3);
     } finally {
       mockAuth.user = prevUser;
     }
@@ -1027,7 +1021,7 @@ it('loading reserves the chart space', async () => {
     const r = await render();
     const t = texts(r.toJSON());
     expect(t).toContain('POTCHART_PLACEHOLDER');
-    expect(t.indexOf('POTCHART_PLACEHOLDER')).toBeLessThan(t.indexOf('Stats'));
+    expect(t.indexOf('POTCHART_PLACEHOLDER')).toBeLessThan(t.indexOf('AVG TABLE'));
   });
 
   it('ready with completed games swaps placeholder for chart', async () => {

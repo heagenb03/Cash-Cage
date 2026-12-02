@@ -9,7 +9,6 @@ import { StatTileGrid } from '@/components/StatTile';
 import { CONTENT_MAX_WIDTH, contentWidth } from '@/constants/Layout';
 import PaywallModal from '@/components/PaywallModal';
 import { useAuth } from '@/contexts/AuthContext';
-import { formatStatNumber, formatMonthYear } from '@/utils/formatUtils';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { getTrialLabel } from '@/utils/trialUtils';
 import { useGame } from '@/contexts/GameContext';
@@ -17,6 +16,7 @@ import { useNetwork } from '@/contexts/NetworkContext';
 import { profileGamesReady } from '@/utils/profileReady';
 import { loadSavedPlayers, type SavedPlayer } from '@/services/savedPlayersService';
 import {
+  countedGames,
   hostStats,
   potRows,
   skippedByCurrency,
@@ -24,8 +24,6 @@ import {
   tableView,
   type LeaderboardSortKey,
 } from '@/utils/tableStats';
-import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@/constants/Currencies';
-import { createCurrencyFormatters } from '@/utils/currencyFormat';
 import TableRecordsBoard from '@/components/TableRecordsBoard';
 import TableLeaderboard from '@/components/TableLeaderboard';
 import LeaderboardSortControl from '@/components/LeaderboardSortControl';
@@ -56,7 +54,7 @@ export default function AccountScreen() {
   const { width: windowWidth } = useWindowDimensions();
   const width = contentWidth(windowWidth);
   const wide = windowWidth > CONTENT_MAX_WIDTH;
-  const { user, isPro, isTrialing, trialDaysRemaining, accountCreatedAt } = useAuth();
+  const { user, isPro, isTrialing, trialDaysRemaining } = useAuth();
   const { formatAmount, formatAmountCompact, currency, currencySettled } = useCurrency();
   const { games, loading: gamesLoading, remoteSettled, loadedUid } = useGame();
   const { isOnline } = useNetwork();
@@ -134,6 +132,7 @@ export default function AccountScreen() {
   const ready = readyNow || (uid !== undefined && readyUidRef.current === uid);
 
   const host = useMemo(() => hostStats(games, currency), [games, currency]);
+  const hasAccountGames = useMemo(() => countedGames(games, currency).length > 0, [games, currency]);
   const skipped = useMemo(() => skippedByCurrency(games, currency), [games, currency]);
   const view = useMemo(
     () => tableView(games, savedPlayers, currency),
@@ -163,38 +162,16 @@ export default function AccountScreen() {
 
   const isFree = !isPro && !isTrialing;
 
-  const hostingSince = accountCreatedAt ? formatMonthYear(accountCreatedAt) : DASH;
-
-  // Totals tracked in other currencies go on a small second line, formatted in
-  // their own currency.
-  const otherTracked = Object.entries(host.trackedByCurrency)
-    .filter(([code]) => code !== currency)
-    .map(([code, total]) =>
-      code in SUPPORTED_CURRENCIES
-        ? createCurrencyFormatters(code as CurrencyCode).formatAmountCompact(total)
-        : `${total} ${code}`,
-    );
-  const trackedSub = ready && otherTracked.length ? `+ ${otherTracked.join(' + ')}` : null;
-  // Key presence, not truthiness: a real total of 0 still shows as 0.
-  const hasAccountGames = currency in host.trackedByCurrency;
-
-  const stats: { label: string; value: string; sub?: string | null }[] = [
-    { label: 'GAMES', value: ready ? formatStatNumber(host.games) : DASH },
+  const stats: { label: string; value: string }[] = [
+    { label: 'AVG TABLE', value: ready && host.avgTable != null ? host.avgTable.toFixed(1) : DASH },
     {
-      label: 'TRACKED',
-      value: ready && hasAccountGames ? formatAmountCompact(host.trackedByCurrency[currency]) : DASH,
-      sub: trackedSub,
-    },
-    { label: 'PLAYERS', value: ready ? formatStatNumber(host.players) : DASH },
-    {
-      label: 'BIGGEST POT',
-      value: ready && host.biggestPot != null ? formatAmountCompact(host.biggestPot) : DASH,
+      label: 'AVG BUY-IN',
+      value: ready && host.avgBuyIn != null ? formatAmountCompact(host.avgBuyIn) : DASH,
     },
     {
-      label: 'AVG POT',
-      value: ready && host.avgPot != null ? formatAmountCompact(host.avgPot) : DASH,
+      label: 'GAMES / MONTH',
+      value: ready && host.gamesPerMonth != null ? host.gamesPerMonth.toFixed(1) : DASH,
     },
-    { label: 'HOSTING SINCE', value: hostingSince },
   ];
 
   const skippedLines = Object.entries(skipped).map(
@@ -296,8 +273,7 @@ export default function AccountScreen() {
           </View>
         ) : null}
 
-        {/* Stats */}
-        <HudSectionHeader label="Stats" centered={true} />
+        {/* Host tiles */}
         <View style={styles.tileGridWrap} testID="stat-tile-grid-wrap">
           <StatTileGrid
             width={width - 40}
