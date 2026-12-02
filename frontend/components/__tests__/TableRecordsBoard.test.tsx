@@ -5,7 +5,8 @@ import TestRenderer, { act } from 'react-test-renderer';
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
-jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ isPro: true }) }));
+const mockAuth = { isPro: true, isTrialing: false };
+jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => mockAuth }));
 jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => ({
     formatAmount: (n: number) => `$${n}`,
@@ -18,10 +19,10 @@ import { Text } from '@/components/Themed';
 import { formatDayRange, formatShortDate } from '@/utils/formatUtils';
 import type { TableRecord } from '@/utils/tableStats';
 
-function render(records: TableRecord[], onPressPlayer = jest.fn()) {
+function render(records: TableRecord[], onPressPlayer = jest.fn(), onLockedPress?: (m: string) => void) {
   let r!: TestRenderer.ReactTestRenderer;
   act(() => {
-    r = TestRenderer.create(<TableRecordsBoard records={records} onPressPlayer={onPressPlayer} />);
+    r = TestRenderer.create(<TableRecordsBoard records={records} onPressPlayer={onPressPlayer} onLockedPress={onLockedPress} />);
   });
   return r.root;
 }
@@ -31,6 +32,11 @@ const D1 = new Date(2026, 2, 4);
 const D2 = new Date(2026, 2, 9);
 
 describe('TableRecordsBoard', () => {
+  beforeEach(() => {
+    mockAuth.isPro = true;
+    mockAuth.isTrialing = false;
+  });
+
   it('night record detail is "date · game name"', () => {
     const root = render([
       { id: 'biggestNight', savedPlayerId: 's1', name: 'Mike', value: 120, date: D1, gameName: 'Friday Game' },
@@ -82,5 +88,45 @@ describe('TableRecordsBoard', () => {
     expect(btn.props.accessibilityLabel).toBe('Mike, MOST GAMES record');
     act(() => btn.props.onPress());
     expect(onPress).toHaveBeenCalledWith('s1');
+  });
+
+  describe('access states', () => {
+    const night: TableRecord = { id: 'biggestNight', savedPlayerId: 's1', name: 'Mike', value: 120, date: D1, gameName: 'Friday Game' };
+    const streak: TableRecord = { id: 'hotStreak', savedPlayerId: 's2', name: 'Ana', value: 3, startDate: D1, date: D2 };
+
+    it('free host: free record is open, Pro record is locked without value or dates', () => {
+      mockAuth.isPro = false;
+      const t = texts(render([night, streak]));
+      expect(t).toContain(`${formatShortDate(D1)} · Friday Game`);
+      expect(t).toContain('HOT STREAK');
+      expect(t).toContain('Ana');
+      expect(t).not.toContain(formatDayRange(D1, D2));
+      expect(t.some((x: any) => String(x).includes('3'))).toBe(false);
+    });
+
+    it('free host: locked card press and name press', () => {
+      mockAuth.isPro = false;
+      const onPlayer = jest.fn();
+      const onLocked = jest.fn();
+      const root = render([streak], onPlayer, onLocked);
+      const card = root.findAllByType(Pressable).find((p: any) => p.props.accessibilityLabel === 'Hot streak, Pro stat')!;
+      act(() => card.props.onPress());
+      expect(onLocked).toHaveBeenCalledWith('Hot streak is a Pro stat. Upgrade to see it.');
+      const name = root.findAllByType(Pressable).find((p: any) => p.props.accessibilityLabel === 'Ana, HOT STREAK record')!;
+      act(() => name.props.onPress());
+      expect(onPlayer).toHaveBeenCalledWith('s2');
+    });
+
+    it('trial host: Pro record shows value and PRO tag, free record has no tag', () => {
+      mockAuth.isTrialing = true;
+      const t = texts(render([streak]));
+      expect(t).toContain('PRO');
+      expect(t).toContain(formatDayRange(D1, D2));
+      expect(texts(render([night]))).not.toContain('PRO');
+    });
+
+    it('paid Pro: no PRO text', () => {
+      expect(texts(render([night, streak]))).not.toContain('PRO');
+    });
   });
 });

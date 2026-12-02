@@ -69,6 +69,7 @@ jest.mock('@/components/TablePotChart', () => {
 let mockChartLocked = false;
 let mockLeaderboardLocked = false;
 jest.mock('@/utils/statGate', () => ({
+  ...jest.requireActual('@/utils/statGate'),
   isStatLocked: (id: string) =>
     (id === 'account.chart' && mockChartLocked) || (id === 'leaderboard' && mockLeaderboardLocked),
 }));

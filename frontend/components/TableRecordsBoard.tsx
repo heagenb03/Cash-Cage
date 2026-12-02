@@ -1,9 +1,10 @@
 import React from 'react';
 import { View } from '@/components/Themed';
 import StatCard from '@/components/StatCard';
+import LockedStatCard from '@/components/LockedStatCard';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { isStatLocked } from '@/utils/statGate';
+import { proStatMessage, statAccess } from '@/utils/statGate';
 import { formatDayRange, formatMonthYear, formatShortDate } from '@/utils/formatUtils';
 import { RECORD_LABELS, formatRecordValue, recordValueColor } from '@/utils/recordFormat';
 import type { TableRecord } from '@/utils/tableStats';
@@ -11,6 +12,7 @@ import type { TableRecord } from '@/utils/tableStats';
 interface Props {
   records: TableRecord[];
   onPressPlayer: (id: string) => void;
+  onLockedPress?: (message: string) => void;
 }
 
 function recordDetail(r: TableRecord): string | undefined {
@@ -38,17 +40,29 @@ function recordDetail(r: TableRecord): string | undefined {
   return detail || undefined;
 }
 
-export default function TableRecordsBoard({ records, onPressPlayer }: Props) {
+export default function TableRecordsBoard({ records, onPressPlayer, onLockedPress }: Props) {
   const { formatAmount, formatAmountCompact } = useCurrency();
-  const { isPro } = useAuth();
+  const { isPro, isTrialing } = useAuth();
 
   const fmt = { formatAmount, formatAmountCompact };
-  const visible = records.filter((r) => !isStatLocked(r.id, isPro));
 
   return (
     <View style={{ backgroundColor: 'transparent' }}>
-      {visible.map((r) => {
+      {records.map((r) => {
         const label = RECORD_LABELS[r.id];
+        const access = statAccess(r.id, isPro, isTrialing);
+        if (access === 'locked') {
+          return (
+            <LockedStatCard
+              key={r.id}
+              label={label}
+              name={r.name}
+              onPressName={() => onPressPlayer(r.savedPlayerId)}
+              nameAccessibilityLabel={`${r.name}, ${label} record`}
+              onPress={() => onLockedPress?.(proStatMessage(label))}
+            />
+          );
+        }
         return (
           <StatCard
             key={r.id}
@@ -59,6 +73,7 @@ export default function TableRecordsBoard({ records, onPressPlayer }: Props) {
             value={formatRecordValue(r, fmt)}
             valueColor={recordValueColor(r)}
             detail={recordDetail(r)}
+            tag={access === 'tagged'}
           />
         );
       })}
