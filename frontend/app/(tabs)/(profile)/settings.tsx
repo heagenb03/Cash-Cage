@@ -608,7 +608,7 @@ export default function SettingsScreen() {
                 <Text style={styles.menuItemLabel}>Email &amp; Password</Text>
               </View>
               <View style={styles.menuItemRight}>
-                <Text style={styles.menuItemValue}>{hasPassword ? 'Connected' : 'Not connected'}</Text>
+                <Text style={[styles.menuItemValue, hasPassword && styles.providerConnected]}>{hasPassword ? 'Connected' : 'Not connected'}</Text>
               </View>
             </View>
 
@@ -729,8 +729,8 @@ export default function SettingsScreen() {
               activeOpacity={0.7}
             >
               <View style={styles.menuItemLeft}>
-                <Ionicons name="download-outline" size={24} color="#B072BB" />
-                <Text style={styles.menuItemLabel}>Export games (CSV)</Text>
+                <Ionicons name="share-outline" size={24} color="#B072BB" />
+                <Text style={styles.menuItemLabel}>Export Games (CSV)</Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color="#666" />
             </TouchableOpacity>

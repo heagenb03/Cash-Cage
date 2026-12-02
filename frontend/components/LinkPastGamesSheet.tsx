@@ -165,10 +165,7 @@ export default function LinkPastGamesSheet({
           <View style={styles.sheet}>
             <View style={styles.sheetAccent} />
             <View style={styles.header}>
-              <Text style={styles.title}>Link past games</Text>
-              <Text style={styles.subtitle} numberOfLines={1}>
-                {`Pick the games ${targetName} played.`}
-              </Text>
+              <Text style={styles.title}>{`Link ${targetName}'s past games to their profile`}</Text>
             </View>
 
             {groups.length === 0 ? (
@@ -294,7 +291,6 @@ const styles = StyleSheet.create({
   sheetAccent: { height: 1, backgroundColor: 'rgba(176,114,187,0.15)' },
   header: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 12, backgroundColor: 'transparent' },
   title: { fontSize: 22, fontWeight: 'bold', color: Colors.dark.textPrimary, backgroundColor: 'transparent' },
-  subtitle: { fontSize: 13, color: MUTED, marginTop: 2, backgroundColor: 'transparent' },
   list: { paddingHorizontal: 24, paddingBottom: 8, backgroundColor: 'transparent' },
   empty: {
     fontSize: 14,

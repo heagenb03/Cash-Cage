@@ -1,5 +1,5 @@
 import React from 'react';
-import { TouchableOpacity } from 'react-native';
+import { Text, TouchableOpacity } from 'react-native';
 import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -121,10 +121,22 @@ const confirmBtn = (tree: ReactTestRenderer) =>
   tree.root.findAllByType(ModalButton).find((b) => b.props.variant === 'confirm');
 
 describe('LinkPastGamesSheet', () => {
-  it('header and subheader copy', () => {
+  it('header copy is one sentence naming the target', () => {
     const all = texts(render().toJSON());
-    expect(all).toContain('Link past games');
-    expect(all).toContain('Pick the games Mike played.');
+    expect(all).toContain("Link Mike's past games to their profile");
+    expect(all).not.toContain('Link past games');
+    expect(all).not.toContain('Pick the games Mike played.');
+  });
+
+  it('header wraps instead of truncating, including for a long name', () => {
+    const longName = 'Bartholomew Featherstonehaugh-Montgomery';
+    expect(longName).toHaveLength(40);
+    const t = render({ targetName: longName });
+    const header = t.root.findAll(
+      (n: any) => n.type === Text && n.props.children === `Link ${longName}'s past games to their profile`,
+    )[0];
+    expect(header).toBeDefined();
+    expect(header.props.numberOfLines).toBeUndefined();
   });
 
   it('only the first group starts ticked, and only when its key matches the target', () => {
