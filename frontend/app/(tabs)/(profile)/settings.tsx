@@ -178,6 +178,7 @@ export default function SettingsScreen() {
         isPro,
         gamesLoading,
         remoteSettled,
+        currencyReady,
         games,
         accountCurrency: currency,
         getSaved: async () => (uid ? getSavedPlayers(uid) : []),

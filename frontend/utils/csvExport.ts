@@ -5,7 +5,7 @@ import { compareGames, resolveGameCurrency, round2 } from '@/utils/tableStats';
 
 export const CSV_HEADER = 'Date,Game,Currency,Player,Saved player,Buy-ins,Cash-outs,Net';
 
-const BOM = '﻿';
+const BOM = '\uFEFF';
 const EOL = '\r\n';
 const FORMULA_START = /^[=+\-@\t\r]/;
 
@@ -83,6 +83,7 @@ export interface ExportDeps {
   isPro: boolean;
   gamesLoading: boolean;
   remoteSettled: boolean;
+  currencyReady: boolean;
   games: Game[];
   accountCurrency: string;
   getSaved: () => Promise<SavedPlayer[]>;
@@ -94,7 +95,7 @@ export interface ExportDeps {
 /** Pro-only CSV export. The Pro check comes first, then the load gates. */
 export async function performExport(deps: ExportDeps): Promise<ExportOutcome> {
   if (!deps.isPro) return 'paywall';
-  if (deps.gamesLoading || !deps.remoteSettled) return 'loading';
+  if (deps.gamesLoading || !deps.remoteSettled || !deps.currencyReady) return 'loading';
   if (completedGames(deps.games).length === 0) return 'empty';
   try {
     const saved = await deps.getSaved();

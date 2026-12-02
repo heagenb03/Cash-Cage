@@ -25,6 +25,7 @@ function makeDeps(over: Partial<ExportDeps> = {}): ExportDeps {
     isPro: true,
     gamesLoading: false,
     remoteSettled: true,
+    currencyReady: true,
     games: [game('a', 'completed')],
     accountCurrency: 'USD',
     getSaved: jest.fn().mockResolvedValue([]),
@@ -52,6 +53,13 @@ describe('performExport', () => {
   it('Pro with remoteSettled false -> loading', async () => {
     const deps = makeDeps({ remoteSettled: false });
     await expect(performExport(deps)).resolves.toBe('loading');
+    expect(deps.share).not.toHaveBeenCalled();
+  });
+
+  it('Pro with currencyReady false -> loading', async () => {
+    const deps = makeDeps({ currencyReady: false });
+    await expect(performExport(deps)).resolves.toBe('loading');
+    expect(deps.getSaved).not.toHaveBeenCalled();
     expect(deps.share).not.toHaveBeenCalled();
   });
 
