@@ -48,9 +48,8 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
   const points = useMemo(() => windowRunningNet(win), [win]);
   const n = win.length;
 
-  // One coordinate system: the SVG is plotWidth wide, games lay out over innerWidth.
-  const plotWidth = Math.max(width, 1);
-  const innerWidth = Math.max(plotWidth - X_INSET_RIGHT, 1);
+  // One coordinate system: the SVG is the full width, games lay out over innerWidth.
+  const innerWidth = Math.max(width - X_INSET_RIGHT, 1);
 
   const apply = useCallback((id: string | null) => {
     selectedRef.current = id;
@@ -139,13 +138,13 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
       <View style={styles.chartRow}>
         <GestureDetector gesture={gesture}>
           <View
-            style={{ width: plotWidth, height: CHART_HEIGHT, backgroundColor: 'transparent' }}
+            style={{ width, height: CHART_HEIGHT, backgroundColor: 'transparent' }}
             accessible
             accessibilityLabel={a11y}
           >
             <NetOverTimeChart
               points={points}
-              width={plotWidth}
+              width={width}
               height={CHART_HEIGHT}
               selectedIndex={sel}
             />
@@ -188,7 +187,7 @@ const styles = StyleSheet.create({
   readoutFixed: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flexShrink: 0 },
   readoutAmount: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flexShrink: 0, marginLeft: 8 },
   readoutName: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flex: 1 },
-  chartRow: { flexDirection: 'row', marginTop: 8, backgroundColor: 'transparent' },
+  chartRow: { marginTop: 8, backgroundColor: 'transparent' },
   rangeRow: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 4, backgroundColor: 'transparent' },
   // Text-only buttons; min 44x44 keeps the tap target without a pill ("All" alone is ~20pt wide).
   rangeBtn: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },

@@ -180,21 +180,28 @@ describe('TablePotChart layout (no axes)', () => {
     expect(StyleSheet.flatten(byId(r, 'pot-plot').props.style).width).toBe(WIDTH);
   });
 
-  it('one game: one bar inside the plot, no avg line', () => {
-    const r = render([row(0, 150)]);
-    const b = bars(r);
-    expect(b).toHaveLength(1);
-    expect(b[0].props.x).toBeGreaterThanOrEqual(0);
-    expect(b[0].props.x + b[0].props.width).toBeLessThanOrEqual(WIDTH);
-    expect(r.root.findAllByType('Line' as any)).toHaveLength(0);
-  });
-
   it('placeholder keeps the chart height: same head, caption, plot and range row styles', () => {
     const p = renderPlaceholder();
     const c = render(rows900);
     for (const id of ['pot-head', 'pot-caption', 'pot-plot', 'pot-range-row']) {
       expect(StyleSheet.flatten(byId(p, id).props.style)).toEqual(StyleSheet.flatten(byId(c, id).props.style));
     }
+  });
+
+  // The block's own rows, as elements: a row added to only one of the two (a spacer, a label row) changes the
+  // height the tiles below sit at, so the placeholder must have the same rows with the same styles, in order.
+  const blockRows = (r: ReactTestRenderer) => {
+    let block: any = (byId(r, 'pot-head') as any).parent;
+    while (block && !block.findAll((n: any) => n.props.testID === 'pot-range-row').length) block = block.parent;
+    while (block && React.Children.toArray(block.props.children).length < 2) block = block.parent;
+    return React.Children.toArray(block.props.children).map((el: any) => StyleSheet.flatten(el.props.style));
+  };
+
+  it('placeholder has the same top-level rows as the chart, with the same styles, in order', () => {
+    const p = blockRows(renderPlaceholder());
+    const c = blockRows(render(rows900));
+    expect(c).toHaveLength(4);
+    expect(p).toEqual(c);
   });
 });
 

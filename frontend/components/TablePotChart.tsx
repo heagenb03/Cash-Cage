@@ -276,7 +276,7 @@ export function TablePotChartPlaceholder({ width }: { width: number }) {
 
 const styles = StyleSheet.create({
   block: { backgroundColor: 'transparent' },
-  chartRow: { flexDirection: 'row', marginTop: 8, backgroundColor: 'transparent' },
+  chartRow: { marginTop: 8, backgroundColor: 'transparent' },
   plot: { height: PLOT_HEIGHT, backgroundColor: 'transparent' },
   headRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: 'transparent' },
   headline: { fontSize: 28, fontWeight: 'bold', color: Colors.dark.textPrimary },
