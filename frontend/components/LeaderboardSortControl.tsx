@@ -26,7 +26,7 @@ interface Props {
   onChange: (key: LeaderboardSortKey) => void;
 }
 
-/** A box from measureInWindow. */
+/** A box in page coordinates: measure()'s pageX, pageY, width, height. */
 export interface MeasuredRect {
   x: number;
   y: number;
@@ -45,12 +45,14 @@ export const ESTIMATED_CARD_HEIGHT = 4 * 44 + 3 + 2;
 
 /**
  * Where the menu card goes, in the Modal root's own coordinates. Both rects come from
- * measureInWindow, but the origins differ by platform (Android measures the trigger
- * from below the status bar while an edge-to-edge Modal starts at the screen top), so
- * the trigger is translated by the Modal root's measured origin rather than assuming
- * they match. The card is right-aligned with the trigger and sits MENU_GAP below it,
- * or flips above it (bottom edge MENU_GAP over the trigger's top) when below would run
- * within BOTTOM_MARGIN of the Modal's bottom.
+ * measure() page coordinates, never measureInWindow: on Android (Pixel_9, Android 15,
+ * measured) measureInWindow subtracts the status bar (54dp) for views in the activity
+ * window but not for the Modal's window, so the trigger read 54dp high while the Modal
+ * root read y 0. measure()'s pageX/pageY count from the screen top for both on Android
+ * and from the root window for both on iOS. The trigger is still translated by the
+ * Modal root's page origin rather than assuming it is 0. The card is right-aligned with
+ * the trigger and sits MENU_GAP below it, or flips above it (bottom edge MENU_GAP over
+ * the trigger's top) when below would run within BOTTOM_MARGIN of the Modal's bottom.
  */
 export function menuPosition(
   trigger: MeasuredRect,
@@ -75,7 +77,6 @@ export default function LeaderboardSortControl({ value, onChange }: Props) {
   const triggerRef = useRef<RNView>(null);
   const rootRef = useRef<RNView>(null);
   const [open, setOpen] = useState(false);
-  // Null until the trigger is measured; the card stays mounted but invisible until then.
   // Both measurements are needed before the card is placed; until then it stays invisible.
   const [anchor, setAnchor] = useState<MeasuredRect | null>(null);
   const [modalRect, setModalRect] = useState<MeasuredRect | null>(null);
@@ -86,8 +87,8 @@ export default function LeaderboardSortControl({ value, onChange }: Props) {
     setAnchor(null);
     setModalRect(null);
     setOpen(true);
-    triggerRef.current?.measureInWindow((x, y, width, height) => {
-      setAnchor({ x, y, width, height });
+    triggerRef.current?.measure((_x, _y, width, height, pageX, pageY) => {
+      if (width > 0 && height > 0) setAnchor({ x: pageX, y: pageY, width, height });
     });
   }, []);
 
@@ -95,8 +96,8 @@ export default function LeaderboardSortControl({ value, onChange }: Props) {
   // laid out; onLayout covers native, where it may not be yet (a zero-size answer is
   // ignored and onLayout measures again).
   const measureRoot = useCallback(() => {
-    rootRef.current?.measureInWindow((x, y, width, height) => {
-      if (width > 0 && height > 0) setModalRect({ x, y, width, height });
+    rootRef.current?.measure((_x, _y, width, height, pageX, pageY) => {
+      if (width > 0 && height > 0) setModalRect({ x: pageX, y: pageY, width, height });
     });
   }, []);
   useEffect(() => {
@@ -229,7 +230,7 @@ const styles = StyleSheet.create({
       default: {},
     }),
   },
-  // Before measureInWindow answers: mounted (so it lays out) but not visible.
+  // Before both measure() calls answer: mounted (so it lays out) but not visible.
   unmeasured: {
     top: 0,
     right: 0,

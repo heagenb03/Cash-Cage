@@ -15,9 +15,10 @@ jest.mock('react-native-web/dist/exports/Modal', () => ({
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 
-// measureInWindow on react-native-web host nodes goes through UIManager. Answer
-// synchronously from the rect the test hands each node (via createNodeMock); a node
-// with no rect never answers, like a view that has not been laid out.
+// measure / measureInWindow on react-native-web host nodes go through UIManager. Answer
+// synchronously from the rects the test hands each node (via createNodeMock): `page`
+// feeds measure()'s pageX/pageY/width/height, `win` feeds measureInWindow. A node with
+// no rect never answers, like a view that has not been laid out.
 type Rect = { x: number; y: number; width: number; height: number };
 jest.mock('react-native-web/dist/exports/UIManager', () => {
   const actual = jest.requireActual('react-native-web/dist/exports/UIManager').default;
@@ -25,25 +26,33 @@ jest.mock('react-native-web/dist/exports/UIManager', () => {
     __esModule: true,
     default: {
       ...actual,
+      measure: (node: any, cb: (...a: number[]) => void) => {
+        const r = node?.mockPage?.();
+        // (x, y) relative to the parent are deliberately junk: only page coords count.
+        if (r) cb(-1, -1, r.width, r.height, r.x, r.y);
+      },
       measureInWindow: (node: any, cb: (x: number, y: number, w: number, h: number) => void) => {
-        const r = node?.mockRect?.();
+        const r = node?.mockWin?.();
         if (r) cb(r.x, r.y, r.width, r.height);
       },
     },
   };
 });
-let mockTriggerRect: Rect | null = null;
-let mockModalRect: Rect | null = null;
+let mockTriggerPage: Rect | null = null;
+let mockTriggerWin: Rect | null = null;
+let mockModalPage: Rect | null = null;
+let mockModalWin: Rect | null = null;
 function createNodeMock(el: any) {
   const id = el.props?.['data-testid'] ?? el.props?.testID;
   // Pressable's hover hook attaches DOM listeners to its host node, so stub them.
-  const node = (rect: () => Rect | null) => ({
-    mockRect: rect,
+  const node = (page: () => Rect | null, win: () => Rect | null) => ({
+    mockPage: page,
+    mockWin: win,
     addEventListener: () => {},
     removeEventListener: () => {},
   });
-  if (id === 'leaderboard-sort') return node(() => mockTriggerRect);
-  if (id === 'leaderboard-sort-root') return node(() => mockModalRect);
+  if (id === 'leaderboard-sort') return node(() => mockTriggerPage, () => mockTriggerWin);
+  if (id === 'leaderboard-sort-root') return node(() => mockModalPage, () => mockModalWin);
   return null;
 }
 
@@ -76,8 +85,10 @@ const byTestId = (r: TestRenderer.ReactTestRenderer, id: string) =>
 
 beforeEach(() => {
   mockModalProps.mockClear();
-  mockTriggerRect = null;
-  mockModalRect = null;
+  mockTriggerPage = null;
+  mockTriggerWin = null;
+  mockModalPage = null;
+  mockModalWin = null;
 });
 
 /** The card's flattened style (the composite node that carries the testID). */
@@ -127,14 +138,10 @@ describe('LeaderboardSortControl', () => {
 });
 
 describe('card placement in the Modal coordinate space', () => {
-  // Android: measureInWindow on the trigger counts from below the status bar, while the
-  // Modal's root starts at the screen top, so the Modal root measures at y = -54.
-  const trigger = { x: 300, y: 400, width: 60, height: 14 };
-  const modal = { x: 0, y: -54, width: 400, height: 900 };
-
-  it('card top is triggerY + triggerH + 6 - modalY, right is modalW - (triggerX + triggerW - modalX)', () => {
-    mockTriggerRect = trigger;
-    mockModalRect = modal;
+  it('card top is triggerPageY + triggerH + 6 - modalPageY, right is modalW - (triggerX + triggerW - modalX)', () => {
+    // Origins that differ: the Modal root's page origin sits 54 above the trigger's.
+    mockTriggerPage = mockTriggerWin = { x: 300, y: 400, width: 60, height: 14 };
+    mockModalPage = mockModalWin = { x: 0, y: -54, width: 400, height: 900 };
     const r = render();
     act(() => byTestId(r, 'leaderboard-sort').props.onPress());
     const st = cardStyle(r);
@@ -143,14 +150,34 @@ describe('card placement in the Modal coordinate space', () => {
     expect(st.opacity).not.toBe(0);
   });
 
+  it('Android: follows measure() pageY when the trigger’s measureInWindow is 54 lower (status bar subtracted)', () => {
+    // Pixel_9 / Android 15 facts: the trigger's measureInWindow y = pageY - status bar,
+    // while the Modal root's measureInWindow is the full screen at y 0 (no subtraction).
+    mockTriggerPage = { x: 300, y: 454, width: 60, height: 14 };
+    mockTriggerWin = { x: 300, y: 400, width: 60, height: 14 };
+    mockModalPage = mockModalWin = { x: 0, y: 0, width: 400, height: 900 };
+    const r = render();
+    act(() => byTestId(r, 'leaderboard-sort').props.onPress());
+    const st = cardStyle(r);
+    expect(st.top).toBe(454 + 14 + 6);
+    expect(st.right).toBe(40);
+  });
+
   it('card stays invisible and untappable until the Modal root is measured too', () => {
-    mockTriggerRect = trigger;
-    mockModalRect = null;
+    mockTriggerPage = mockTriggerWin = { x: 300, y: 400, width: 60, height: 14 };
     const r = render();
     act(() => byTestId(r, 'leaderboard-sort').props.onPress());
     expect(cardStyle(r).opacity).toBe(0);
     const card = r.root.findAll((n: any) => n.props.testID === 'leaderboard-sort-card' && n.props.pointerEvents)[0];
     expect(card.props.pointerEvents).toBe('none');
+  });
+
+  it('ignores a zero-size measure() answer for the Modal root', () => {
+    mockTriggerPage = mockTriggerWin = { x: 300, y: 400, width: 60, height: 14 };
+    mockModalPage = mockModalWin = { x: 0, y: 0, width: 0, height: 0 };
+    const r = render();
+    act(() => byTestId(r, 'leaderboard-sort').props.onPress());
+    expect(cardStyle(r).opacity).toBe(0);
   });
 });
 
