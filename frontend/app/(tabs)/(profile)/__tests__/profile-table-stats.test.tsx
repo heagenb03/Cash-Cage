@@ -65,7 +65,8 @@ jest.mock('@/components/TablePotChart', () => {
   };
 });
 
-// Only 'account.chart' and 'leaderboard' can be locked; every other id stays unlocked.
+// The real statAccess runs (R2). The isStatLocked override only drives the screen's leaderboard /
+// account.chart locked branches, which production can no longer reach since both ids are free.
 let mockChartLocked = false;
 let mockLeaderboardLocked = false;
 jest.mock('@/utils/statGate', () => ({
@@ -151,6 +152,7 @@ const mockAuth: any = {
   isPro: true,
   isTrialing: false,
   trialDaysRemaining: 0,
+  tierKnown: true,
 };
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => mockAuth }));
 
@@ -207,6 +209,7 @@ jest.mock('@/services/savedPlayersService', () => ({
 
 import AccountScreen from '../index';
 import { StatTileGrid } from '@/components/StatTile';
+import TableRecordsBoard from '@/components/TableRecordsBoard';
 
 // AsyncStorage.getItem is a jest.fn in the mapped mock. Keep its implementation
 // so a test can override it and still pass other keys through.
@@ -289,6 +292,7 @@ beforeEach(async () => {
   mockLeaderboardLocked = false;
   mockAuth.isPro = true;
   mockAuth.isTrialing = false;
+  mockAuth.tierKnown = true;
   mockGame.games = [];
   mockGame.loading = false;
   mockLoadedUid = undefined;
@@ -1136,5 +1140,70 @@ describe('wide-screen column', () => {
     expect('alignSelf' in scrollStyle(r)).toBe(false);
     expect(mockChartProps[mockChartProps.length - 1].width).toBe(371);
     expect(r.root.findAllByType(StatTileGrid)[0].props.width).toBe(371);
+  });
+});
+
+describe('locked-stat wiring', () => {
+  const lastSheet = () => mockSheetProps[mockSheetProps.length - 1];
+  const lastPaywall = () => mockPaywallProps[mockPaywallProps.length - 1];
+
+  async function openAlexSheet() {
+    mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)];
+    const r = await render();
+    const row = r.root
+      .findAllByType(Pressable)
+      .find((p) => p.props.accessibilityLabel === 'Alex stats, rank 1');
+    await press(row);
+    expect(lastSheet().visible).toBe(true);
+    return r;
+  }
+
+  it('a locked tap in the sheet closes it and opens the paywall with the message', async () => {
+    mockAuth.isPro = false;
+    mockAuth.isTrialing = false;
+    await openAlexSheet();
+    expect(lastPaywall().visible).toBe(false);
+    await act(async () => {
+      lastSheet().onLockedPress('m');
+    });
+    expect(lastSheet().visible).toBe(false);
+    expect(lastPaywall().visible).toBe(true);
+    expect(lastPaywall().triggerMessage).toBe('m');
+  });
+
+  it('passes isTrialing through to the sheet', async () => {
+    mockAuth.isPro = true;
+    mockAuth.isTrialing = true;
+    await openAlexSheet();
+    expect(lastSheet().isTrialing).toBe(true);
+  });
+
+  it('a locked tap on the records board opens the paywall with the message', async () => {
+    mockAuth.isPro = false;
+    mockAuth.isTrialing = false;
+    mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)];
+    const r = await render();
+    expect(lastPaywall().visible).toBe(false);
+    await act(async () => {
+      r.root.findAllByType(TableRecordsBoard)[0].props.onLockedPress('m2');
+    });
+    expect(lastPaywall().visible).toBe(true);
+    expect(lastPaywall().triggerMessage).toBe('m2');
+  });
+
+  it('while the tier is unknown, locked taps open no paywall', async () => {
+    mockAuth.isPro = false;
+    mockAuth.isTrialing = false;
+    mockAuth.tierKnown = false;
+    const r = await openAlexSheet();
+    await act(async () => {
+      lastSheet().onLockedPress('m');
+    });
+    expect(lastSheet().visible).toBe(true);
+    await act(async () => {
+      r.root.findAllByType(TableRecordsBoard)[0].props.onLockedPress('m2');
+    });
+    expect(lastPaywall().visible).toBe(false);
+    expect(lastPaywall().triggerMessage).toBeUndefined();
   });
 });
