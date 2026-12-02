@@ -18,8 +18,8 @@ function render() {
     r = TestRenderer.create(
       <TableLeaderboard
         rows={[
-          { rank: 1, savedPlayerId: 'a', name: 'Alex', games: 1, net: 50 },
-          { rank: 2, savedPlayerId: 'b', name: 'Bo', games: 4, net: -10 },
+          { rank: 1, savedPlayerId: 'a', name: 'Alex', games: 1, net: 50, lastPlayed: null },
+          { rank: 2, savedPlayerId: 'b', name: 'Bo', games: 4, net: -10, lastPlayed: null },
         ]}
         onPressPlayer={jest.fn()}
       />,

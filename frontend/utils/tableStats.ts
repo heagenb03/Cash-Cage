@@ -297,6 +297,47 @@ export interface LeaderboardRow {
   name: string;
   games: number;
   net: number;
+  /** The player's last counted game date; non-null for any row on the board. */
+  lastPlayed: Date | null;
+}
+
+export type LeaderboardSortKey = 'net' | 'games' | 'name' | 'lastPlayed';
+
+export const LEADERBOARD_SORT_KEYS: readonly LeaderboardSortKey[] = [
+  'net',
+  'games',
+  'name',
+  'lastPlayed',
+];
+
+const byName = (a: LeaderboardRow, b: LeaderboardRow): number =>
+  a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+
+/**
+ * Re-orders leaderboard rows for display. Returns a new array; never mutates
+ * the input and never changes `rank` (rank is always the net-order position).
+ */
+export function sortLeaderboard(
+  rows: LeaderboardRow[],
+  key: LeaderboardSortKey,
+): LeaderboardRow[] {
+  const time = (r: LeaderboardRow): number => (r.lastPlayed ? r.lastPlayed.getTime() : 0);
+  const sorted = [...rows];
+  switch (key) {
+    case 'net':
+      return sorted.sort(
+        (a, b) =>
+          b.net - a.net ||
+          b.games - a.games ||
+          (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+      );
+    case 'games':
+      return sorted.sort((a, b) => b.games - a.games || b.net - a.net || byName(a, b));
+    case 'name':
+      return sorted.sort((a, b) => byName(a, b) || b.net - a.net);
+    case 'lastPlayed':
+      return sorted.sort((a, b) => time(b) - time(a) || byName(a, b));
+  }
 }
 
 export interface TableView {
@@ -436,6 +477,7 @@ export function tableView(
       name: sp.name,
       games: stats.games,
       net: stats.net,
+      lastPlayed: stats.lastPlayed,
     }))
     .sort(
       (a, b) =>
