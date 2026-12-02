@@ -310,6 +310,18 @@ export const LEADERBOARD_SORT_KEYS: readonly LeaderboardSortKey[] = [
   'lastPlayed',
 ];
 
+/**
+ * Net order: net desc, then games desc, then an ordinal name compare (not
+ * localeCompare). The one comparator behind tableView's ranking and sortLeaderboard('net').
+ */
+const byNetOrder = (
+  a: Pick<LeaderboardRow, 'net' | 'games' | 'name'>,
+  b: Pick<LeaderboardRow, 'net' | 'games' | 'name'>,
+): number =>
+  b.net - a.net ||
+  b.games - a.games ||
+  (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
 const byName = (a: LeaderboardRow, b: LeaderboardRow): number =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
@@ -331,12 +343,7 @@ export function sortLeaderboard(
   const sorted = [...rows];
   switch (key) {
     case 'net':
-      return sorted.sort(
-        (a, b) =>
-          b.net - a.net ||
-          b.games - a.games ||
-          (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-      );
+      return sorted.sort(byNetOrder);
     case 'games':
       return sorted.sort((a, b) => b.games - a.games || b.net - a.net || byName(a, b));
     case 'name':
@@ -485,12 +492,7 @@ export function tableView(
       net: stats.net,
       lastPlayed: stats.lastPlayed,
     }))
-    .sort(
-      (a, b) =>
-        b.net - a.net ||
-        b.games - a.games ||
-        (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
-    )
+    .sort(byNetOrder)
     .map((row, i) => ({ rank: i + 1, ...row }));
 
   return { records, leaderboard, statsById };

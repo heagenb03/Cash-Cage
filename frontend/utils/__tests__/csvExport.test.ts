@@ -35,12 +35,14 @@ const p = (id: string, name: string, extra: Partial<Player> = {}): Player => ({
 
 const saved = (id: string, name: string): SavedPlayer => ({ id, name } as SavedPlayer);
 
+const BOM = String.fromCharCode(0xfeff);
 const lines = (out: string): string[] => out.split('\r\n');
 
 describe('buildGamesCsv', () => {
   it('starts with BOM and the exact header', () => {
     const out = buildGamesCsv([], [], 'USD');
-    expect(out.startsWith('﻿' + CSV_HEADER + '\r\n')).toBe(true);
+    expect(out.charCodeAt(0)).toBe(0xfeff);
+    expect(out.startsWith(BOM + CSV_HEADER + '\r\n')).toBe(true);
     expect(CSV_HEADER).toBe('Date,Game,Currency,Player,Saved player,Buy-ins,Cash-outs,Net');
   });
 
@@ -70,7 +72,7 @@ describe('buildGamesCsv', () => {
 
   it('active games are left out', () => {
     const g = makeGame({ id: 'x', status: 'active', players: [p('p1', 'Al')] });
-    expect(buildGamesCsv([g], [], 'USD')).toBe('﻿' + CSV_HEADER + '\r\n');
+    expect(buildGamesCsv([g], [], 'USD')).toBe(BOM + CSV_HEADER + '\r\n');
     expect(completedGames([g])).toEqual([]);
   });
 
@@ -86,7 +88,7 @@ describe('buildGamesCsv', () => {
       ],
     });
     const rows = lines(buildGamesCsv([g], [], 'USD')).slice(1, -1);
-    // Al: buy 0.1 (+? one buyin only) cashout 0.2 net 0.1
+    // Al: buy-in 0.1, cash-out 0.2, net 0.1
     expect(rows[0].endsWith(',0.1,0.2,0.1')).toBe(true);
     expect(rows[1].endsWith(',1234.5,1124.5,-110')).toBe(true);
     expect(rows[1]).not.toContain("'");
@@ -155,7 +157,7 @@ describe('buildGamesCsv', () => {
   });
 
   it('empty input gives BOM + header only', () => {
-    expect(buildGamesCsv([], [], 'USD')).toBe('﻿' + CSV_HEADER + '\r\n');
+    expect(buildGamesCsv([], [], 'USD')).toBe(BOM + CSV_HEADER + '\r\n');
   });
 
   it('guards and quotes text cells in rows; accented names pass through', () => {

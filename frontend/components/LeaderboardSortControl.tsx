@@ -108,6 +108,11 @@ export default function LeaderboardSortControl({ value, onChange }: Props) {
 
   const close = useCallback(() => setOpen(false), []);
 
+  // The value can change from outside while the menu is open (e.g. a uid reset).
+  useEffect(() => {
+    setOpen(false);
+  }, [value]);
+
   const choose = useCallback(
     (key: LeaderboardSortKey) => {
       onChange(key);
@@ -128,7 +133,9 @@ export default function LeaderboardSortControl({ value, onChange }: Props) {
         testID="leaderboard-sort"
         style={styles.trigger}
       >
-        <Text style={styles.triggerLabel}>{label}</Text>
+        <Text style={styles.triggerLabel} maxFontSizeMultiplier={1.3}>
+          {label}
+        </Text>
         <Ionicons
           name={open ? 'chevron-up' : 'chevron-down'}
           size={12}

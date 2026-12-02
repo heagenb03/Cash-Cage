@@ -73,7 +73,7 @@ jest.mock('@/utils/statGate', () => ({
     (id === 'account.chart' && mockChartLocked) || (id === 'leaderboard' && mockLeaderboardLocked),
 }));
 jest.mock('@/components/HudSectionHeader', () => {
-  const { Text } = require('react-native');
+  const { Text, View } = require('react-native');
   return {
     __esModule: true,
     // Renders what a header swap would change: centered/left, the action, and the right slot.
@@ -99,7 +99,7 @@ jest.mock('@/components/HudSectionHeader', () => {
         >
           {label}
         </Text>
-        {right}
+        {right != null ? <View testID={`hud-right:${label}`}>{right}</View> : null}
       </>
     ),
   };
@@ -661,7 +661,7 @@ async function fullRecordCount(): Promise<number> {
 }
 
 describe('section previews', () => {
-  it('all three account headers are centered with no action', async () => {
+  it('all three account headers are centered with no action; only Leaderboard has a right-slot sort control', async () => {
     mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)];
     const r = await render();
     ['Stats', 'Table records', 'Leaderboard'].forEach((label) => {
@@ -670,6 +670,8 @@ describe('section previews', () => {
       expect(h.props.accessibilityHint).toBe('centered');
       expect(h.props.onPress).toBeUndefined();
       expect(h.props.nativeID).toBeUndefined();
+      const slot = r.root.findAll((n: any) => n.props.testID === `hud-right:${label}`);
+      expect(slot.length > 0).toBe(label === 'Leaderboard');
     });
   });
 
