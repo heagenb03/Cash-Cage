@@ -93,7 +93,7 @@ export default function SignupScreen() {
                 value={email}
                 onChangeText={setEmail}
                 placeholder="you@example.com"
-                placeholderTextColor="#555"
+                placeholderTextColor={Colors.dark.textMuted}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -112,7 +112,7 @@ export default function SignupScreen() {
                   value={password}
                   onChangeText={setPassword}
                   placeholder="At least 8 characters"
-                  placeholderTextColor="#555"
+                  placeholderTextColor={Colors.dark.textMuted}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -144,7 +144,7 @@ export default function SignupScreen() {
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
                   placeholder="Repeat your password"
-                  placeholderTextColor="#555"
+                  placeholderTextColor={Colors.dark.textMuted}
                   secureTextEntry={!showConfirm}
                   autoCapitalize="none"
                   autoCorrect={false}

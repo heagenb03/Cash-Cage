@@ -1509,7 +1509,7 @@ function ActiveGameScreenBody() {
           value={newPlayerBuyIn}
           onChangeText={setNewPlayerBuyIn}
           placeholder="Buy-In"
-          placeholderTextColor="#666"
+          placeholderTextColor={Colors.dark.textMuted}
           keyboardType="decimal-pad"
           returnKeyType="done"
           onSubmitEditing={() => commitAddPlayer()}
@@ -1581,7 +1581,7 @@ function ActiveGameScreenBody() {
             returnKeyType="done"
             maxLength={50}
             placeholder="Game name"
-            placeholderTextColor="#666"
+            placeholderTextColor={Colors.dark.textMuted}
           />
         ) : (
           <TouchableOpacity onPress={handleTitlePress} activeOpacity={0.7}>
@@ -1857,7 +1857,7 @@ function ActiveGameScreenBody() {
                 value={newPlayerName}
                 onChangeText={handleNameChange}
                 placeholder="Search saved or type a name"
-                placeholderTextColor="#666"
+                placeholderTextColor={Colors.dark.textMuted}
                 accessibilityLabel="Search saved players or type a new name"
                 autoCapitalize="words"
                 returnKeyType="next"
@@ -2015,7 +2015,7 @@ function ActiveGameScreenBody() {
               value={transactionAmount}
               onChangeText={setTransactionAmount}
               placeholder="Amount"
-              placeholderTextColor="#666"
+              placeholderTextColor={Colors.dark.textMuted}
               keyboardType="decimal-pad"
               autoFocus
             />
@@ -2034,7 +2034,7 @@ function ActiveGameScreenBody() {
             value={transactionAmount}
             onChangeText={setTransactionAmount}
             placeholder="Amount"
-            placeholderTextColor="#666"
+            placeholderTextColor={Colors.dark.textMuted}
             keyboardType="decimal-pad"
             autoFocus
           />
@@ -2084,7 +2084,7 @@ function ActiveGameScreenBody() {
                 );
               }}
               placeholder="New name"
-              placeholderTextColor="#666"
+              placeholderTextColor={Colors.dark.textMuted}
               autoFocus
               onSubmitEditing={handleRenamePlayer}
               returnKeyType="done"
@@ -2336,7 +2336,7 @@ function ActiveGameScreenBody() {
           value={defaultBuyInInput}
           onChangeText={setDefaultBuyInInput}
           placeholder="Amount"
-          placeholderTextColor="#666"
+          placeholderTextColor={Colors.dark.textMuted}
           keyboardType="decimal-pad"
           returnKeyType="done"
           onSubmitEditing={handleSaveDefaultBuyIn}
