@@ -171,37 +171,36 @@ export default function PlayerStatsSheet({
                     onLockedPress={() => onLockedPress?.(proStatMessage('NET OVER TIME'))}
                   />
 
-                  {access('sheet.summary') !== 'locked' && (
-                    <View style={styles.tiles}>
-                      <StatTileGrid
-                        width={width - H_PAD * 2 - SHEET_BORDER * 2}
-                        tiles={[
-                          {
-                            key: 'win',
-                            label: 'WIN RATE',
-                            value:
-                              stats.winRate != null ? `${Math.round(stats.winRate * 100)}%` : DASH,
-                          },
-                          {
-                            key: 'streak',
-                            label: 'STREAK',
-                            value: formatStreak(streak),
-                            valueColor: streakColor(streak),
-                          },
-                          {
-                            key: 'avg',
-                            label: 'AVG NIGHT',
-                            value:
-                              stats.avgNet != null
-                                ? netBalanceDisplay(stats.avgNet, formatAmountCompact)
-                                : DASH,
-                            valueColor:
-                              stats.avgNet != null ? outcomeColor(stats.avgNet) : undefined,
-                          },
-                        ]}
-                      />
-                    </View>
-                  )}
+                  {/* sheet.summary is free by design, so the tiles always render. */}
+                  <View style={styles.tiles}>
+                    <StatTileGrid
+                      width={width - H_PAD * 2 - SHEET_BORDER * 2}
+                      tiles={[
+                        {
+                          key: 'win',
+                          label: 'WIN RATE',
+                          value:
+                            stats.winRate != null ? `${Math.round(stats.winRate * 100)}%` : DASH,
+                        },
+                        {
+                          key: 'streak',
+                          label: 'STREAK',
+                          value: formatStreak(streak),
+                          valueColor: streakColor(streak),
+                        },
+                        {
+                          key: 'avg',
+                          label: 'AVG NIGHT',
+                          value:
+                            stats.avgNet != null
+                              ? netBalanceDisplay(stats.avgNet, formatAmountCompact)
+                              : DASH,
+                          valueColor:
+                            stats.avgNet != null ? outcomeColor(stats.avgNet) : undefined,
+                        },
+                      ]}
+                    />
+                  </View>
 
                   <Section label="Nights" tagged={access('sheet.averages') === 'tagged'}>
                     {access('sheet.averages') === 'locked' ? (

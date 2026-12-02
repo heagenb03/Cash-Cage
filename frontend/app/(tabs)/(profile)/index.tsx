@@ -57,7 +57,7 @@ export default function AccountScreen() {
   const { width: windowWidth } = useWindowDimensions();
   const width = contentWidth(windowWidth);
   const wide = windowWidth > CONTENT_MAX_WIDTH;
-  const { user, isPro, isTrialing, trialDaysRemaining } = useAuth();
+  const { user, isPro, isTrialing, trialDaysRemaining, tierKnown } = useAuth();
   const { formatAmount, formatAmountCompact, currency, currencySettled } = useCurrency();
   const { games, loading: gamesLoading, remoteSettled, loadedUid } = useGame();
   const { isOnline } = useNetwork();
@@ -306,6 +306,7 @@ export default function AccountScreen() {
               records={records.shown}
               onPressPlayer={openStatsSheet}
               onLockedPress={(m) => {
+                if (!tierKnown) return; // tier unknown: a paid Pro may look locked for a moment
                 setPaywallMessage(m);
                 setShowPaywall(true);
               }}
@@ -351,9 +352,10 @@ export default function AccountScreen() {
         isPro={isPro}
         isTrialing={isTrialing}
         onLinkPastGames={handleLinkPastGames}
-        onLockedPress={(m) =>
-          handoffRef.current?.request({ kind: 'paywall', message: m }, () => setSelectedId(null))
-        }
+        onLockedPress={(m) => {
+          if (!tierKnown) return; // tier unknown: no paywall until it is known
+          handoffRef.current?.request({ kind: 'paywall', message: m }, () => setSelectedId(null));
+        }}
         onDismiss={() => handoffRef.current?.onDismiss()}
       />
       {linkSheet}

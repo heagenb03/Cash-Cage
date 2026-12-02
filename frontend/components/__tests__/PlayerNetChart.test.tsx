@@ -610,7 +610,7 @@ describe('PlayerNetChart access states', () => {
     for (const t of ['Last 10', '1 year', 'All']) expect(has(r, t)).toBe(false);
     const plot = r.root.findAllByType(Pressable)[0];
     expect(plot.props.accessibilityRole).toBe('button');
-    expect(plot.props.accessibilityLabel).toBe('Net over time, +$60, Pro stat');
+    expect(plot.props.accessibilityLabel).toBe('Net over time chart, Pro stat');
     expect(plot.props.accessibilityHint).toBe('Double-tap to see Pro');
     act(() => plot.props.onPress());
     expect(onLockedPress).toHaveBeenCalledTimes(1);

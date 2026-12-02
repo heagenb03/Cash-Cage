@@ -243,7 +243,7 @@ function LockedChart({ total, width, showRangeSpacer, signedText, onPress }: Loc
         <Pressable
           onPress={onPress}
           accessibilityRole="button"
-          accessibilityLabel={`Net over time, ${signedText}, Pro stat`}
+          accessibilityLabel="Net over time chart, Pro stat"
           accessibilityHint="Double-tap to see Pro"
           style={{ width, height: CHART_HEIGHT, backgroundColor: 'transparent' }}
           testID="locked-plot"
