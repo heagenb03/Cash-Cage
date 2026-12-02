@@ -89,6 +89,15 @@ describe('sortLeaderboard', () => {
     expect(ids(sortLeaderboard(rows, 'name'))).toEqual(['3', '2', '1']);
   });
 
+  it('name ties (case-insensitive equal, same net and games) keep input order', () => {
+    const a = [
+      row('1', 'Alice', 10, 3, d(1), 1),
+      row('2', 'alice', 10, 3, d(1), 2),
+    ];
+    expect(ids(sortLeaderboard(a, 'name'))).toEqual(['1', '2']);
+    expect(ids(sortLeaderboard([a[1], a[0]], 'name'))).toEqual(['2', '1']);
+  });
+
   it('lastPlayed sorts newest first, then name A-Z', () => {
     expect(ids(sortLeaderboard(board(), 'lastPlayed'))).toEqual(['b', 'd', 'a', 'c']);
   });

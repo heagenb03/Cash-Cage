@@ -316,6 +316,12 @@ const byName = (a: LeaderboardRow, b: LeaderboardRow): number =>
 /**
  * Re-orders leaderboard rows for display. Returns a new array; never mutates
  * the input and never changes `rank` (rank is always the net-order position).
+ *
+ * Ties that survive a key's comparator (e.g. `Alice` and `alice` with equal net
+ * and games under `name`, or fully identical rows) keep their INPUT order, which
+ * is net order from `tableView`; this relies on Array.prototype.sort being stable.
+ * The `net` key deliberately reuses tableView's ordinal `<` / `>` name compare
+ * (not localeCompare) so its order matches tableView's exactly.
  */
 export function sortLeaderboard(
   rows: LeaderboardRow[],
