@@ -6,11 +6,6 @@ export const PAD = 6;
 /** Right inset so the last game's dot and cursor are not clipped at the SVG edge. */
 export const X_INSET_RIGHT = 6;
 
-/** Width of the y-label column left of a chart's plot. */
-export const Y_LABEL_W = 48;
-/** Width of one x-axis date label. */
-export const X_LABEL_W = 56;
-
 export type ChartRange = 'last10' | 'year' | 'all';
 
 export const CHART_RANGES: readonly ChartRange[] = ['last10', 'year', 'all'];
@@ -79,18 +74,6 @@ export function yScale(points: number[], height: number, pad: number): YScale {
   return { min, max, yOf: (v) => pad + ((max - v) / range) * inner };
 }
 
-/** Axis ticks top to bottom: [max, 0, min], dropping any too close to the 0 line. */
-export function yTicks(scale: YScale, minGapPx = 14): number[] {
-  const zeroY = scale.yOf(0);
-  const far = (v: number): boolean =>
-    v !== 0 && Math.abs(scale.yOf(v) - zeroY) >= minGapPx;
-  const ticks: number[] = [];
-  if (far(scale.max)) ticks.push(scale.max);
-  ticks.push(0);
-  if (far(scale.min)) ticks.push(scale.min);
-  return ticks;
-}
-
 /** X of game `index`: the anchor sits at x=0, game i at (i+1)*w/n. */
 export function gameX(index: number, plotWidth: number, games: number): number {
   return ((index + 1) * plotWidth) / games;
@@ -100,27 +83,4 @@ export function gameX(index: number, plotWidth: number, games: number): number {
 export function gameIndexAtX(x: number, plotWidth: number, games: number): number {
   const i = Math.round(x / (plotWidth / games)) - 1;
   return Math.min(Math.max(i, 0), games - 1);
-}
-
-/** Indices to label on the x axis: first, middle, last (deduped for small counts). */
-export function xLabelIndices(games: number): number[] {
-  if (games <= 0) return [];
-  const set = new Set([0, Math.floor((games - 1) / 2), games - 1]);
-  return [...set].sort((a, b) => a - b);
-}
-
-export function formatAxisDate(date: Date, sameYear: boolean): string {
-  if (sameYear) {
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  }
-  const month = date.toLocaleDateString('en-US', { month: 'short' });
-  const yy = String(date.getFullYear() % 100).padStart(2, '0');
-  return `${month} '${yy}`;
-}
-
-/** True when every row falls in one calendar year. */
-export function axisSameYear(rows: { date: Date }[]): boolean {
-  if (rows.length === 0) return true;
-  const y = rows[0].date.getFullYear();
-  return rows.every((r) => r.date.getFullYear() === y);
 }

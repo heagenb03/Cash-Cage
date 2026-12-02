@@ -1,17 +1,11 @@
 import {
-  axisSameYear,
-  formatAxisDate,
   gameIndexAtX,
   gameX,
   windowSpanCaption,
   windowSpanSpoken,
   windowRows,
   windowRunningNet,
-  X_LABEL_W,
-  xLabelIndices,
-  Y_LABEL_W,
   yScale,
-  yTicks,
 } from '../netChart';
 import { PlayerGameRow } from '../tableStats';
 
@@ -57,26 +51,14 @@ describe('windowRunningNet', () => {
   });
 });
 
-describe('yScale / yTicks', () => {
-  it('points [10, 40] → min 0, max 40; ticks [40, 0]', () => {
+describe('yScale', () => {
+  it('points [10, 40] → min 0, max 40', () => {
     const s = yScale([10, 40], 180, 6);
     expect(s.min).toBe(0);
     expect(s.max).toBe(40);
-    expect(yTicks(s)).toEqual([40, 0]);
   });
-  it('points [-10, -40] → ticks [0, -40]', () => {
-    expect(yTicks(yScale([-10, -40], 180, 6))).toEqual([0, -40]);
-  });
-  it('points [-20, 50] at height 180 → ticks [50, 0, -20]', () => {
-    expect(yTicks(yScale([-20, 50], 180, 6))).toEqual([50, 0, -20]);
-  });
-  it('drops min when its y is within 14px of 0: points [500, -1] at height 180 → [500, 0]', () => {
-    expect(yTicks(yScale([500, -1], 180, 6))).toEqual([500, 0]);
-  });
-  it('all-zero points → ticks [0] and yOf is finite', () => {
-    const s = yScale([0, 0], 180, 6);
-    expect(yTicks(s)).toEqual([0]);
-    expect(Number.isFinite(s.yOf(0))).toBe(true);
+  it('all-zero points → yOf is finite', () => {
+    expect(Number.isFinite(yScale([0, 0], 180, 6).yOf(0))).toBe(true);
   });
 });
 
@@ -98,32 +80,6 @@ describe('gameX / gameIndexAtX', () => {
     expect(gameIndexAtX(0, 200, 1)).toBe(0);
     expect(gameIndexAtX(150, 200, 1)).toBe(0);
     expect(gameIndexAtX(-5, 200, 1)).toBe(0);
-  });
-});
-
-describe('xLabelIndices', () => {
-  it('1 → [0]; 2 → [0,1]; 3 → [0,1,2]; 41 → [0,20,40]', () => {
-    expect(xLabelIndices(1)).toEqual([0]);
-    expect(xLabelIndices(2)).toEqual([0, 1]);
-    expect(xLabelIndices(3)).toEqual([0, 1, 2]);
-    expect(xLabelIndices(41)).toEqual([0, 20, 40]);
-  });
-});
-
-describe('formatAxisDate / axisSameYear', () => {
-  it("cross-year: Jan 14 2025 → \"Jan '25\"", () => {
-    expect(formatAxisDate(new Date(2025, 0, 14), false)).toBe("Jan '25");
-  });
-  it('same year: Jan 14 2026 → "Jan 14"', () => {
-    expect(formatAxisDate(new Date(2026, 0, 14), true)).toBe('Jan 14');
-  });
-  it('axisSameYear true when every row shares a calendar year, false otherwise', () => {
-    expect(axisSameYear([row(1, new Date(2026, 0, 2)), row(1, new Date(2026, 11, 30))])).toBe(true);
-    expect(axisSameYear([row(1, new Date(2025, 11, 30)), row(1, new Date(2026, 0, 2))])).toBe(false);
-  });
-  it('axisSameYear accepts date-only rows', () => {
-    expect(axisSameYear([{ date: new Date('2026-01-05T12:00:00') }, { date: new Date('2026-11-05T12:00:00') }])).toBe(true);
-    expect(axisSameYear([{ date: new Date('2025-12-30T12:00:00') }, { date: new Date('2026-01-05T12:00:00') }])).toBe(false);
   });
 });
 
@@ -159,12 +115,5 @@ describe('windowSpanSpoken', () => {
     expect(windowSpanSpoken([row(1, new Date(2025, 2, 5)), row(2, new Date(2026, 10, 9))])).toBe(
       'from Mar 2025 to Nov 2026',
     );
-  });
-});
-
-describe('axis label widths', () => {
-  it('exports the label column and label widths', () => {
-    expect(Y_LABEL_W).toBe(48);
-    expect(X_LABEL_W).toBe(56);
   });
 });
