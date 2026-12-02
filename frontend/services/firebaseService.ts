@@ -516,9 +516,12 @@ let restartInFlight: Promise<void> | null = null;
  * (1 s x 1.5^n, capped at 60 s, +-50% jitter), and React Native has no
  * connectivity monitor to reset it, so games took 10-44 s to load after a
  * reconnect. Re-enabling calls `inhibitBackoff()` on both streams and restarts
- * them at once. Live listeners re-send their targets and queued writes resend
- * from the local mutation queue; a transaction caught mid-restart fails with
- * `unavailable`, which the SDK's transaction runner retries (up to 5 attempts).
+ * them at once. Live listeners re-send their targets, and queued writes resend
+ * from the local mutation queue. Unacknowledged writes are resent too, and an
+ * `increment()` is not safe to resend, so only call this when the connection
+ * is actually stuck (GameContext waits for a server answer first).
+ * Transactions run over Datastore RPCs, not these streams, so a restart does
+ * not touch them.
  *
  * Only one restart runs at a time: a call made while one is running gets the
  * same promise. `enableNetwork` always runs, and this never rejects.

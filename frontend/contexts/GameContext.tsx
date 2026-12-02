@@ -43,6 +43,9 @@ interface GameContextType {
 /** Upper bound on how long the profile waits for the first merge when the fetch hangs. */
 export const REMOTE_SETTLE_TIMEOUT_MS = 10_000;
 
+/** How long a reconnect reload waits for a server answer before restarting Firestore's network. */
+export const RECONNECT_RESTART_AFTER_MS = 1_000;
+
 const GameContext = createContext<GameContextType | undefined>(undefined);
 
 export function GameProvider({ children }: { children: ReactNode }) {
@@ -69,6 +72,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const wasOfflineRef = useRef(false);
   // Debounce timer for re-sync on reconnect
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reconnectRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Keep refs in sync with state for reading in callbacks
   useEffect(() => { gamesRef.current = games; }, [games]);
@@ -87,13 +91,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const loadGames = useCallback(async (currentUid: string | null, signal?: AbortSignal) => {
+  const loadGames = useCallback(async (
+    currentUid: string | null,
+    signal?: AbortSignal,
+    onServerAnswer?: () => void,
+  ) => {
     try {
       setLoading(true);
 
       // Every load path passes this, so a reconnect load still settles the flag when the
       // first load's fetch hung offline. Ignored once the flag belongs to another uid.
       const onRemoteSettled = () => {
+        onServerAnswer?.();
         if (settledUidRef.current !== currentUid) return;
         clearSettleTimer();
         setRemoteSettled(true);
@@ -196,9 +205,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   // Re-sync from Firestore when connectivity is restored after an offline period.
   // Uses a 2-second debounce to let the connection fully stabilise before fetching.
-  // It first restarts Firestore's network, which resets the stream retry backoff
-  // (otherwise the reload waits 10-44 s for Firestore's own retry; spec
-  // 2026-12-01-reconnect-network-restart).
+  // If the games fetch has no server answer RECONNECT_RESTART_AFTER_MS after the reload
+  // starts, it restarts Firestore's network, which resets the stream retry backoff
+  // (otherwise the reload waits 10-44 s for Firestore's own retry). A connection that
+  // already came back is left alone: a restart would resend its unacknowledged writes,
+  // and increment() writes are not safe to resend. The reload's listeners survive a
+  // restart, so nothing reloads after it. Spec 2026-12-01-reconnect-network-restart.
   useEffect(() => {
     if (!isOnline) {
       wasOfflineRef.current = true;
@@ -215,16 +227,19 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
       reconnectTimerRef.current = setTimeout(() => {
         reconnectTimerRef.current = null;
-        // Read the signal at fire time, BEFORE the await: a uid switch or unmount
-        // aborts this controller. After the await abortRef.current may already hold
-        // the next uid's live controller, so it must not be re-read.
+        if (!uid) return;
+        // Read the signal at fire time: a uid switch during the debounce aborts it.
         const signal = abortRef.current?.signal;
-        void (async () => {
-          await restartFirestoreNetwork();
-          if (!uid || signal?.aborted) return;
-          loadGames(uid, signal);
-          loadSavedPlayers(uid, undefined, signal).catch(() => {});
-        })();
+        let serverAnswered = false;
+        loadGames(uid, signal, () => {
+          serverAnswered = true;
+        });
+        loadSavedPlayers(uid, undefined, signal).catch(() => {});
+        reconnectRestartTimerRef.current = setTimeout(() => {
+          reconnectRestartTimerRef.current = null;
+          if (serverAnswered || signal?.aborted) return;
+          void restartFirestoreNetwork();
+        }, RECONNECT_RESTART_AFTER_MS);
       }, 2000);
     }
 
@@ -232,6 +247,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (reconnectTimerRef.current) {
         clearTimeout(reconnectTimerRef.current);
         reconnectTimerRef.current = null;
+      }
+      if (reconnectRestartTimerRef.current) {
+        clearTimeout(reconnectRestartTimerRef.current);
+        reconnectRestartTimerRef.current = null;
       }
     };
   }, [isOnline, uid, loadGames]);

@@ -36,16 +36,21 @@ let mockLockDepth = 0;
 let mockClearAllDepths: number[] = [];
 const order: string[] = [];
 const loads: Array<{ uid: string | null; signal?: AbortSignal }> = [];
+// When true, the games fetch reports a server answer as soon as it starts.
+let mockServerAnswers = false;
 jest.mock('@/services/savedPlayersService', () => ({
   loadSavedPlayers: jest.fn(() => Promise.resolve([])),
 }));
 jest.mock('@/services/syncService', () => ({
   SyncService: {
-    loadGames: jest.fn((uid: string | null, _onUpdate: unknown, signal?: AbortSignal) => {
-      loads.push({ uid, signal });
-      order.push('load');
-      return Promise.resolve([]);
-    }),
+    loadGames: jest.fn(
+      (uid: string | null, _onUpdate: unknown, signal?: AbortSignal, onRemoteSettled?: () => void) => {
+        loads.push({ uid, signal });
+        order.push('load');
+        if (mockServerAnswers) onRemoteSettled?.();
+        return Promise.resolve([]);
+      },
+    ),
     clearPendingMutations: jest.fn(),
   },
   // Records entry/exit so a test can see what ran inside the lock.
@@ -91,14 +96,14 @@ async function goOfflineThenOnline(r: TestRenderer.ReactTestRenderer) {
   });
 }
 
-/** Makes the next restart hang until the returned function is called. */
-function holdRestart(): () => void {
-  let release!: () => void;
-  mockRestart.mockImplementationOnce(() => new Promise<void>(res => { release = res; }));
-  return () => release();
+async function advance(ms: number) {
+  await act(async () => {
+    jest.advanceTimersByTime(ms);
+  });
 }
 
 beforeEach(() => {
+  mockServerAnswers = false;
   jest.useFakeTimers();
   mockRestart.mockReset();
   mockRestart.mockImplementation(() => {
@@ -148,62 +153,83 @@ describe('GameContext load abort signal', () => {
 });
 
 describe('GameContext reconnect network restart', () => {
-  it('the reconnect restarts the network before reloading', async () => {
+  it('reloads first and restarts the network when the server has not answered within 1 s', async () => {
     const r = await mount();
     await goOfflineThenOnline(r);
-    await act(async () => {
-      jest.advanceTimersByTime(2000);
-    });
-    expect(order.slice(-2)).toEqual(['restart', 'load']);
+    await advance(2000);
+    expect(order[order.length - 1]).toBe('load');
+    expect(mockRestart).not.toHaveBeenCalled();
+    await advance(999);
+    expect(mockRestart).not.toHaveBeenCalled();
+    await advance(1);
+    expect(mockRestart).toHaveBeenCalledTimes(1);
+    expect(order.slice(-2)).toEqual(['load', 'restart']);
+    r.unmount();
+  });
+
+  it('does not restart when the server answered within 1 s', async () => {
+    const r = await mount();
+    await goOfflineThenOnline(r);
+    mockServerAnswers = true;
+    await advance(2000);
+    await advance(5000);
+    expect(mockRestart).not.toHaveBeenCalled();
     r.unmount();
   });
 
   it('a normal launch does not restart the network', async () => {
     const r = await mount();
-    await act(async () => {
-      jest.advanceTimersByTime(5000);
-    });
+    await advance(5000);
     expect(mockRestart).not.toHaveBeenCalled();
     r.unmount();
   });
 
-  it('uid switch during the restart loads nothing for the old uid', async () => {
+  it('signed out: a reconnect neither reloads nor restarts', async () => {
+    mockUser = null;
     const r = await mount();
-    const release = holdRestart();
+    const before = loads.length;
     await goOfflineThenOnline(r);
-    await act(async () => {
-      jest.advanceTimersByTime(2000);
-    });
-    expect(mockRestart).toHaveBeenCalledTimes(1);
+    await advance(5000);
+    expect(loads.length).toBe(before);
+    expect(mockRestart).not.toHaveBeenCalled();
+    r.unmount();
+  });
+
+  it('uid switch before the 1 s check does not restart', async () => {
+    const r = await mount();
+    await goOfflineThenOnline(r);
+    await advance(2000);
     mockUser = { uid: 'u2' };
     await act(async () => {
       r.update(tree());
     });
-    const afterSwitch = loads.length;
-    await act(async () => {
-      release();
-    });
-    expect(loads.slice(afterSwitch).filter(l => l.uid === 'u1')).toEqual([]);
+    await advance(5000);
+    expect(mockRestart).not.toHaveBeenCalled();
     r.unmount();
   });
 
-  it('unmount during the restart loads nothing', async () => {
+  it('going offline again before the 1 s check does not restart', async () => {
     const r = await mount();
-    const release = holdRestart();
     await goOfflineThenOnline(r);
+    await advance(2000);
+    mockOnline = false;
     await act(async () => {
-      jest.advanceTimersByTime(2000);
+      r.update(tree());
     });
-    expect(mockRestart).toHaveBeenCalledTimes(1);
-    const before = loads.length;
-    // Inside act so the unmount's effect cleanups (which abort the controller) run now.
+    await advance(5000);
+    expect(mockRestart).not.toHaveBeenCalled();
+    r.unmount();
+  });
+
+  it('unmount before the 1 s check does not restart', async () => {
+    const r = await mount();
+    await goOfflineThenOnline(r);
+    await advance(2000);
     await act(async () => {
       r.unmount();
     });
-    await act(async () => {
-      release();
-    });
-    expect(loads.length).toBe(before);
+    await advance(5000);
+    expect(mockRestart).not.toHaveBeenCalled();
   });
 });
 
