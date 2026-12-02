@@ -1,8 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Ionicons } from '@expo/vector-icons';
+import Svg, { Defs, FeGaussianBlur, Filter, Path } from 'react-native-svg';
 
 import NetOverTimeChart from '@/components/NetOverTimeChart';
+import ProTag from '@/components/ProTag';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
@@ -11,19 +14,33 @@ import {
   CHART_RANGES,
   ChartRange,
   gameIndexAtX,
+  gameX,
+  PAD,
   RANGE_BUTTON_LABEL,
+  samplePoints,
   windowRows,
   windowSpanCaption,
   windowSpanSpoken,
   windowRunningNet,
   X_INSET_RIGHT,
+  yScale,
 } from '@/utils/netChart';
+import type { StatAccess } from '@/utils/statGate';
 import { outcomeOf, PlayerGameRow } from '@/utils/tableStats';
 
 const CHART_HEIGHT = 180;
 const MUTED = Colors.dark.textMuted;
 
-type Props = { rows: PlayerGameRow[]; width: number; now?: Date };
+type Props = {
+  rows: PlayerGameRow[];
+  width: number;
+  now?: Date;
+  access?: StatAccess;
+  onLockedPress?: () => void;
+};
+
+const RANGE_ROW_HEIGHT = 44;
+const BLUR_STD = 16;
 
 const outcomeColor = (net: number): string => {
   const o = outcomeOf(net);
@@ -31,7 +48,7 @@ const outcomeColor = (net: number): string => {
 };
 
 /** Draggable net-over-time block: headline, readout, chart, range buttons. rows are oldest first. */
-export default function PlayerNetChart({ rows, width, now }: Props) {
+export default function PlayerNetChart({ rows, width, now, access = 'open', onLockedPress }: Props) {
   const { formatAmount } = useCurrency();
   const [range, setRange] = useState<ChartRange>('all');
   // Selection is keyed on the game id, so it survives a range switch while that game is still in the window.
@@ -105,17 +122,36 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
   const shown = sel != null ? points[sel] : points[n - 1];
   const row = sel != null ? win[sel] : null;
 
+  if (access === 'locked') {
+    const allTotal = windowRunningNet(rows)[rows.length - 1];
+    return (
+      <LockedChart
+        total={allTotal}
+        width={width}
+        showRangeSpacer={rows.length > 1}
+        signedText={signed(allTotal)}
+        onPress={onLockedPress}
+      />
+    );
+  }
+
   const total = points[n - 1];
-  const a11y =
+  const a11yBase =
     n === 1
       ? `Net over time, 1 game, ${formatMonthYear(win[0].date)}, ${signed(total)}`
       : `Net over time, ${n} games, ${windowSpanSpoken(win)}, ending ${signed(total)}`;
+  const a11y = access === 'tagged' ? `${a11yBase}, Pro` : a11yBase;
 
   // The pin survives the switch when its game is in the new window; the effect above clears it otherwise.
   const changeRange = (r: ChartRange) => setRange(r);
 
   return (
     <View style={styles.block}>
+      {access === 'tagged' && (
+        <View style={styles.tag} pointerEvents="none">
+          <ProTag />
+        </View>
+      )}
       <View style={styles.headRow}>
         <Text style={[styles.headline, { color: outcomeColor(shown) }]}>{signed(shown)}</Text>
       </View>
@@ -177,8 +213,91 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
   );
 }
 
+type LockedProps = {
+  total: number;
+  width: number;
+  showRangeSpacer: boolean;
+  signedText: string;
+  onPress?: () => void;
+};
+
+/** Locked Pro chart: the real headline over a blurred, fixed sample line behind a lock badge. */
+function LockedChart({ total, width, showRangeSpacer, signedText, onPress }: LockedProps) {
+  const color = outcomeColor(total);
+  const sample = samplePoints(total >= 0);
+  const n = sample.length;
+  const innerWidth = Math.max(width - X_INSET_RIGHT, 1);
+  const { yOf } = yScale(sample, CHART_HEIGHT, PAD);
+  const d = [
+    `M0 ${yOf(0).toFixed(2)}`,
+    ...sample.map((v, i) => `L${gameX(i, innerWidth, n).toFixed(2)} ${yOf(v).toFixed(2)}`),
+  ].join(' ');
+
+  return (
+    <View style={styles.block}>
+      <View style={styles.headRow}>
+        <Text style={[styles.headline, { color }]}>{signedText}</Text>
+      </View>
+      <View style={styles.readoutRow} testID="net-readout" />
+      <View style={styles.chartRow}>
+        <Pressable
+          onPress={onPress}
+          accessibilityRole="button"
+          accessibilityLabel={`Net over time, ${signedText}, Pro stat`}
+          accessibilityHint="Double-tap to see Pro"
+          style={{ width, height: CHART_HEIGHT, backgroundColor: 'transparent' }}
+          testID="locked-plot"
+        >
+          <Svg width={width} height={CHART_HEIGHT}>
+            <Defs>
+              <Filter id="lockedBlur" filterUnits="userSpaceOnUse" x={0} y={0} width={width} height={CHART_HEIGHT}>
+                <FeGaussianBlur in="SourceGraphic" stdDeviation={BLUR_STD} result="blurA" />
+                <FeGaussianBlur in="blurA" stdDeviation={BLUR_STD} />
+              </Filter>
+            </Defs>
+            <Path
+              d={d}
+              stroke={color}
+              strokeOpacity={0.55}
+              strokeWidth={8}
+              fill="none"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              filter="url(#lockedBlur)"
+            />
+          </Svg>
+          <View style={styles.badgeWrap} pointerEvents="none">
+            <View style={styles.badge}>
+              <Ionicons name="lock-closed" size={20} color="rgba(235,235,235,0.8)" />
+            </View>
+          </View>
+        </Pressable>
+      </View>
+      {showRangeSpacer && <View style={styles.rangeSpacer} testID="locked-range-spacer" />}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   block: { backgroundColor: 'transparent' },
+  tag: { position: 'absolute', top: 0, right: 0, zIndex: 1, backgroundColor: 'transparent' },
+  badgeWrap: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'transparent',
+  },
+  badge: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(10,10,10,0.85)',
+    borderWidth: 1,
+    borderColor: '#2A2A2A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  rangeSpacer: { marginTop: 4, height: RANGE_ROW_HEIGHT, backgroundColor: 'transparent' },
   headRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: 'transparent' },
   headline: { fontSize: 28, fontWeight: 'bold' },
   caption: { fontSize: 13, color: MUTED },

@@ -84,3 +84,13 @@ export function gameIndexAtX(x: number, plotWidth: number, games: number): numbe
   const i = Math.round(x / (plotWidth / games)) - 1;
   return Math.min(Math.max(i, 0), games - 1);
 }
+
+const SAMPLE_UP: readonly number[] = [0, 0.35, 0.2, 0.6, 0.45, 0.85, 0.7, 1.1, 0.95, 1.3, 1.2, 1.6];
+
+/**
+ * Fixed 12-point wave for the locked chart. Never derived from a player rows: it rises when `up`
+ * (last point is the max) and is the same shape negated otherwise.
+ */
+export function samplePoints(up: boolean): number[] {
+  return up ? [...SAMPLE_UP] : SAMPLE_UP.map((v) => -v);
+}

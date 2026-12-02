@@ -14,8 +14,12 @@ jest.mock('react-native-svg', () => {
     Path: mk('Path'),
     Line: mk('Line'),
     Circle: mk('Circle'),
+    Defs: mk('Defs'),
+    Filter: mk('Filter'),
+    FeGaussianBlur: mk('FeGaussianBlur'),
   };
 });
+jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
 
 const mockRec: { pan: any; tap: any } = { pan: null, tap: null };
 jest.mock('react-native-gesture-handler', () => {
@@ -59,7 +63,7 @@ jest.mock('@/contexts/CurrencyContext', () => ({
 import PlayerNetChart from '@/components/PlayerNetChart';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
-import { gameIndexAtX, gameX } from '@/utils/netChart';
+import { gameIndexAtX, gameX, PAD, samplePoints, X_INSET_RIGHT, yScale } from '@/utils/netChart';
 
 const NETS = [10, -20, 30, -5, 15, -8, 12, 40, -30, 20, 5, -10];
 // Oct 14 2024 ... Sep 14 2025, one game a month
@@ -563,5 +567,82 @@ describe('PlayerNetChart', () => {
     const afterSelect = commits;
     for (let i = 0; i < 10; i++) pan('onUpdate', x + (i % 3) - 1);
     expect(commits).toBe(afterSelect);
+  });
+});
+
+describe('PlayerNetChart access states', () => {
+  const mkRows = (nets: number[]) =>
+    nets.map((net, i) => ({
+      gameId: `a${i}`,
+      gameName: `G${i}`,
+      date: new Date(2025, i, 10),
+      net,
+      buyIn: 50,
+    }));
+  const renderAccess = (nets: number[], access: 'open' | 'tagged' | 'locked', onLockedPress?: () => void) => {
+    let r!: ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(
+        <PlayerNetChart rows={mkRows(nets)} width={WIDTH} now={NOW} access={access} onLockedPress={onLockedPress} />,
+      );
+    });
+    return r;
+  };
+  const headline = (r: ReactTestRenderer, text: string) =>
+    r.root.findAllByType(Text).find((t) => t.props.children === text);
+  const samplePath = (up: boolean): string => {
+    const s = samplePoints(up);
+    const { yOf } = yScale(s, 180, PAD);
+    const inner = WIDTH - X_INSET_RIGHT;
+    return [
+      `M0 ${yOf(0).toFixed(2)}`,
+      ...s.map((v, i) => `L${gameX(i, inner, 12).toFixed(2)} ${yOf(v).toFixed(2)}`),
+    ].join(' ');
+  };
+  const pathOf = (r: ReactTestRenderer) => r.root.findAll((n: any) => n.type === 'Path')[0];
+  const spacers = (r: ReactTestRenderer) =>
+    r.root.findAllByType(View).filter((n) => n.props.testID === 'locked-range-spacer');
+
+  it('locked shows the real total, no range buttons, and the plot press calls onLockedPress', () => {
+    const onLockedPress = jest.fn();
+    const r = renderAccess([50, -20, 30], 'locked', onLockedPress);
+    expect(has(r, '+$60')).toBe(true);
+    for (const t of ['Last 10', '1 year', 'All']) expect(has(r, t)).toBe(false);
+    const plot = r.root.findAllByType(Pressable)[0];
+    expect(plot.props.accessibilityRole).toBe('button');
+    expect(plot.props.accessibilityLabel).toBe('Net over time, +$60, Pro stat');
+    expect(plot.props.accessibilityHint).toBe('Double-tap to see Pro');
+    act(() => plot.props.onPress());
+    expect(onLockedPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('sample line falls and is red for a negative net', () => {
+    const a = renderAccess([-50, 10], 'locked');
+    const b = renderAccess([-5, -90, 3], 'locked');
+    const head = headline(a, '$-40');
+    expect(StyleSheet.flatten(head!.props.style).color).toBe(Colors.dark.statDown);
+    expect(pathOf(a).props.stroke).toBe(Colors.dark.statDown);
+    expect(pathOf(a).props.d).toBe(samplePath(false));
+    expect(pathOf(b).props.d).toBe(pathOf(a).props.d);
+  });
+
+  it('zero net rises in the neutral colour', () => {
+    const r = renderAccess([20, -20], 'locked');
+    const head = headline(r, '$0');
+    expect(StyleSheet.flatten(head!.props.style).color).toBe(Colors.dark.text);
+    expect(pathOf(r).props.stroke).toBe(Colors.dark.text);
+    expect(pathOf(r).props.d).toBe(samplePath(true));
+  });
+
+  it('reserves the range row only for 2+ games', () => {
+    expect(spacers(renderAccess([10], 'locked'))).toHaveLength(0);
+    expect(spacers(renderAccess([10, 5], 'locked'))).toHaveLength(1);
+  });
+
+  it('tagged shows a PRO tag, all range buttons and ", Pro" in the a11y label', () => {
+    const r = renderAccess([10, 5, -3], 'tagged');
+    expect(has(r, 'PRO')).toBe(true);
+    for (const t of ['Last 10', '1 year', 'All']) expect(has(r, t)).toBe(true);
+    expect(a11yNode(r).props.accessibilityLabel.endsWith(', Pro')).toBe(true);
   });
 });

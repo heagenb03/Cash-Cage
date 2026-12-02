@@ -1,6 +1,7 @@
 import {
   gameIndexAtX,
   gameX,
+  samplePoints,
   windowSpanCaption,
   windowSpanSpoken,
   windowRows,
@@ -115,5 +116,18 @@ describe('windowSpanSpoken', () => {
     expect(windowSpanSpoken([row(1, new Date(2025, 2, 5)), row(2, new Date(2026, 10, 9))])).toBe(
       'from Mar 2025 to Nov 2026',
     );
+  });
+});
+
+describe('samplePoints', () => {
+  it('is a 12-point wave from 0 whose last point is the positive max', () => {
+    const p = samplePoints(true);
+    expect(p).toHaveLength(12);
+    expect(p[0]).toBe(0);
+    expect(p[11]).toBe(Math.max(...p));
+    expect(p[11]).toBeGreaterThan(0);
+  });
+  it('falling is the negated shape', () => {
+    expect(samplePoints(false)).toEqual(samplePoints(true).map((v) => -v));
   });
 });
