@@ -549,7 +549,7 @@ export default function SavedPlayersScreen() {
             value={addName}
             onChangeText={setAddName}
             placeholder="Name"
-            placeholderTextColor="rgba(255,255,255,0.3)"
+            placeholderTextColor={Colors.dark.textMuted}
             autoCapitalize="words"
             autoCorrect={false}
             autoFocus
@@ -596,7 +596,7 @@ export default function SavedPlayersScreen() {
           value={renameName}
           onChangeText={setRenameName}
           placeholder="New name"
-          placeholderTextColor="rgba(255,255,255,0.3)"
+          placeholderTextColor={Colors.dark.textMuted}
           autoCapitalize="words"
           autoCorrect={false}
           autoFocus
@@ -677,7 +677,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, fontWeight: 'bold', color: Colors.dark.textPrimary, letterSpacing: 1 },
   capCounter: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.35)',
+    color: Colors.dark.textMuted,
     textAlign: 'center',
     fontFamily: 'SpaceMono',
     letterSpacing: 1,
@@ -700,10 +700,10 @@ const styles = StyleSheet.create({
   rowTextWrap: { flex: 1, gap: 3 },
   rowName: { fontSize: 16, color: Colors.dark.textPrimary, fontWeight: '600' },
   rowBadge: { fontSize: 12, color: 'rgba(176,114,187,0.9)', fontFamily: 'SpaceMono' },
-  rowBadgeMuted: { fontSize: 12, color: 'rgba(255,255,255,0.35)' },
+  rowBadgeMuted: { fontSize: 12, color: Colors.dark.textMuted },
   empty: { alignItems: 'center', paddingVertical: 64, gap: 10 },
   emptyText: { fontSize: 16, color: 'rgba(255,255,255,0.6)', fontWeight: '600' },
-  emptySub: { fontSize: 13, color: 'rgba(255,255,255,0.35)', textAlign: 'center', paddingHorizontal: 24 },
+  emptySub: { fontSize: 13, color: Colors.dark.textMuted, textAlign: 'center', paddingHorizontal: 24 },
   bulkBar: {
     padding: 16,
     borderTopWidth: 1,

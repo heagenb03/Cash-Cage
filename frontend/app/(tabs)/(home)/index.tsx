@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
   },
   emptyStateText: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.35)',
+    color: Colors.dark.textMuted,
     letterSpacing: 0.5,
   },
   emptyStateSubtext: {

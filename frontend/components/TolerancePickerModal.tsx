@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 13,
     fontWeight: '400',
-    color: 'rgba(255,255,255,0.45)',
+    color: Colors.dark.textMuted,
     textAlign: 'center',
     lineHeight: 18,
     marginBottom: 12,
@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   },
   label: { fontSize: 15, fontWeight: '600', color: Colors.dark.textPrimary },
   rowText: { backgroundColor: 'transparent' },
-  subLabel: { fontSize: 12, fontWeight: '400', color: 'rgba(255,255,255,0.4)', marginTop: 2 },
+  subLabel: { fontSize: 12, fontWeight: '400', color: Colors.dark.textMuted, marginTop: 2 },
   divider: { height: 1, backgroundColor: 'rgba(176,114,187,0.1)', marginHorizontal: 20 },
   cancelButton: {
     paddingVertical: 16,

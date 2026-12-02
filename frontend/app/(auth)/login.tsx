@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
   },
   dividerText: {
     fontSize: 13,
-    color: '#555',
+    color: Colors.dark.textMuted,
   },
   socialButtons: {
     gap: 12,

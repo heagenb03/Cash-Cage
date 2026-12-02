@@ -275,7 +275,7 @@ export const summaryStyles = StyleSheet.create({
     marginLeft: 6,
     fontSize: 10,
     fontStyle: 'italic',
-    color: 'rgba(255,255,255,0.35)',
+    color: Colors.dark.textMuted,
   },
   dataRow: {
     flexDirection: 'row',

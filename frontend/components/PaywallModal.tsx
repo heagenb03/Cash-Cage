@@ -563,7 +563,7 @@ const styles = StyleSheet.create({
   },
   planDetail: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.35)',
+    color: Colors.dark.textMuted,
     marginTop: 4,
     backgroundColor: 'transparent',
   },
@@ -604,7 +604,7 @@ const styles = StyleSheet.create({
   },
   restoreText: {
     fontSize: 13,
-    color: 'rgba(255,255,255,0.4)',
+    color: Colors.dark.textMuted,
     textDecorationLine: 'underline',
   },
 
@@ -612,7 +612,7 @@ const styles = StyleSheet.create({
   disclosureText: {
     fontSize: 10,
     lineHeight: 14,
-    color: 'rgba(255,255,255,0.45)',
+    color: Colors.dark.textMuted,
     textAlign: 'center',
     marginTop: 4,
     marginBottom: 10,

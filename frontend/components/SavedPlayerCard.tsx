@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
   },
   paymentBadgeAdd: {
     fontSize: 11,
-    color: 'rgba(255,255,255,0.35)',
+    color: Colors.dark.textMuted,
   },
   deleteAction: {
     backgroundColor: '#1A1414',

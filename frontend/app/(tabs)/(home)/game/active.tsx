@@ -2480,7 +2480,7 @@ const styles = StyleSheet.create({
   },
   emptyStateText: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.35)',
+    color: Colors.dark.textMuted,
     letterSpacing: 0.5,
   },
   emptyStateSubtext: {
@@ -2918,7 +2918,7 @@ const styles = StyleSheet.create({
   menuItemLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'transparent' },
   menuItemRight: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'transparent' },
   menuItemLabel: { fontSize: 16, color: Colors.dark.textPrimary, fontWeight: '500' },
-  menuItemValue: { fontSize: 14, color: 'rgba(255,255,255,0.4)' },
+  menuItemValue: { fontSize: 14, color: Colors.dark.textMuted },
   settingsSummaryRow: {
     flexDirection: 'row',
     alignItems: 'center',

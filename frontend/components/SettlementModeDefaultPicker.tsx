@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
   subLabel: {
     fontSize: 12,
     fontWeight: '400',
-    color: 'rgba(255,255,255,0.4)',
+    color: Colors.dark.textMuted,
     marginTop: 2,
   },
   divider: {

@@ -796,7 +796,7 @@ export default function SettingsScreen() {
           value={buyInInput}
           onChangeText={setBuyInInput}
           placeholder="Amount"
-          placeholderTextColor="rgba(255,255,255,0.3)"
+          placeholderTextColor={Colors.dark.textMuted}
           keyboardType="decimal-pad"
         />
 
@@ -823,7 +823,7 @@ export default function SettingsScreen() {
           value={currentPassword}
           onChangeText={setCurrentPassword}
           placeholder="Current password"
-          placeholderTextColor="rgba(255,255,255,0.3)"
+          placeholderTextColor={Colors.dark.textMuted}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
@@ -834,7 +834,7 @@ export default function SettingsScreen() {
           value={newPassword}
           onChangeText={setNewPassword}
           placeholder="New password"
-          placeholderTextColor="rgba(255,255,255,0.3)"
+          placeholderTextColor={Colors.dark.textMuted}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
@@ -845,7 +845,7 @@ export default function SettingsScreen() {
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           placeholder="Confirm new password"
-          placeholderTextColor="rgba(255,255,255,0.3)"
+          placeholderTextColor={Colors.dark.textMuted}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
@@ -930,7 +930,7 @@ export default function SettingsScreen() {
           value={deleteConfirmInput}
           onChangeText={setDeleteConfirmInput}
           placeholder="DELETE"
-          placeholderTextColor="rgba(255,255,255,0.3)"
+          placeholderTextColor={Colors.dark.textMuted}
           autoCapitalize="characters"
           autoCorrect={false}
         />
@@ -976,7 +976,7 @@ export default function SettingsScreen() {
           value={reauthPassword}
           onChangeText={setReauthPassword}
           placeholder="Password"
-          placeholderTextColor="rgba(255,255,255,0.3)"
+          placeholderTextColor={Colors.dark.textMuted}
           secureTextEntry
           autoCapitalize="none"
           autoCorrect={false}
@@ -1109,7 +1109,7 @@ const styles = StyleSheet.create({
   },
   menuItemValue: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.4)',
+    color: Colors.dark.textMuted,
     backgroundColor: 'transparent',
     flexShrink: 1,
   },

@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 13,
     fontWeight: '400',
-    color: 'rgba(255,255,255,0.45)',
+    color: Colors.dark.textMuted,
     textAlign: 'center',
     lineHeight: 18,
     marginBottom: 12,
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
   subLabel: {
     fontSize: 12,
     fontWeight: '400',
-    color: 'rgba(255,255,255,0.4)',
+    color: Colors.dark.textMuted,
     marginTop: 2,
   },
   divider: {

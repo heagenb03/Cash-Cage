@@ -341,7 +341,7 @@ export const PaymentEditorContent: React.FC<PaymentEditorContentProps> = ({
                     value={handles[m.key] ?? ''}
                     onChangeText={(t) => setHandle(m.key, t)}
                     placeholder={m.handlePlaceholder}
-                    placeholderTextColor="rgba(255,255,255,0.3)"
+                    placeholderTextColor={Colors.dark.textMuted}
                     autoCapitalize="none"
                     autoCorrect={false}
                     style={[styles.input, m.affix ? styles.inputWithAffix : styles.inputPlain]}

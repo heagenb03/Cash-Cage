@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   },
   name: {
     fontSize: 12,
-    color: 'rgba(255,255,255,0.45)',
+    color: Colors.dark.textMuted,
     marginTop: 1,
   },
   divider: {

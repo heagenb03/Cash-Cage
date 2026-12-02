@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
   // and virtualizes nothing.
   list: { flexShrink: 1 },
   hint: {
-    fontSize: 12, color: 'rgba(255,255,255,0.4)', textAlign: 'center',
+    fontSize: 12, color: Colors.dark.textMuted, textAlign: 'center',
     marginBottom: 12, paddingHorizontal: 20,
   },
   row: {
