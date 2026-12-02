@@ -3,6 +3,7 @@ import { Game } from '@/types/game';
 import { GameService } from '@/services/gameService';
 import { StorageService } from '@/services/storageService';
 import { loadSavedPlayers } from '@/services/savedPlayersService';
+import { restartFirestoreNetwork } from '@/services/firebaseService';
 import { SyncService, withStorageLock, LinkReceipt } from '@/services/syncService';
 import type { EntryRef } from '@/utils/linkPastGames';
 import { useAuth } from '@/contexts/AuthContext';
@@ -195,6 +196,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   // Re-sync from Firestore when connectivity is restored after an offline period.
   // Uses a 2-second debounce to let the connection fully stabilise before fetching.
+  // It first restarts Firestore's network, which resets the stream retry backoff
+  // (otherwise the reload waits 10-44 s for Firestore's own retry; spec
+  // 2026-12-01-reconnect-network-restart).
   useEffect(() => {
     if (!isOnline) {
       wasOfflineRef.current = true;
@@ -211,11 +215,16 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
       reconnectTimerRef.current = setTimeout(() => {
         reconnectTimerRef.current = null;
-        if (uid) {
-          // Read the signal at fire time: a uid switch during the debounce aborts it.
-          loadGames(uid, abortRef.current?.signal);
-          loadSavedPlayers(uid, undefined, abortRef.current?.signal).catch(() => {});
-        }
+        // Read the signal at fire time, BEFORE the await: a uid switch or unmount
+        // aborts this controller. After the await abortRef.current may already hold
+        // the next uid's live controller, so it must not be re-read.
+        const signal = abortRef.current?.signal;
+        void (async () => {
+          await restartFirestoreNetwork();
+          if (!uid || signal?.aborted) return;
+          loadGames(uid, signal);
+          loadSavedPlayers(uid, undefined, signal).catch(() => {});
+        })();
       }, 2000);
     }
 

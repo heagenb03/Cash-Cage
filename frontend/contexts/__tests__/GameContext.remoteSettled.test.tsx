@@ -31,6 +31,9 @@ const settlers: Array<{ uid: string | null; settle?: () => void; signal?: AbortS
 jest.mock('@/services/savedPlayersService', () => ({
   loadSavedPlayers: jest.fn(() => Promise.resolve([])),
 }));
+jest.mock('@/services/firebaseService', () => ({
+  restartFirestoreNetwork: jest.fn(() => Promise.resolve()),
+}));
 jest.mock('@/services/syncService', () => ({
   SyncService: {
     loadGames: jest.fn(
