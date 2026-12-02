@@ -4,7 +4,6 @@ import Svg, { Circle, Line, Path } from 'react-native-svg';
 import Colors from '@/constants/Colors';
 import { gameX, PAD, X_INSET_RIGHT, yScale } from '@/utils/netChart';
 
-const BASELINE = '#8A8A8A';
 const CURSOR = 'rgba(255,255,255,0.35)';
 
 type Props = {
@@ -36,7 +35,6 @@ export default function NetOverTimeChart({ points, width, height, selectedIndex 
 
   return (
     <Svg width={width} height={height}>
-      <Line x1={0} y1={zeroY} x2={innerWidth} y2={zeroY} stroke={BASELINE} strokeWidth={1} />
       <Path d={d} stroke={color} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
       {n === 1 && <Circle cx={gameX(0, innerWidth, 1)} cy={yOf(points[0])} r={4} fill={color} />}
       {selected && (

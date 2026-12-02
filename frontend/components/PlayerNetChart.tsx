@@ -8,24 +8,15 @@ import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { formatMonthYear, formatShortDate } from '@/utils/formatUtils';
 import {
-  axisSameYear,
   CHART_RANGES,
   ChartRange,
-  formatAxisDate,
   gameIndexAtX,
-  gameX,
-  PAD,
   RANGE_BUTTON_LABEL,
   windowRows,
   windowSpanCaption,
   windowSpanSpoken,
   windowRunningNet,
   X_INSET_RIGHT,
-  X_LABEL_W,
-  xLabelIndices,
-  Y_LABEL_W,
-  yScale,
-  yTicks,
 } from '@/utils/netChart';
 import { outcomeOf, PlayerGameRow } from '@/utils/tableStats';
 
@@ -39,9 +30,9 @@ const outcomeColor = (net: number): string => {
   return o === 'up' ? Colors.dark.statUp : o === 'down' ? Colors.dark.statDown : Colors.dark.text;
 };
 
-/** Draggable net-over-time block: headline, readout, y axis + chart, x dates, range buttons. rows are oldest first. */
+/** Draggable net-over-time block: headline, readout, chart, range buttons. rows are oldest first. */
 export default function PlayerNetChart({ rows, width, now }: Props) {
-  const { formatAmount, formatAmountCompact } = useCurrency();
+  const { formatAmount } = useCurrency();
   const [range, setRange] = useState<ChartRange>('all');
   // Selection is keyed on the game id, so it survives a range switch while that game is still in the window.
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -58,7 +49,7 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
   const n = win.length;
 
   // One coordinate system: the SVG is plotWidth wide, games lay out over innerWidth.
-  const plotWidth = Math.max(width - Y_LABEL_W, 1);
+  const plotWidth = Math.max(width, 1);
   const innerWidth = Math.max(plotWidth - X_INSET_RIGHT, 1);
 
   const apply = useCallback((id: string | null) => {
@@ -115,10 +106,6 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
   const shown = sel != null ? points[sel] : points[n - 1];
   const row = sel != null ? win[sel] : null;
 
-  const scale = yScale(points, CHART_HEIGHT, PAD);
-  const ticks = yTicks(scale);
-  const sameYear = axisSameYear(win);
-
   const total = points[n - 1];
   const a11y =
     n === 1
@@ -150,19 +137,6 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
         )}
       </View>
       <View style={styles.chartRow}>
-        <View style={{ width: Y_LABEL_W, height: CHART_HEIGHT, backgroundColor: 'transparent' }}>
-          {ticks.map((t) => (
-            <Text
-              key={t}
-              style={[styles.yLabel, { top: scale.yOf(t) - 6 }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.6}
-            >
-              {formatAmountCompact(t)}
-            </Text>
-          ))}
-        </View>
         <GestureDetector gesture={gesture}>
           <View
             style={{ width: plotWidth, height: CHART_HEIGHT, backgroundColor: 'transparent' }}
@@ -177,19 +151,6 @@ export default function PlayerNetChart({ rows, width, now }: Props) {
             />
           </View>
         </GestureDetector>
-      </View>
-      <View style={[styles.xRow, { marginLeft: Y_LABEL_W, width: plotWidth }]}>
-        {xLabelIndices(n).map((i) => {
-          const left = Math.min(
-            Math.max(gameX(i, innerWidth, n) - X_LABEL_W / 2, 0),
-            plotWidth - X_LABEL_W,
-          );
-          return (
-            <Text key={i} style={[styles.xLabel, { left }]} numberOfLines={1}>
-              {formatAxisDate(win[i].date, sameYear)}
-            </Text>
-          );
-        })}
       </View>
       {rows.length > 1 && (
         <View style={styles.rangeRow}>
@@ -228,19 +189,6 @@ const styles = StyleSheet.create({
   readoutAmount: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flexShrink: 0, marginLeft: 8 },
   readoutName: { fontSize: 13, color: 'rgba(255,255,255,0.8)', flex: 1 },
   chartRow: { flexDirection: 'row', marginTop: 8, backgroundColor: 'transparent' },
-  yLabel: {
-    position: 'absolute',
-    left: 0,
-    width: Y_LABEL_W - 6,
-    height: 12,
-    lineHeight: 12,
-    includeFontPadding: false,
-    fontSize: 10,
-    textAlign: 'right',
-    color: MUTED,
-  },
-  xRow: { height: 16, marginTop: 4, backgroundColor: 'transparent' },
-  xLabel: { position: 'absolute', top: 0, width: X_LABEL_W, fontSize: 10, textAlign: 'center', color: MUTED },
   rangeRow: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 4, backgroundColor: 'transparent' },
   // Text-only buttons; min 44x44 keeps the tap target without a pill ("All" alone is ~20pt wide).
   rangeBtn: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },

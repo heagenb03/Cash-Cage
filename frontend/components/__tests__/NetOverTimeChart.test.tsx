@@ -52,22 +52,26 @@ describe('NetOverTimeChart', () => {
     const r = render(pts, 2);
     const x = gameX(2, 300 - X_INSET_RIGHT, 4);
     const lines = r.root.findAllByType('Line' as any);
-    expect(lines).toHaveLength(2);
-    expect(lines[1].props.x1).toBeCloseTo(x, 5);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].props.x1).toBeCloseTo(x, 5);
     expect(r.root.findAllByType('Circle' as any)).toHaveLength(1);
     expect(r.root.findAllByType('Circle' as any)[0].props.cx).toBeCloseTo(x, 5);
   });
 
   it('selectedIndex null draws no cursor', () => {
     const r = render([1, 2, 3, 4]);
-    expect(r.root.findAllByType('Line' as any)).toHaveLength(1);
+    expect(r.root.findAllByType('Line' as any)).toHaveLength(0);
     expect(r.root.findAllByType('Circle' as any)).toHaveLength(0);
   });
 
-  it('the $0 baseline ends at the inner width, where the last game sits', () => {
-    const base = render([1, 2, 3]).root.findAllByType('Line' as any)[0];
-    expect(base.props.x1).toBe(0);
-    expect(base.props.x2).toBe(300 - X_INSET_RIGHT);
+  it('draws no $0 baseline: no Line without a selection', () => {
+    expect(render([1, 2, 3]).root.findAllByType('Line' as any)).toHaveLength(0);
+  });
+
+  it('an all-negative series still starts its path at the $0 height on the left edge', () => {
+    const pts = [-10, -40, -30];
+    const d: string = render(pts).root.findAllByType('Path' as any)[0].props.d;
+    expect(d.startsWith(`M0 ${yScale(pts, 120, PAD).yOf(0).toFixed(2)}`)).toBe(true);
   });
 
   it('250 points render exactly one data Path without throwing', () => {

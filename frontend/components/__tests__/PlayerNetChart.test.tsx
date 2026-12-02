@@ -72,8 +72,8 @@ const rows12 = NETS.map((net, i) => ({
 }));
 const NOW = new Date(2025, 9, 1);
 
-const WIDTH = 348; // plot 300, inner 294
-const INNER = WIDTH - 48 - 6;
+const WIDTH = 348; // plot 348 (no y-label column), inner 342
+const INNER = WIDTH - 6;
 
 const render = (rows = rows12, now = NOW): ReactTestRenderer => {
   let r!: ReactTestRenderer;
@@ -429,28 +429,30 @@ describe('PlayerNetChart', () => {
     expect(has(r, '+$10')).toBe(true);
   });
 
-  it('y labels render formatAmountCompact ticks with numberOfLines 1 and adjustsFontSizeToFit', () => {
+  it('renders no y labels and no x date labels', () => {
     const r = render();
-    const labels = r.root.findAll(
-      (n) => typeof n.props.children === 'string' && /^k-?\d/.test(n.props.children) && n.props.adjustsFontSizeToFit,
-    );
-    expect(labels.length).toBeGreaterThanOrEqual(2);
-    for (const l of labels) {
-      expect(l.props.numberOfLines).toBe(1);
-      expect(l.props.minimumFontScale).toBe(0.6);
-    }
-    expect(has(r, 'k0')).toBe(true);
-    expect(all(r).some((t) => t.startsWith('SCALED'))).toBe(false);
+    const t = all(r);
+    expect(t.some((x) => /^k-?\d/.test(x))).toBe(false);
+    expect(t.some((x) => x.startsWith('SCALED'))).toBe(false);
+    for (const lbl of ["Oct '24", "Sep '25", 'Oct 14', 'Mar 14']) expect(t).not.toContain(lbl);
+    const oneYear = rows12.slice(3, 6).map((row, i) => ({ ...row, date: new Date(2025, i, 14) }));
+    const w = all(render(oneYear));
+    for (const lbl of ['Jan 14', 'Feb 14', 'Mar 14']) expect(w).not.toContain(lbl);
   });
 
-  it('x labels use "Jan \'25" across years and "Jan 14" within one year', () => {
-    const across = render();
-    expect(has(across, "Oct '24")).toBe(true);
-    expect(has(across, "Sep '25")).toBe(true);
-    const oneYear = rows12.slice(3, 6).map((row, i) => ({ ...row, date: new Date(2025, i, 14) }));
-    const within = render(oneYear);
-    expect(has(within, 'Jan 14')).toBe(true);
-    expect(has(within, 'Mar 14')).toBe(true);
+  it('the plot view and the chart SVG span the full width', () => {
+    const r = render();
+    expect(StyleSheet.flatten(a11yNode(r).props.style).width).toBe(WIDTH);
+    expect(r.root.findAllByType('Svg' as any)[0].props.width).toBe(WIDTH);
+  });
+
+  it('a tap at x = 0 selects the first game and at x = WIDTH - 1 the last', () => {
+    const r = render();
+    tapAt(0);
+    expect(readout(r)).toBe('Oct 14, 2024 · Game 1+$10');
+    tapAt(0); // clears
+    tapAt(WIDTH - 1);
+    expect(readout(r)).toBe('Sep 14, 2025 · Game 12$-10');
   });
 
   it('chart accessibilityLabel names the game count, date range and total', () => {
@@ -467,7 +469,7 @@ describe('PlayerNetChart', () => {
   it('a drag across the half-step boundary (inner width) switches games at the inner-width boundary', () => {
     // 4 games, narrow chart: step is 36px, the 6px inset is a real fraction of it.
     const four = rows12.slice(0, 4);
-    const w = 48 + 6 + 144; // inner 144
+    const w = 6 + 144; // inner 144
     let r!: ReactTestRenderer;
     act(() => {
       r = TestRenderer.create(<PlayerNetChart rows={four} width={w} now={NOW} />);
