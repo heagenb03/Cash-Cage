@@ -61,32 +61,51 @@ export default function LockedStatCard({
   onPress,
   testID,
 }: LockedStatCardProps) {
+  // The card button sits behind the content as a sibling of the name button,
+  // so an accessible parent never hides the name from VoiceOver. Label and
+  // lock are inert; touches on them fall through to the card button.
   const lock = (
-    <Ionicons name="lock-closed" size={18} color={Colors.dark.textPrimary} />
+    <View
+      style={styles.lock}
+      pointerEvents="none"
+      accessible={false}
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Ionicons name="lock-closed" size={18} color={Colors.dark.textPrimary} />
+    </View>
   );
   const nameText = name ? (
-    <Text style={styles.name} numberOfLines={1}>
+    <Text style={styles.name} numberOfLines={1} accessible={!onPressName ? false : undefined}>
       {name}
     </Text>
   ) : null;
 
   return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${sentenceCase(label)}, Pro stat`}
-      accessibilityHint="Double-tap to see Pro"
-      testID={testID}
-      style={[styles.card, !name && styles.cardLabelOnly]}
-    >
+    <View style={[styles.card, !name && styles.cardLabelOnly]}>
       <GradientFill />
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`${sentenceCase(label)}, Pro stat`}
+        accessibilityHint="Double-tap to see Pro"
+        testID={testID}
+        style={styles.fill}
+      />
       {name ? (
-        <>
-          <Text style={styles.label} numberOfLines={1}>
+        <View style={styles.content} pointerEvents="box-none">
+          <Text
+            style={styles.label}
+            numberOfLines={1}
+            accessible={false}
+            pointerEvents="none"
+          >
             {label}
           </Text>
-          <View style={styles.row}>
-            <View style={styles.left}>
+          <View style={styles.row} pointerEvents="box-none">
+            <View
+              style={styles.left}
+              pointerEvents={onPressName ? 'box-none' : 'none'}
+            >
               {onPressName ? (
                 <Pressable
                   onPress={onPressName}
@@ -102,16 +121,20 @@ export default function LockedStatCard({
             </View>
             {lock}
           </View>
-        </>
+        </View>
       ) : (
-        <View style={styles.row}>
-          <Text style={[styles.label, styles.labelFlex]} numberOfLines={1}>
+        <View style={[styles.row, styles.content]} pointerEvents="none">
+          <Text
+            style={[styles.label, styles.labelFlex, styles.labelOnlyText]}
+            numberOfLines={1}
+            accessible={false}
+          >
             {label}
           </Text>
           {lock}
         </View>
       )}
-    </Pressable>
+    </View>
   );
 }
 
@@ -137,6 +160,15 @@ const styles = StyleSheet.create({
     color: 'rgba(176,114,187,0.65)',
     marginBottom: 6,
     backgroundColor: 'transparent',
+  },
+  content: {
+    backgroundColor: 'transparent',
+  },
+  lock: {
+    backgroundColor: 'transparent',
+  },
+  labelOnlyText: {
+    fontSize: 10,
   },
   labelFlex: {
     flex: 1,

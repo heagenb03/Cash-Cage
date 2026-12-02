@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -80,6 +80,37 @@ describe('LockedStatCard', () => {
     expect(root.findAllByType(Text).map((t) => t.props.children)).toEqual([
       'HOT STREAK',
     ]);
+  });
+
+  it('label-only label is 10pt; named label is 9pt', () => {
+    const flat = (n: any) => StyleSheet.flatten(n.props.style) as any;
+    const bare = render(<LockedStatCard label="HOT STREAK" onPress={() => {}} />);
+    expect(flat(bare.findAllByType(Text)[0]).fontSize).toBe(10);
+    const named = render(
+      <LockedStatCard label="HOT STREAK" name="Casey" onPress={() => {}} />,
+    );
+    expect(flat(named.findAllByType(Text)[0]).fontSize).toBe(9);
+  });
+
+  it('name button is a sibling of the card button, not nested in it', () => {
+    const root = render(
+      <LockedStatCard
+        label="HOT STREAK"
+        name="Casey"
+        onPressName={() => {}}
+        nameAccessibilityLabel="Casey, record"
+        onPress={() => {}}
+      />,
+    );
+    const card = root.findAll(
+      (n) => n.props.accessibilityLabel === 'Hot streak, Pro stat',
+    )[0];
+    expect(
+      card.findAll((n) => n.props.accessibilityLabel === 'Casey, record').length,
+    ).toBe(0);
+    expect(
+      root.findAll((n) => n.props.accessibilityLabel === 'Casey, record').length,
+    ).toBeGreaterThan(0);
   });
 
   it('renders one lock-closed icon', () => {
