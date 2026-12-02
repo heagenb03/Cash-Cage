@@ -27,9 +27,40 @@ interface Props {
   onChange: (key: LeaderboardSortKey) => void;
 }
 
-interface Anchor {
-  top: number;
-  right: number;
+/** The trigger's box from measureInWindow. */
+export interface TriggerRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Gap between the trigger and the card, and the card's minimum clearance from the window bottom. */
+const MENU_GAP = 6;
+const BOTTOM_MARGIN = 8;
+/**
+ * Card height before its first onLayout: 4 items x 44 minHeight + 3 x 1px dividers
+ * + 2 x 1px border. onLayout replaces it with the real height (e.g. under large text).
+ */
+export const ESTIMATED_CARD_HEIGHT = 4 * 44 + 3 + 2;
+
+/**
+ * Where the menu card goes: right-aligned with the trigger, below it, or flipped
+ * above it (bottom edge MENU_GAP over the trigger's top) when below would run past
+ * the window bottom.
+ */
+export function menuPosition(
+  rect: TriggerRect,
+  cardHeight: number,
+  windowWidth: number,
+  windowHeight: number,
+): { top: number; right: number } {
+  const right = windowWidth - (rect.x + rect.width);
+  const below = rect.y + rect.height + MENU_GAP;
+  if (below + cardHeight > windowHeight - BOTTOM_MARGIN) {
+    return { top: Math.max(0, rect.y - MENU_GAP - cardHeight), right };
+  }
+  return { top: below, right };
 }
 
 /**
@@ -38,20 +69,22 @@ interface Anchor {
  */
 export default function LeaderboardSortControl({ value, onChange }: Props) {
   const reduceMotion = useReduceMotion();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const triggerRef = useRef<RNView>(null);
   const [open, setOpen] = useState(false);
   // Null until the trigger is measured; the card stays mounted but invisible until then.
-  const [anchor, setAnchor] = useState<Anchor | null>(null);
+  const [anchor, setAnchor] = useState<TriggerRect | null>(null);
+  const [cardHeight, setCardHeight] = useState(ESTIMATED_CARD_HEIGHT);
   const label = LEADERBOARD_SORT_LABEL[value];
 
   const openMenu = useCallback(() => {
     setAnchor(null);
     setOpen(true);
     triggerRef.current?.measureInWindow((x, y, width, height) => {
-      setAnchor({ top: y + height + 6, right: windowWidth - (x + width) });
+      setAnchor({ x, y, width, height });
     });
-  }, [windowWidth]);
+  }, []);
+  const position = anchor ? menuPosition(anchor, cardHeight, windowWidth, windowHeight) : null;
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -68,7 +101,7 @@ export default function LeaderboardSortControl({ value, onChange }: Props) {
       <Pressable
         ref={triggerRef}
         onPress={openMenu}
-        hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+        hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
         accessibilityRole="button"
         accessibilityLabel={`Sort leaderboard, by ${label}`}
         accessibilityState={{ expanded: open }}
@@ -88,6 +121,11 @@ export default function LeaderboardSortControl({ value, onChange }: Props) {
         transparent
         animationType={reduceMotion ? 'none' : 'fade'}
         onRequestClose={close}
+        // Android: without these the Modal's window starts below the status bar, while
+        // measureInWindow (edge-to-edge app) counts from the screen top, so the card
+        // landed ~52dp too high. iOS ignores both.
+        statusBarTranslucent
+        navigationBarTranslucent
       >
         <Pressable
           style={StyleSheet.absoluteFill}
@@ -96,11 +134,13 @@ export default function LeaderboardSortControl({ value, onChange }: Props) {
           testID="leaderboard-sort-backdrop"
         />
         <View
-          pointerEvents={anchor ? 'auto' : 'none'}
-          style={[
-            styles.card,
-            anchor ? { top: anchor.top, right: anchor.right } : styles.unmeasured,
-          ]}
+          pointerEvents={position ? 'auto' : 'none'}
+          onLayout={(e) => {
+            const h = e.nativeEvent.layout.height;
+            if (h > 0 && h !== cardHeight) setCardHeight(h);
+          }}
+          testID="leaderboard-sort-card"
+          style={[styles.card, position ?? styles.unmeasured]}
         >
           {LEADERBOARD_SORT_KEYS.map((key, i) => {
             const selected = key === value;
