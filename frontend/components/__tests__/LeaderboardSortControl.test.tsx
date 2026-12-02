@@ -15,16 +15,57 @@ jest.mock('react-native-web/dist/exports/Modal', () => ({
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 
+// measureInWindow on react-native-web host nodes goes through UIManager. Answer
+// synchronously from the rect the test hands each node (via createNodeMock); a node
+// with no rect never answers, like a view that has not been laid out.
+type Rect = { x: number; y: number; width: number; height: number };
+jest.mock('react-native-web/dist/exports/UIManager', () => {
+  const actual = jest.requireActual('react-native-web/dist/exports/UIManager').default;
+  return {
+    __esModule: true,
+    default: {
+      ...actual,
+      measureInWindow: (node: any, cb: (x: number, y: number, w: number, h: number) => void) => {
+        const r = node?.mockRect?.();
+        if (r) cb(r.x, r.y, r.width, r.height);
+      },
+    },
+  };
+});
+let mockTriggerRect: Rect | null = null;
+let mockModalRect: Rect | null = null;
+function createNodeMock(el: any) {
+  const id = el.props?.['data-testid'] ?? el.props?.testID;
+  // Pressable's hover hook attaches DOM listeners to its host node, so stub them.
+  const node = (rect: () => Rect | null) => ({
+    mockRect: rect,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  });
+  if (id === 'leaderboard-sort') return node(() => mockTriggerRect);
+  if (id === 'leaderboard-sort-root') return node(() => mockModalRect);
+  return null;
+}
+
 import LeaderboardSortControl, {
   ESTIMATED_CARD_HEIGHT,
   menuPosition,
 } from '@/components/LeaderboardSortControl';
 import type { LeaderboardSortKey } from '@/utils/tableStats';
+import { StyleSheet } from 'react-native';
+
+// The repo's react-test-renderer typings omit create's options argument (createNodeMock).
+const createWithNodeMock = TestRenderer.create as unknown as (
+  el: React.ReactElement,
+  opts: { createNodeMock: (el: any) => any },
+) => TestRenderer.ReactTestRenderer;
 
 function render(value: LeaderboardSortKey = 'net', onChange = jest.fn()) {
   let r!: TestRenderer.ReactTestRenderer;
   act(() => {
-    r = TestRenderer.create(<LeaderboardSortControl value={value} onChange={onChange} />);
+    r = createWithNodeMock(<LeaderboardSortControl value={value} onChange={onChange} />, {
+      createNodeMock,
+    });
   });
   return r;
 }
@@ -33,7 +74,17 @@ function render(value: LeaderboardSortKey = 'net', onChange = jest.fn()) {
 const byTestId = (r: TestRenderer.ReactTestRenderer, id: string) =>
   r.root.findAll((n: any) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
 
-beforeEach(() => mockModalProps.mockClear());
+beforeEach(() => {
+  mockModalProps.mockClear();
+  mockTriggerRect = null;
+  mockModalRect = null;
+});
+
+/** The card's flattened style (the composite node that carries the testID). */
+const cardStyle = (r: TestRenderer.ReactTestRenderer) =>
+  StyleSheet.flatten(
+    r.root.findAll((n: any) => n.props.testID === 'leaderboard-sort-card' && n.props.style)[0].props.style,
+  );
 
 describe('LeaderboardSortControl', () => {
   it('trigger accessibilityLabel reads "Sort leaderboard, by Net" and follows the value', () => {
@@ -75,26 +126,59 @@ describe('LeaderboardSortControl', () => {
   });
 });
 
+describe('card placement in the Modal coordinate space', () => {
+  // Android: measureInWindow on the trigger counts from below the status bar, while the
+  // Modal's root starts at the screen top, so the Modal root measures at y = -54.
+  const trigger = { x: 300, y: 400, width: 60, height: 14 };
+  const modal = { x: 0, y: -54, width: 400, height: 900 };
+
+  it('card top is triggerY + triggerH + 6 - modalY, right is modalW - (triggerX + triggerW - modalX)', () => {
+    mockTriggerRect = trigger;
+    mockModalRect = modal;
+    const r = render();
+    act(() => byTestId(r, 'leaderboard-sort').props.onPress());
+    const st = cardStyle(r);
+    expect(st.top).toBe(400 + 14 + 6 + 54);
+    expect(st.right).toBe(400 - (300 + 60 - 0));
+    expect(st.opacity).not.toBe(0);
+  });
+
+  it('card stays invisible and untappable until the Modal root is measured too', () => {
+    mockTriggerRect = trigger;
+    mockModalRect = null;
+    const r = render();
+    act(() => byTestId(r, 'leaderboard-sort').props.onPress());
+    expect(cardStyle(r).opacity).toBe(0);
+    const card = r.root.findAll((n: any) => n.props.testID === 'leaderboard-sort-card' && n.props.pointerEvents)[0];
+    expect(card.props.pointerEvents).toBe('none');
+  });
+});
+
 describe('menuPosition', () => {
-  const rect = { x: 300, y: 400, width: 60, height: 14 };
+  const trigger = { x: 300, y: 400, width: 60, height: 14 };
+  const modal = { x: 0, y: -54, width: 400, height: 900 };
 
   it('estimated card height is 4 x 44 items + 3 dividers + 2 border', () => {
     expect(ESTIMATED_CARD_HEIGHT).toBe(181);
   });
 
-  it('opens below the trigger, right-aligned, when it fits', () => {
-    expect(menuPosition(rect, 181, 400, 900)).toEqual({ top: 420, right: 40 });
+  it('opens below the trigger, in modal coordinates, right-aligned', () => {
+    expect(menuPosition(trigger, modal, 181)).toEqual({ top: 474, right: 40 });
   });
 
-  it('flips above the trigger when below would run past the window bottom', () => {
-    const low = { ...rect, y: 800 };
-    // below = 820; 820 + 181 > 900 - 8, so the card's bottom sits 6 above the trigger's top.
-    expect(menuPosition(low, 181, 400, 900)).toEqual({ top: 800 - 6 - 181, right: 40 });
+  it('uses the modal x origin for right alignment', () => {
+    expect(menuPosition(trigger, { ...modal, x: 10, width: 380 }, 181).right).toBe(380 - (360 - 10));
   });
 
-  it('flips at the margin boundary, not before it', () => {
-    // below = y + 20; fits exactly when y + 20 + 181 === 892.
-    expect(menuPosition({ ...rect, y: 691 }, 181, 400, 900).top).toBe(711);
-    expect(menuPosition({ ...rect, y: 692 }, 181, 400, 900).top).toBe(692 - 6 - 181);
+  it('flips above the trigger when below would run past the modal bottom', () => {
+    const low = { ...trigger, y: 700 };
+    // below = 700 + 20 + 54 = 774; 774 + 181 > 900 - 8, so bottom edge sits 6 above the trigger top.
+    expect(menuPosition(low, modal, 181)).toEqual({ top: 700 + 54 - 6 - 181, right: 40 });
+  });
+
+  it('flips at the margin boundary in modal coordinates, not before it', () => {
+    // fits exactly when y + 20 + 54 + 181 === 892, i.e. y = 637.
+    expect(menuPosition({ ...trigger, y: 637 }, modal, 181).top).toBe(711);
+    expect(menuPosition({ ...trigger, y: 638 }, modal, 181).top).toBe(638 + 54 - 6 - 181);
   });
 });

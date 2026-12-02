@@ -1,10 +1,9 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Modal,
   Platform,
   Pressable,
   StyleSheet,
-  useWindowDimensions,
   View as RNView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,8 +26,8 @@ interface Props {
   onChange: (key: LeaderboardSortKey) => void;
 }
 
-/** The trigger's box from measureInWindow. */
-export interface TriggerRect {
+/** A box from measureInWindow. */
+export interface MeasuredRect {
   x: number;
   y: number;
   width: number;
@@ -45,20 +44,24 @@ const BOTTOM_MARGIN = 8;
 export const ESTIMATED_CARD_HEIGHT = 4 * 44 + 3 + 2;
 
 /**
- * Where the menu card goes: right-aligned with the trigger, below it, or flipped
- * above it (bottom edge MENU_GAP over the trigger's top) when below would run past
- * the window bottom.
+ * Where the menu card goes, in the Modal root's own coordinates. Both rects come from
+ * measureInWindow, but the origins differ by platform (Android measures the trigger
+ * from below the status bar while an edge-to-edge Modal starts at the screen top), so
+ * the trigger is translated by the Modal root's measured origin rather than assuming
+ * they match. The card is right-aligned with the trigger and sits MENU_GAP below it,
+ * or flips above it (bottom edge MENU_GAP over the trigger's top) when below would run
+ * within BOTTOM_MARGIN of the Modal's bottom.
  */
 export function menuPosition(
-  rect: TriggerRect,
+  trigger: MeasuredRect,
+  modal: MeasuredRect,
   cardHeight: number,
-  windowWidth: number,
-  windowHeight: number,
 ): { top: number; right: number } {
-  const right = windowWidth - (rect.x + rect.width);
-  const below = rect.y + rect.height + MENU_GAP;
-  if (below + cardHeight > windowHeight - BOTTOM_MARGIN) {
-    return { top: Math.max(0, rect.y - MENU_GAP - cardHeight), right };
+  const triggerTop = trigger.y - modal.y;
+  const right = modal.width - (trigger.x + trigger.width - modal.x);
+  const below = triggerTop + trigger.height + MENU_GAP;
+  if (below + cardHeight > modal.height - BOTTOM_MARGIN) {
+    return { top: Math.max(0, triggerTop - MENU_GAP - cardHeight), right };
   }
   return { top: below, right };
 }
@@ -69,22 +72,38 @@ export function menuPosition(
  */
 export default function LeaderboardSortControl({ value, onChange }: Props) {
   const reduceMotion = useReduceMotion();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const triggerRef = useRef<RNView>(null);
+  const rootRef = useRef<RNView>(null);
   const [open, setOpen] = useState(false);
   // Null until the trigger is measured; the card stays mounted but invisible until then.
-  const [anchor, setAnchor] = useState<TriggerRect | null>(null);
+  // Both measurements are needed before the card is placed; until then it stays invisible.
+  const [anchor, setAnchor] = useState<MeasuredRect | null>(null);
+  const [modalRect, setModalRect] = useState<MeasuredRect | null>(null);
   const [cardHeight, setCardHeight] = useState(ESTIMATED_CARD_HEIGHT);
   const label = LEADERBOARD_SORT_LABEL[value];
 
   const openMenu = useCallback(() => {
     setAnchor(null);
+    setModalRect(null);
     setOpen(true);
     triggerRef.current?.measureInWindow((x, y, width, height) => {
       setAnchor({ x, y, width, height });
     });
   }, []);
-  const position = anchor ? menuPosition(anchor, cardHeight, windowWidth, windowHeight) : null;
+
+  // Measure the Modal root once it is shown. The effect covers a root that is already
+  // laid out; onLayout covers native, where it may not be yet (a zero-size answer is
+  // ignored and onLayout measures again).
+  const measureRoot = useCallback(() => {
+    rootRef.current?.measureInWindow((x, y, width, height) => {
+      if (width > 0 && height > 0) setModalRect({ x, y, width, height });
+    });
+  }, []);
+  useEffect(() => {
+    if (open) measureRoot();
+  }, [open, measureRoot]);
+
+  const position = anchor && modalRect ? menuPosition(anchor, modalRect, cardHeight) : null;
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -121,52 +140,63 @@ export default function LeaderboardSortControl({ value, onChange }: Props) {
         transparent
         animationType={reduceMotion ? 'none' : 'fade'}
         onRequestClose={close}
-        // Android: without these the Modal's window starts below the status bar, while
-        // measureInWindow (edge-to-edge app) counts from the screen top, so the card
-        // landed ~52dp too high. iOS ignores both.
+        // Android: let the backdrop cover the whole screen. Placement does not rely on
+        // these; menuPosition translates by the Modal root's own measured origin.
         statusBarTranslucent
         navigationBarTranslucent
       >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={close}
-          accessibilityLabel="Close sort menu"
-          testID="leaderboard-sort-backdrop"
-        />
-        <View
-          pointerEvents={position ? 'auto' : 'none'}
-          onLayout={(e) => {
-            const h = e.nativeEvent.layout.height;
-            if (h > 0 && h !== cardHeight) setCardHeight(h);
-          }}
-          testID="leaderboard-sort-card"
-          style={[styles.card, position ?? styles.unmeasured]}
+        <RNView
+          ref={rootRef}
+          onLayout={measureRoot}
+          style={styles.root}
+          testID="leaderboard-sort-root"
         >
-          {LEADERBOARD_SORT_KEYS.map((key, i) => {
-            const selected = key === value;
-            return (
-              <Pressable
-                key={key}
-                onPress={() => choose(key)}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                testID={`leaderboard-sort-${key}`}
-                style={[styles.item, i > 0 && styles.itemDivider]}
-              >
-                <Text style={[styles.itemLabel, selected && styles.itemLabelSelected]}>
-                  {LEADERBOARD_SORT_LABEL[key]}
-                </Text>
-                {selected ? <Ionicons name="checkmark" size={16} color={PURPLE} /> : null}
-              </Pressable>
-            );
-          })}
-        </View>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={close}
+            accessibilityLabel="Close sort menu"
+            testID="leaderboard-sort-backdrop"
+          />
+          <View
+            pointerEvents={position ? 'auto' : 'none'}
+            onLayout={(e) => {
+              const h = e.nativeEvent.layout.height;
+              if (h > 0 && h !== cardHeight) setCardHeight(h);
+            }}
+            testID="leaderboard-sort-card"
+            style={[styles.card, position ?? styles.unmeasured]}
+          >
+            {LEADERBOARD_SORT_KEYS.map((key, i) => {
+              const selected = key === value;
+              return (
+                <Pressable
+                  key={key}
+                  onPress={() => choose(key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  testID={`leaderboard-sort-${key}`}
+                  style={[styles.item, i > 0 && styles.itemDivider]}
+                >
+                  <Text style={[styles.itemLabel, selected && styles.itemLabelSelected]}>
+                    {LEADERBOARD_SORT_LABEL[key]}
+                  </Text>
+                  {selected ? <Ionicons name="checkmark" size={16} color={PURPLE} /> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        </RNView>
       </Modal>
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  // Full-screen Modal root: the origin the card is positioned against.
+  root: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
   trigger: {
     flexDirection: 'row',
     alignItems: 'center',
