@@ -10,11 +10,36 @@ export type StatId =
   | 'sheet.chart'
   | 'sheet.history';
 
+/** How a stat presents: shown plainly, shown with a Pro tag (trial), or paywalled. */
+export type StatAccess = 'open' | 'tagged' | 'locked';
+
+/** Stats free users get. Every other StatId is Pro. */
+export const FREE_STATS: ReadonlySet<StatId> = new Set<StatId>([
+  'biggestNight',
+  'worstNight',
+  'upMost',
+  'leaderboard',
+  'account.chart',
+  'sheet.summary',
+]);
+
 /**
- * Gate seam for item B stats. Every stat is unlocked for now: the free/Pro
- * split is decided in a later item B chat. Callers route through this so that
- * decision becomes a one-file change.
+ * Paid Pro sees everything open. Trial users see Pro stats tagged. Free users
+ * see Pro stats locked. Free stats are always open.
  */
-export function isStatLocked(_id: StatId, _isPro: boolean): boolean {
-  return false;
+export function statAccess(id: StatId, isPro: boolean, isTrialing: boolean): StatAccess {
+  if (FREE_STATS.has(id)) return 'open';
+  if (!isPro) return 'locked';
+  return isTrialing ? 'tagged' : 'open';
+}
+
+/** True when a free user is paywalled out of this stat. */
+export function isStatLocked(id: StatId, isPro: boolean): boolean {
+  return !isPro && !FREE_STATS.has(id);
+}
+
+/** Paywall copy, e.g. "HOT STREAK" -> "Hot streak is a Pro stat. Upgrade to see it." */
+export function proStatMessage(label: string): string {
+  const lower = label.toLowerCase();
+  return `${lower.charAt(0).toUpperCase()}${lower.slice(1)} is a Pro stat. Upgrade to see it.`;
 }

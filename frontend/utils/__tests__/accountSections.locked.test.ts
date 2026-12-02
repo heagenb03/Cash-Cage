@@ -1,11 +1,6 @@
 import { visibleRecords } from '@/utils/accountSections';
 import { RECORD_ORDER, type RecordId, type TableRecord } from '@/utils/tableStats';
 
-const mockLocked = new Set<string>();
-jest.mock('@/utils/statGate', () => ({
-  isStatLocked: (id: string) => mockLocked.has(id),
-}));
-
 const rec = (id: RecordId, extra: Partial<TableRecord> = {}): TableRecord => ({
   id,
   savedPlayerId: `sp-${id}`,
@@ -14,23 +9,23 @@ const rec = (id: RecordId, extra: Partial<TableRecord> = {}): TableRecord => ({
   ...extra,
 });
 
-beforeEach(() => mockLocked.clear());
-
 describe('visibleRecords with locked stats', () => {
-  it('drops a locked record so the next one moves into the first 3', () => {
-    mockLocked.add('worstNight');
-    const input = (['biggestNight', 'worstNight', 'upMost', 'downMost'] as RecordId[]).map((id) =>
+  it('keeps locked records and a missing free record lets a locked one into the first 3', () => {
+    const input = (['biggestNight', 'upMost', 'downMost', 'hotStreak'] as RecordId[]).map((id) =>
       rec(id),
     );
-    expect(
-      visibleRecords(input, false)
-        .slice(0, 3)
-        .map((r) => r.id),
-    ).toEqual(['biggestNight', 'upMost', 'downMost']);
+    expect(visibleRecords(input, false).map((r) => r.id)).toEqual([
+      'biggestNight',
+      'upMost',
+      'downMost',
+      'hotStreak',
+    ]);
   });
 
-  it('returns [] when every record is locked', () => {
-    RECORD_ORDER.forEach((id) => mockLocked.add(id));
-    expect(visibleRecords(RECORD_ORDER.map((id) => rec(id)), false)).toEqual([]);
+  it('sorts by RECORD_ORDER and does not mutate input', () => {
+    const input = [...RECORD_ORDER].reverse().map((id) => rec(id));
+    const before = input.map((r) => r.id);
+    expect(visibleRecords(input, false).map((r) => r.id)).toEqual(RECORD_ORDER);
+    expect(input.map((r) => r.id)).toEqual(before);
   });
 });

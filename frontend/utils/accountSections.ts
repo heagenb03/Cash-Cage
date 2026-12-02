@@ -1,4 +1,3 @@
-import { isStatLocked } from '@/utils/statGate';
 import { RECORD_ORDER, type TableRecord } from '@/utils/tableStats';
 
 /** Leaderboard rows shown before "Show all N". */
@@ -19,13 +18,11 @@ export const SECTIONS_PREVIEW: SectionsExpanded = Object.freeze({
 });
 
 /**
- * Records the account page may show: locked stats dropped, the rest in fixed
- * RECORD_ORDER (an active streak is never moved forward). Does not mutate input.
+ * Records the account page shows, in fixed RECORD_ORDER (an active streak is never
+ * moved forward). Locked records are kept; callers render them gated. Does not mutate input.
  */
-export function visibleRecords(records: TableRecord[], isPro: boolean): TableRecord[] {
-  return records
-    .filter((r) => !isStatLocked(r.id, isPro))
-    .sort((a, b) => RECORD_ORDER.indexOf(a.id) - RECORD_ORDER.indexOf(b.id));
+export function visibleRecords(records: TableRecord[], _isPro: boolean): TableRecord[] {
+  return [...records].sort((a, b) => RECORD_ORDER.indexOf(a.id) - RECORD_ORDER.indexOf(b.id));
 }
 
 /**
