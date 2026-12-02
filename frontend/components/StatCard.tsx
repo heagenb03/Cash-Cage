@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Text, View } from '@/components/Themed';
+import ProTag from '@/components/ProTag';
 import Colors from '@/constants/Colors';
 
 interface StatCardProps {
@@ -11,6 +12,8 @@ interface StatCardProps {
   detail?: string;
   onPressTitle?: () => void;
   titleAccessibilityLabel?: string;
+  /** Show a PRO tag after the label (trial users on Pro stats). */
+  tag?: boolean;
   testID?: string;
 }
 
@@ -22,6 +25,7 @@ export default function StatCard({
   detail,
   onPressTitle,
   titleAccessibilityLabel,
+  tag,
   testID,
 }: StatCardProps) {
   const titleText = title ? (
@@ -32,9 +36,22 @@ export default function StatCard({
 
   return (
     <View style={styles.card} testID={testID}>
-      <Text style={styles.label} numberOfLines={1}>
-        {label}
-      </Text>
+      {tag ? (
+        <View style={styles.labelRow}>
+          <Text
+            style={styles.labelInRow}
+            numberOfLines={1}
+            accessibilityLabel={`${label}, Pro`}
+          >
+            {label}
+          </Text>
+          <ProTag />
+        </View>
+      ) : (
+        <Text style={styles.label} numberOfLines={1}>
+          {label}
+        </Text>
+      )}
       <View style={styles.row}>
         <View style={styles.left}>
           {titleText && onPressTitle ? (
@@ -81,6 +98,21 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     color: 'rgba(176,114,187,0.65)',
     marginBottom: 6,
+    backgroundColor: 'transparent',
+  },
+  labelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+    backgroundColor: 'transparent',
+  },
+  labelInRow: {
+    fontSize: 9,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+    color: 'rgba(176,114,187,0.65)',
+    flexShrink: 1,
     backgroundColor: 'transparent',
   },
   row: {

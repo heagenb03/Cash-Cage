@@ -1,0 +1,93 @@
+import React from 'react';
+import { Pressable } from 'react-native';
+import TestRenderer, { act } from 'react-test-renderer';
+
+(global as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock('@expo/vector-icons', () => ({ Ionicons: 'Ionicons' }));
+jest.mock('react-native-svg', () => {
+  const R = require('react');
+  const mk = (n: string) => (p: any) => R.createElement(n, p, p.children);
+  return {
+    __esModule: true,
+    default: mk('Svg'),
+    Svg: mk('Svg'),
+    Defs: mk('Defs'),
+    LinearGradient: mk('LinearGradient'),
+    Stop: mk('Stop'),
+    Rect: mk('Rect'),
+  };
+});
+
+import LockedStatCard from '@/components/LockedStatCard';
+import { Text } from '@/components/Themed';
+
+function render(el: React.ReactElement) {
+  let r!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    r = TestRenderer.create(el);
+  });
+  return r.root;
+}
+
+describe('LockedStatCard', () => {
+  it('with name: label and name only, no value or detail', () => {
+    const root = render(
+      <LockedStatCard label="HOT STREAK" name="Casey" onPress={() => {}} />,
+    );
+    expect(root.findAllByType(Text).map((t) => t.props.children)).toEqual([
+      'HOT STREAK',
+      'Casey',
+    ]);
+  });
+
+  it('pressing the card calls onPress; a11y label is sentence case + Pro stat', () => {
+    const onPress = jest.fn();
+    const root = render(
+      <LockedStatCard label="HOT STREAK" name="Casey" onPress={onPress} />,
+    );
+    const card = root.findAllByType(Pressable)[0];
+    expect(card.props.accessibilityRole).toBe('button');
+    expect(card.props.accessibilityLabel).toBe('Hot streak, Pro stat');
+    expect(card.props.accessibilityHint).toBe('Double-tap to see Pro');
+    act(() => card.props.onPress());
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('pressing the name calls onPressName and not onPress', () => {
+    const onPress = jest.fn();
+    const onPressName = jest.fn();
+    const root = render(
+      <LockedStatCard
+        label="HOT STREAK"
+        name="Casey"
+        onPressName={onPressName}
+        nameAccessibilityLabel="Casey, record"
+        onPress={onPress}
+      />,
+    );
+    const pressables = root.findAllByType(Pressable);
+    expect(pressables.length).toBe(2);
+    const namePress = pressables[1];
+    expect(namePress.props.accessibilityLabel).toBe('Casey, record');
+    act(() => namePress.props.onPress());
+    expect(onPressName).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('without name: only the label text', () => {
+    const root = render(<LockedStatCard label="HOT STREAK" onPress={() => {}} />);
+    expect(root.findAllByType(Text).map((t) => t.props.children)).toEqual([
+      'HOT STREAK',
+    ]);
+  });
+
+  it('renders one lock-closed icon', () => {
+    const root = render(
+      <LockedStatCard label="HOT STREAK" name="Casey" onPress={() => {}} />,
+    );
+    const icons = root.findAll((n) => (n as any).type === 'Ionicons');
+    expect(icons.length).toBe(1);
+    expect(icons[0].props.name).toBe('lock-closed');
+  });
+});

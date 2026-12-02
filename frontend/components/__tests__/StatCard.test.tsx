@@ -95,6 +95,19 @@ describe('StatCard', () => {
     expect(render(full()).findAllByType(Pressable).length).toBe(0);
   });
 
+  it('tag renders a PRO text and labels the label Text ", Pro"', () => {
+    const root = render(full({ tag: true }));
+    const texts = root.findAllByType(Text);
+    expect(texts.map((t) => t.props.children)).toContain('PRO');
+    expect(texts[0].props.accessibilityLabel).toBe('BIGGEST NIGHT, Pro');
+  });
+
+  it('no tag: no PRO text and no label override', () => {
+    const texts = render(full()).findAllByType(Text);
+    expect(texts.map((t) => t.props.children)).not.toContain('PRO');
+    expect(texts[0].props.accessibilityLabel).toBeUndefined();
+  });
+
   it('inner views are transparent', () => {
     const root = render(full({ onPressTitle: () => {} }));
     const views = root.findAllByType(View);
