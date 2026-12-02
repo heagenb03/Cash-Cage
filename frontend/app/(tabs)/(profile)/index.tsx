@@ -16,11 +16,19 @@ import { useGame } from '@/contexts/GameContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { profileGamesReady } from '@/utils/profileReady';
 import { loadSavedPlayers, type SavedPlayer } from '@/services/savedPlayersService';
-import { hostStats, potRows, skippedByCurrency, tableView } from '@/utils/tableStats';
+import {
+  hostStats,
+  potRows,
+  skippedByCurrency,
+  sortLeaderboard,
+  tableView,
+  type LeaderboardSortKey,
+} from '@/utils/tableStats';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@/constants/Currencies';
 import { createCurrencyFormatters } from '@/utils/currencyFormat';
 import TableRecordsBoard from '@/components/TableRecordsBoard';
 import TableLeaderboard from '@/components/TableLeaderboard';
+import LeaderboardSortControl from '@/components/LeaderboardSortControl';
 import TablePotChart, { TablePotChartPlaceholder } from '@/components/TablePotChart';
 import PlayerStatsSheet from '@/components/PlayerStatsSheet';
 import { useLinkPastGames } from '@/hooks/useLinkPastGames';
@@ -60,6 +68,8 @@ export default function AccountScreen() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // "Show all" holds for the session only; every launch starts at the preview.
   const [expanded, setExpanded] = useState<SectionsExpanded>(SECTIONS_PREVIEW);
+  // Leaderboard display order; session-only like "Show all", back to Net per account.
+  const [sortKey, setSortKey] = useState<LeaderboardSortKey>('net');
   // Reset during render on an account change so account B never paints a frame
   // with account A's choice. Keyed on uid alone, never userDoc.
   const lastUidRef = useRef<string | undefined>(uid);
@@ -72,6 +82,7 @@ export default function AccountScreen() {
     lastUidRef.current = uid;
     readyUidRef.current = undefined;
     setExpanded(SECTIONS_PREVIEW);
+    setSortKey('net');
     // The saved pool belongs to the old account too; B's focus load refills it.
     setSavedLoaded(false);
     setSavedPlayers([]);
@@ -127,6 +138,10 @@ export default function AccountScreen() {
   const view = useMemo(
     () => tableView(games, savedPlayers, currency),
     [games, savedPlayers, currency],
+  );
+  const sortedLeaderboard = useMemo(
+    () => sortLeaderboard(view.leaderboard, sortKey),
+    [view.leaderboard, sortKey],
   );
 
   const [showPaywall, setShowPaywall] = useState(false);
@@ -192,8 +207,9 @@ export default function AccountScreen() {
     expanded.records,
     RECORDS_PREVIEW,
   );
+  const showSort = !leaderboardLocked && view.leaderboard.length >= 2;
   const board = previewSlice(
-    view.leaderboard,
+    sortedLeaderboard,
     expanded.leaderboard,
     LEADERBOARD_PREVIEW,
   );
@@ -309,8 +325,14 @@ export default function AccountScreen() {
                 onPress={() => toggle('records')}
               />
             ) : null}
-            <HudSectionHeader label="Leaderboard" centered={true} />
-            <TableLeaderboard rows={board.shown} onPressPlayer={openStatsSheet} />
+            <HudSectionHeader
+              label="Leaderboard"
+              centered={true}
+              right={
+                showSort ? <LeaderboardSortControl value={sortKey} onChange={setSortKey} /> : undefined
+              }
+            />
+            <TableLeaderboard rows={board.shown} onPressPlayer={openStatsSheet} sortKey={sortKey} />
             {board.hasMore && !leaderboardLocked ? (
               <ShowAllLink
                 expanded={expanded.leaderboard}

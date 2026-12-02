@@ -13,6 +13,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 (global as any).document = { activeElement: null };
 
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+// react-native-web's Modal renders through a portal react-test-renderer cannot see;
+// render its children inline while visible (the leaderboard sort menu uses one).
+jest.mock('react-native-web/dist/exports/Modal', () => ({
+  __esModule: true,
+  default: (props: any) => (props.visible ? props.children : null),
+}));
 let mockWindowWidth = 411;
 jest.mock('react-native-web/dist/exports/useWindowDimensions', () => ({
   __esModule: true,
@@ -59,35 +65,42 @@ jest.mock('@/components/TablePotChart', () => {
   };
 });
 
-// Only 'account.chart' can be locked; every other id stays unlocked.
+// Only 'account.chart' and 'leaderboard' can be locked; every other id stays unlocked.
 let mockChartLocked = false;
+let mockLeaderboardLocked = false;
 jest.mock('@/utils/statGate', () => ({
-  isStatLocked: (id: string) => id === 'account.chart' && mockChartLocked,
+  isStatLocked: (id: string) =>
+    (id === 'account.chart' && mockChartLocked) || (id === 'leaderboard' && mockLeaderboardLocked),
 }));
 jest.mock('@/components/HudSectionHeader', () => {
   const { Text } = require('react-native');
   return {
     __esModule: true,
-    // Renders what a header swap would change: centered/left, and the action.
+    // Renders what a header swap would change: centered/left, the action, and the right slot.
     default: ({
       label,
       onAction,
       centered,
       actionIcon,
+      right,
     }: {
       label: string;
       onAction?: () => void;
       centered?: boolean;
       actionIcon?: string;
+      right?: React.ReactNode;
     }) => (
-      <Text
-        onPress={onAction}
-        testID={`hud:${label}`}
-        accessibilityHint={centered ? 'centered' : 'left'}
-        nativeID={actionIcon}
-      >
-        {label}
-      </Text>
+      <>
+        <Text
+          onPress={onAction}
+          testID={`hud:${label}`}
+          accessibilityHint={centered ? 'centered' : 'left'}
+          nativeID={actionIcon}
+        >
+          {label}
+        </Text>
+        {right}
+      </>
     ),
   };
 });
@@ -272,6 +285,7 @@ beforeEach(async () => {
   mockPaywallProps.length = 0;
   mockPush.mockClear();
   mockChartLocked = false;
+  mockLeaderboardLocked = false;
   mockAuth.isPro = true;
   mockAuth.isTrialing = false;
   mockGame.games = [];
@@ -817,6 +831,97 @@ describe('section previews', () => {
     const t = texts(r.toJSON());
     expect(t).toContain('HOT STREAK');
     expect(t.some((s) => /\p{Extended_Pictographic}/u.test(s))).toBe(false);
+  });
+});
+
+// --- Leaderboard sort ----------------------------------------------------------
+
+/** The first rendered node with this testID that has an onPress. */
+function byTestId(r: ReactTestRenderer, id: string) {
+  return r.root.findAll((n: any) => n.props.testID === id && typeof n.props.onPress === 'function')[0];
+}
+
+/** Leaderboard row names in render order, read from the row a11y labels. */
+function boardNames(r: ReactTestRenderer): string[] {
+  return r.root
+    .findAllByType(Pressable)
+    .map((p) => /^(.*) stats, rank \d+$/.exec(p.props.accessibilityLabel ?? '')?.[1])
+    .filter((n): n is string => n != null);
+}
+
+/** 6 players whose name order is the reverse of their net order. */
+function reversedNames() {
+  const names = ['Fay', 'Eli', 'Dee', 'Cal', 'Bea', 'Ann'];
+  const saved = names.map((name, i) => ({ id: `p${i + 1}`, name }));
+  const game = mkGame(
+    'g1',
+    1,
+    saved.map((sp, i) => ({ pid: sp.id, saved: sp.id, buyin: 100, cashout: 100 + (6 - i) * 10 })),
+  );
+  return { saved, game };
+}
+
+describe('leaderboard sort', () => {
+  it('sort control shows with two leaderboard players, reading Net', async () => {
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect(byTestId(r, 'leaderboard-sort')).toBeDefined();
+    expect(texts(r.toJSON())).toContain('Net');
+  });
+
+  it('sort control is hidden with one leaderboard player', async () => {
+    mockGetSaved.mockResolvedValue([{ id: 's1', name: 'Alex' }]);
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect(boardNames(r)).toEqual(['Alex']);
+    expect(byTestId(r, 'leaderboard-sort')).toBeUndefined();
+  });
+
+  it('hidden when the leaderboard is locked', async () => {
+    mockLeaderboardLocked = true;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect(byTestId(r, 'leaderboard-sort')).toBeUndefined();
+  });
+
+  it('choosing Name reorders the preview to the first 5 by name, and Show all still expands', async () => {
+    const { saved, game } = reversedNames();
+    mockGetSaved.mockResolvedValue(saved);
+    mockGame.games = [game];
+    const r = await render();
+    expect(boardNames(r)).toEqual(['Fay', 'Eli', 'Dee', 'Cal', 'Bea']);
+    expect(byTestId(r, 'leaderboard-sort-name')).toBeUndefined(); // menu closed
+    await press(byTestId(r, 'leaderboard-sort'));
+    await press(byTestId(r, 'leaderboard-sort-name'));
+    expect(byTestId(r, 'leaderboard-sort-name')).toBeUndefined(); // closed on pick
+    expect(boardNames(r)).toEqual(['Ann', 'Bea', 'Cal', 'Dee', 'Eli']);
+    expect(texts(r.toJSON())).toContain('Name');
+    // Ranks still follow net: Ann is last by net.
+    expect(
+      r.root.findAllByType(Pressable).some((p) => p.props.accessibilityLabel === 'Ann stats, rank 6'),
+    ).toBe(true);
+    await press(findLink(r, 'leaderboard players'));
+    expect(boardNames(r)).toEqual(['Ann', 'Bea', 'Cal', 'Dee', 'Eli', 'Fay']);
+  });
+
+  it('sort resets to Net after a uid change', async () => {
+    const { saved, game } = reversedNames();
+    mockGetSaved.mockResolvedValue(saved);
+    mockGame.games = [game];
+    const r = await render();
+    await press(byTestId(r, 'leaderboard-sort'));
+    await press(byTestId(r, 'leaderboard-sort-name'));
+    expect(boardNames(r)[0]).toBe('Ann');
+    mockAuth.user = { uid: 'u2', email: 'b@x.com' };
+    try {
+      await act(async () => {
+        r.update(<AccountScreen />);
+      });
+      expect(boardNames(r)).toEqual(['Fay', 'Eli', 'Dee', 'Cal', 'Bea']);
+      expect(texts(r.toJSON())).toContain('Net');
+    } finally {
+      mockAuth.user = { uid: 'u1', email: 'h@x.com' };
+    }
   });
 });
 

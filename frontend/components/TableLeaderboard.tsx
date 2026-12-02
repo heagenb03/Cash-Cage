@@ -4,9 +4,9 @@ import { Text, View } from '@/components/Themed';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { isStatLocked } from '@/utils/statGate';
-import { netBalanceDisplay } from '@/utils/formatUtils';
+import { formatShortDate, netBalanceDisplay } from '@/utils/formatUtils';
 import Colors from '@/constants/Colors';
-import type { LeaderboardRow } from '@/utils/tableStats';
+import type { LeaderboardRow, LeaderboardSortKey } from '@/utils/tableStats';
 
 const GREEN = Colors.dark.statUp;
 const RED = Colors.dark.statDown;
@@ -14,9 +14,19 @@ const RED = Colors.dark.statDown;
 interface Props {
   rows: LeaderboardRow[];
   onPressPlayer: (id: string) => void;
+  /** Display order only; the row's rank is always its net rank. */
+  sortKey?: LeaderboardSortKey;
 }
 
-export default function TableLeaderboard({ rows, onPressPlayer }: Props) {
+/** The muted line under the name: the last-played date under that sort, else the games count. */
+function subLine(row: LeaderboardRow, sortKey: LeaderboardSortKey): string {
+  if (sortKey === 'lastPlayed' && row.lastPlayed) {
+    return `Last played ${formatShortDate(row.lastPlayed)}`;
+  }
+  return `${row.games} ${row.games === 1 ? 'game' : 'games'}`;
+}
+
+export default function TableLeaderboard({ rows, onPressPlayer, sortKey = 'net' }: Props) {
   const { formatAmountCompact } = useCurrency();
   const { isPro } = useAuth();
 
@@ -36,7 +46,7 @@ export default function TableLeaderboard({ rows, onPressPlayer }: Props) {
             <Text style={styles.rank}>{row.rank}</Text>
             <View style={styles.nameCol}>
               <Text style={styles.name} numberOfLines={1}>{row.name}</Text>
-              <Text style={styles.games}>{`${row.games} ${row.games === 1 ? 'game' : 'games'}`}</Text>
+              <Text style={styles.games}>{subLine(row, sortKey)}</Text>
             </View>
           </View>
           <Text

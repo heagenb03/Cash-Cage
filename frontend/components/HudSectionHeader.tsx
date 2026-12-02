@@ -16,6 +16,8 @@ interface HudSectionHeaderProps {
   /** Screen-reader label and hint for the action icon. Pass both whenever onAction is set. */
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** Centered mode only: content pinned to the right end of the line, masking its tail. */
+  right?: React.ReactNode;
 }
 
 export default function HudSectionHeader({
@@ -27,6 +29,7 @@ export default function HudSectionHeader({
   onSettingsPress,
   accessibilityLabel,
   accessibilityHint,
+  right,
 }: HudSectionHeaderProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const settingsScaleAnim = useRef(new Animated.Value(1)).current;
@@ -137,6 +140,9 @@ export default function HudSectionHeader({
           <View style={styles.hudLine} />
         </View>
       )}
+      {isCenteredMode && right != null && (
+        <View style={styles.rightSlot}>{right}</View>
+      )}
       {hasActionIcon && !isCenteredMode && (
         <GestureDetector gesture={tapGesture}>
           <Animated.View
@@ -219,6 +225,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'transparent',
+  },
+  rightSlot: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    paddingLeft: 8,
+    backgroundColor: '#0A0A0A',
   },
   settingsIconSlot: {
     position: 'absolute',
