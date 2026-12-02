@@ -76,3 +76,33 @@ export function buildGamesCsv(
 
   return BOM + rows.join(EOL) + EOL;
 }
+
+export type ExportOutcome = 'paywall' | 'loading' | 'empty' | 'shared' | 'failed';
+
+export interface ExportDeps {
+  isPro: boolean;
+  gamesLoading: boolean;
+  remoteSettled: boolean;
+  games: Game[];
+  accountCurrency: string;
+  getSaved: () => Promise<SavedPlayer[]>;
+  share: (fileName: string, contents: string) => Promise<void>;
+  now: () => Date;
+  log: (err: unknown) => void;
+}
+
+/** Pro-only CSV export. The Pro check comes first, then the load gates. */
+export async function performExport(deps: ExportDeps): Promise<ExportOutcome> {
+  if (!deps.isPro) return 'paywall';
+  if (deps.gamesLoading || !deps.remoteSettled) return 'loading';
+  if (completedGames(deps.games).length === 0) return 'empty';
+  try {
+    const saved = await deps.getSaved();
+    const csv = buildGamesCsv(deps.games, saved, deps.accountCurrency);
+    await deps.share(csvFileName(deps.now()), csv);
+    return 'shared';
+  } catch (err) {
+    deps.log(err);
+    return 'failed';
+  }
+}
