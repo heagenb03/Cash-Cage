@@ -64,61 +64,46 @@ describe('tableStats host', () => {
     expect(resolveGameCurrency(makeGame({ id: 'a', currency: '' as any }), 'GBP')).toBe('GBP');
   });
 
-  it('hostStats counts completed games of every currency and ignores active ones', () => {
-    const games = [
-      potGame('a', 10, { currency: 'USD' }),
-      potGame('b', 10, { currency: 'USD' }),
-      potGame('c', 10, { currency: 'EUR' }),
-      potGame('d', 10, { currency: 'USD', status: 'active' }),
-    ];
-    expect(hostStats(games, 'USD').games).toBe(3);
-  });
+  describe('hostStats tiles', () => {
+    const now = new Date('2026-12-15T12:00:00');
+    const g = (id: string, date: string, seats: number, perSeat: number, extra: Partial<MakeGameInput> = {}) =>
+      makeGame({
+        id, date: new Date(date),
+        players: Array.from({ length: seats }, (_, i) => ({ id: `${id}p${i}`, name: `P${i}` }) as Player),
+        transactions: Array.from({ length: seats }, (_, i) => buyin(`${id}t${i}`, `${id}p${i}`, perSeat)),
+        ...extra,
+      });
 
-  it('trackedByCurrency keeps currencies apart', () => {
-    const games = [
-      potGame('a', 100, { currency: 'USD' }),
-      potGame('b', 50, { currency: 'USD' }),
-      potGame('c', 40, { currency: 'EUR' }),
-    ];
-    expect(hostStats(games, 'USD').trackedByCurrency).toEqual({ USD: 150, EUR: 40 });
-  });
-
-  it('unstamped games resolve to the account currency', () => {
-    const stats = hostStats([potGame('a', 10)], 'GBP');
-    expect(stats.trackedByCurrency).toHaveProperty('GBP', 10);
-  });
-
-  it('players counts distinct people', () => {
-    const players: Player[] = [
-      { id: 'x1', name: 'Alice', savedPlayerId: 'sp_a' },
-      { id: 'x2', name: 'Mike ' },
-      { id: 'x3', name: 'mike' },
-    ];
-    const games = [
-      makeGame({ id: 'a', players }),
-      makeGame({ id: 'b', players }),
-    ];
-    expect(hostStats(games, 'USD').players).toBe(2);
-  });
-
-  it('biggestPot and avgPot use account-currency games only', () => {
-    const games = [
-      potGame('a', 100, { currency: 'USD' }),
-      potGame('b', 300, { currency: 'USD' }),
-      potGame('c', 900, { currency: 'EUR' }),
-    ];
-    const stats = hostStats(games, 'USD');
-    expect(stats.biggestPot).toBe(300);
-    expect(stats.avgPot).toBe(200);
-  });
-
-  it('empty input', () => {
-    expect(hostStats([], 'USD')).toEqual({
-      games: 0,
-      trackedByCurrency: {},
-      players: 0,
-      biggestPot: null,
-      avgPot: null,
+    it('averages seats, buy-in per seat, and games per month over account-currency completed games', () => {
+      const s = hostStats([g('a', '2026-03-15T12:00:00', 6, 50), g('b', '2026-12-10T12:00:00', 8, 100)], 'USD', now);
+      expect(s.avgTable).toBe(7);                       // 14 seats / 2 games
+      expect(s.avgBuyIn).toBe(78.57);                   // (300 + 800) / 14, round2
+      expect(s.gamesPerMonth).toBe(0.2);                // 2 games / 10 months (Mar..Dec inclusive)
+    });
+    it('rounds avgTable and gamesPerMonth to one decimal', () => {
+      const s = hostStats([g('a', '2026-12-01T12:00:00', 7, 10), g('b', '2026-12-02T12:00:00', 7, 10), g('c', '2026-12-03T12:00:00', 8, 10)], 'USD', now);
+      expect(s.avgTable).toBe(7.3);
+      expect(s.gamesPerMonth).toBe(3);
+    });
+    it('ignores active games and games in another currency', () => {
+      const s = hostStats([
+        g('a', '2026-12-01T12:00:00', 4, 20),
+        g('b', '2026-12-01T12:00:00', 10, 500, { currency: 'EUR' }),
+        g('c', '2026-12-01T12:00:00', 10, 500, { status: 'active' }),
+      ], 'USD', now);
+      expect(s).toEqual({ avgTable: 4, avgBuyIn: 20, gamesPerMonth: 1 });
+    });
+    it('returns all nulls with no account-currency games', () => {
+      expect(hostStats([], 'USD', now)).toEqual({ avgTable: null, avgBuyIn: null, gamesPerMonth: null });
+    });
+    it('clamps the month span to 1 when the first game is dated after now', () => {
+      expect(hostStats([g('a', '2027-02-10T12:00:00', 4, 20)], 'USD', now).gamesPerMonth).toBe(1);
+    });
+    it('gives null buy-in and table averages when the counted games have no seats', () => {
+      const s = hostStats([makeGame({ id: 'z', date: new Date('2026-12-01T12:00:00') })], 'USD', now);
+      expect(s.avgBuyIn).toBeNull();
+      expect(s.avgTable).toBeNull();
+      expect(s.gamesPerMonth).toBe(1);
     });
   });
 

@@ -1,7 +1,6 @@
 import { GameService } from '@/services/gameService';
 import type { SavedPlayer } from '@/services/savedPlayersService';
 import { Game } from '@/types/game';
-import { normalizePlayerName } from '@/utils/linkPastGames';
 
 /** Rounds to 2 dp. `|| 0` keeps float noise from returning -0 (renders "-$0"). */
 export const round2 = (x: number): number => Math.round(x * 100) / 100 || 0;
@@ -55,11 +54,9 @@ export function skippedByCurrency(
 }
 
 export interface HostStats {
-  games: number;
-  trackedByCurrency: Record<string, number>;
-  players: number;
-  biggestPot: number | null;
-  avgPot: number | null;
+  avgTable: number | null;
+  avgBuyIn: number | null;
+  gamesPerMonth: number | null;
 }
 
 export function gamePot(game: Game): number {
@@ -88,34 +85,43 @@ export function potRows(games: Game[], accountCurrency: string): PotRow[] {
   }));
 }
 
-export function hostStats(games: Game[], accountCurrency: string): HostStats {
-  const completed = games.filter((g) => g.status === 'completed');
-  const tracked: Record<string, number> = {};
-  const people = new Set<string>();
-  const accountPots: number[] = [];
+const round1 = (x: number): number => Math.round(x * 10) / 10;
 
-  for (const g of completed) {
-    const code = resolveGameCurrency(g, accountCurrency);
-    const pot = gamePot(g);
-    tracked[code] = round2((tracked[code] ?? 0) + pot);
-    if (code === accountCurrency) accountPots.push(pot);
-    for (const p of g.players) {
-      people.add(
-        p.savedPlayerId
-          ? `s:${p.savedPlayerId}`
-          : `n:${normalizePlayerName(p.name)}`,
-      );
-    }
+/**
+ * Account-tile numbers over the account-currency completed games: average seats per
+ * game, average buy-in per seat, and games per calendar month (inclusive of the first
+ * game's month, at least 1).
+ */
+export function hostStats(
+  games: Game[],
+  accountCurrency: string,
+  now: Date = new Date(),
+): HostStats {
+  const counted = countedGames(games, accountCurrency);
+  if (counted.length === 0) {
+    return { avgTable: null, avgBuyIn: null, gamesPerMonth: null };
   }
 
+  let seats = 0;
+  let buyins = 0;
+  for (const g of counted) {
+    seats += g.players.length;
+    buyins += gamePot(g);
+  }
+
+  // countedGames is sorted oldest first, so counted[0] is the earliest game.
+  const first = new Date(counted[0].date);
+  const months = Math.max(
+    1,
+    now.getFullYear() * 12 + now.getMonth() -
+      (first.getFullYear() * 12 + first.getMonth()) +
+      1,
+  );
+
   return {
-    games: completed.length,
-    trackedByCurrency: tracked,
-    players: people.size,
-    biggestPot: accountPots.length ? round2(Math.max(...accountPots)) : null,
-    avgPot: accountPots.length
-      ? round2(accountPots.reduce((a, b) => a + b, 0) / accountPots.length)
-      : null,
+    avgTable: seats ? round1(seats / counted.length) : null,
+    avgBuyIn: seats ? round2(buyins / seats) : null,
+    gamesPerMonth: round1(counted.length / months),
   };
 }
 
