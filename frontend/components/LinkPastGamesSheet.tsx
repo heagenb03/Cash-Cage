@@ -25,7 +25,7 @@ import {
 } from '@/utils/linkPastGames';
 import { outcomeOf } from '@/utils/tableStats';
 
-const MUTED = 'rgba(255,255,255,0.5)';
+const MUTED = Colors.dark.textMuted;
 const EVEN = 'rgba(255,255,255,0.6)';
 // Header, subheader, footer, paddings and the sheet's own chrome around the list.
 const CHROME = 260;

@@ -27,7 +27,7 @@ import {
 } from '@/utils/formatUtils';
 
 const DASH = '—';
-const MUTED = 'rgba(255,255,255,0.5)';
+const MUTED = Colors.dark.textMuted;
 const EVEN = 'rgba(255,255,255,0.6)';
 const H_PAD = 24;
 const SHEET_BORDER = 1;

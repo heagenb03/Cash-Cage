@@ -19,7 +19,7 @@ import {
 import { PotRow } from '@/utils/tableStats';
 
 const PLOT_HEIGHT = 170;
-const MUTED = 'rgba(255,255,255,0.5)';
+const MUTED = Colors.dark.textMuted;
 const MIN_BAR = 1.5;
 // About a 10-game bar, so one or two games draw normal bars instead of a ~235pt block.
 const MAX_BAR = 28;

@@ -30,5 +30,9 @@ export default {
     statUp: '#4CAF50',
     statDown: '#DE6170',
     textPrimary: '#EBEBEB',
+    // Secondary text tiers. Both pass WCAG AA (4.5:1) on #0A0A0A, #1A1A1A and #242424;
+    // pinned by constants/__tests__/Colors.test.ts.
+    textSecondary: 'rgba(255,255,255,0.7)',
+    textMuted: 'rgba(255,255,255,0.5)',
   },
 };

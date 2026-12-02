@@ -30,7 +30,7 @@ import { outcomeOf, PlayerGameRow } from '@/utils/tableStats';
 const Y_LABEL_W = 48;
 const CHART_HEIGHT = 180;
 const X_LABEL_W = 56;
-const MUTED = 'rgba(255,255,255,0.5)';
+const MUTED = Colors.dark.textMuted;
 
 type Props = { rows: PlayerGameRow[]; width: number; now?: Date };
 
