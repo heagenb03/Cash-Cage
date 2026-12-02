@@ -49,6 +49,9 @@ const DASH = '—';
 // Account Screen
 // ---------------------------------------------------------------------------
 
+// What the stats sheet hands off once it has closed: the link picker or the paywall.
+type SheetHandoff = { kind: 'link'; player: SavedPlayer } | { kind: 'paywall'; message: string };
+
 export default function AccountScreen() {
   const router = useRouter();
   const { width: windowWidth } = useWindowDimensions();
@@ -178,7 +181,7 @@ export default function AccountScreen() {
     ([code, n]) => `${n} ${n === 1 ? 'game' : 'games'} in ${code} not included`,
   );
   const leaderboardLocked = isStatLocked('leaderboard', isPro);
-  // Fixed RECORD_ORDER preview; locked records are never shown or counted.
+  // Fixed RECORD_ORDER preview; locked records are shown (as locked cards) and counted.
   const records = previewSlice(
     visibleRecords(view.records, isPro),
     expanded.records,
@@ -195,9 +198,16 @@ export default function AccountScreen() {
   // so there the picker waits for the sheet's onDismiss (see createPickerHandoff).
   const openPickerRef = useRef(openPicker);
   openPickerRef.current = openPicker;
-  const handoffRef = useRef<ReturnType<typeof createPickerHandoff<SavedPlayer>> | null>(null);
+  const handoffRef = useRef<ReturnType<typeof createPickerHandoff<SheetHandoff>> | null>(null);
   if (!handoffRef.current) {
-    handoffRef.current = createPickerHandoff<SavedPlayer>(Platform.OS, (t) => openPickerRef.current(t));
+    handoffRef.current = createPickerHandoff<SheetHandoff>(Platform.OS, (t) => {
+      if (t.kind === 'link') {
+        openPickerRef.current(t.player);
+      } else {
+        setPaywallMessage(t.message);
+        setShowPaywall(true);
+      }
+    });
   }
   // Opening the sheet for a player invalidates any hand-off still waiting on an earlier dismiss.
   const openStatsSheet = (id: string) => {
@@ -207,7 +217,7 @@ export default function AccountScreen() {
   const handleLinkPastGames = () => {
     const target = savedPlayers.find((p) => p.id === selectedId);
     if (!target) return;
-    handoffRef.current?.request(target, () => setSelectedId(null));
+    handoffRef.current?.request({ kind: 'link', player: target }, () => setSelectedId(null));
   };
 
   const selectedName = selectedId
@@ -292,7 +302,14 @@ export default function AccountScreen() {
         ) : (
           <>
             <HudSectionHeader label="Table records" centered={true} />
-            <TableRecordsBoard records={records.shown} onPressPlayer={openStatsSheet} />
+            <TableRecordsBoard
+              records={records.shown}
+              onPressPlayer={openStatsSheet}
+              onLockedPress={(m) => {
+                setPaywallMessage(m);
+                setShowPaywall(true);
+              }}
+            />
             {records.hasMore ? (
               <ShowAllLink
                 expanded={expanded.records}
@@ -334,6 +351,9 @@ export default function AccountScreen() {
         isPro={isPro}
         isTrialing={isTrialing}
         onLinkPastGames={handleLinkPastGames}
+        onLockedPress={(m) =>
+          handoffRef.current?.request({ kind: 'paywall', message: m }, () => setSelectedId(null))
+        }
         onDismiss={() => handoffRef.current?.onDismiss()}
       />
       {linkSheet}

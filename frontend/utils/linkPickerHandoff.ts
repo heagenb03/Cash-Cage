@@ -1,6 +1,7 @@
 /**
- * Hand-off from the player stats sheet to the link picker. iOS silently drops a Modal
- * presented while another Modal is still dismissing, so there the picker waits for the
+ * Hand-off from the player stats sheet to whatever opens next (the link picker or the paywall;
+ * the target type decides). iOS silently drops a Modal
+ * presented while another Modal is still dismissing, so there the next Modal waits for the
  * stats sheet's `onDismiss` (which RN fires on iOS only). Elsewhere it opens at once.
  * `os` is a parameter so the branches are testable (Platform cannot be mocked under jest-expo).
  */

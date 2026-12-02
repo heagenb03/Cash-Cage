@@ -47,4 +47,24 @@ describe('createPickerHandoff', () => {
     h.onDismiss();
     expect(open).toHaveBeenCalledTimes(1);
   });
+
+  it('paywall target waits for onDismiss on ios', () => {
+    type T = { kind: 'link'; player: string } | { kind: 'paywall'; message: string };
+    const open = jest.fn();
+    const close = jest.fn();
+    const target: T = { kind: 'paywall', message: 'm' };
+    const ios = createPickerHandoff<T>('ios', open);
+    ios.request(target, close);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(open).not.toHaveBeenCalled();
+    ios.onDismiss();
+    expect(open).toHaveBeenCalledWith(target);
+
+    const openA = jest.fn();
+    const closeA = jest.fn();
+    const android = createPickerHandoff<T>('android', openA);
+    android.request(target, closeA);
+    expect(closeA).toHaveBeenCalledTimes(1);
+    expect(openA).toHaveBeenCalledWith(target);
+  });
 });
