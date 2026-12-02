@@ -1,4 +1,4 @@
-import { getNetBalanceColor, netBalanceDisplay, formatStatNumber, formatShortDate, formatDayRange } from '../formatUtils';
+import { getNetBalanceColor, netBalanceDisplay, formatShortDate, formatDayRange } from '../formatUtils';
 
 describe('getNetBalanceColor', () => {
   it('returns green (#4CAF50) for positive balance', () => {
@@ -40,26 +40,6 @@ describe('netBalanceDisplay', () => {
 
   it('prepends nothing to a zero net', () => {
     expect(netBalanceDisplay(0, fake)).toBe('<0>');
-  });
-});
-
-describe('formatStatNumber', () => {
-  it('formats a count below 1,000 verbatim', () => {
-    expect(formatStatNumber(999)).toBe('999');
-  });
-
-  it('formats 1,000 as 1k', () => {
-    expect(formatStatNumber(1_000)).toBe('1k');
-  });
-
-  it('keeps one decimal just below the M boundary', () => {
-    expect(formatStatNumber(999_949)).toBe('999.9k');
-  });
-
-  it('promotes to M at 999,950 rather than rendering 1000k', () => {
-    // 999950 / 1000 = 999.95, .toFixed(1) = "1000.0" -> "1000k".
-    // Same defect class the currency formatter already fixed.
-    expect(formatStatNumber(999_950)).toBe('1M');
   });
 });
 

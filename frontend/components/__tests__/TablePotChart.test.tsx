@@ -134,6 +134,10 @@ describe('TablePotChart axis labels', () => {
     expect(yTexts(render(rows900))).toEqual(['$900', '$0']);
   });
 
+  it('an all-zero window renders one y label, not two identical $0 labels', () => {
+    expect(yTexts(render([row(0, 0), row(1, 0), row(2, 0)]))).toEqual(['$0']);
+  });
+
   it('x labels are the formatted dates at xLabelIndices(3)', () => {
     const same = axisSameYear(rows900);
     expect(xTexts(render(rows900))).toEqual(xLabelIndices(3).map((i) => formatAxisDate(rows900[i].date, same)));

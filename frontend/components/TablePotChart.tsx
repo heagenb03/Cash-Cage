@@ -174,7 +174,7 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
       </View>
       <View style={styles.chartRow}>
         <View testID="pot-y-col" style={styles.yCol}>
-          {[max, 0].map((t, i) => (
+          {(max > 0 ? [max, 0] : [0]).map((t, i) => (
             <Text
               key={i}
               style={[styles.yLabel, { top: Math.min(Math.max(yOf(t) - 6, 0), PLOT_HEIGHT - 12) }]}

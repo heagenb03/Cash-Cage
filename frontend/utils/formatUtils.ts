@@ -3,16 +3,6 @@
  */
 
 import Colors from '@/constants/Colors';
-import { M_PROMOTE } from './compactAmount';
-
-/** Format a large count compactly: 0, 1, 42, 1.2k, 15k, 1M. Counts, not currency. */
-export const formatStatNumber = (value: number): string => {
-  // M_PROMOTE, not 1_000_000: at one decimal, anything from 999,950 up rounds
-  // to "1000.0k". Shares the boundary with the currency formatter on purpose.
-  if (value >= M_PROMOTE) return `${parseFloat((value / 1_000_000).toFixed(1))}M`;
-  if (value >= 1_000) return `${parseFloat((value / 1_000).toFixed(1))}k`;
-  return value.toFixed(0);
-};
 
 /** Format a date as "Mon YYYY" (e.g., "Jan 2026"). Always en-US. */
 export const formatMonthYear = (date: Date): string => {
