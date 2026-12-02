@@ -11,14 +11,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
+import LockedStatCard from '@/components/LockedStatCard';
 import PlayerNetChart from '@/components/PlayerNetChart';
+import ProTag from '@/components/ProTag';
 import StatCard from '@/components/StatCard';
 import { StatTileGrid } from '@/components/StatTile';
 import { CONTENT_MAX_WIDTH, contentWidth } from '@/constants/Layout';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { formatStreakLabel } from '@/utils/recordFormat';
-import { isStatLocked, StatId } from '@/utils/statGate';
+import { proStatMessage, statAccess, StatId } from '@/utils/statGate';
 import { outcomeOf, PlayerGameRow, PlayerStats, Streak } from '@/utils/tableStats';
 import {
   formatDayRange,
@@ -38,6 +40,9 @@ interface PlayerStatsSheetProps {
   name: string;
   stats: PlayerStats | null;
   isPro: boolean;
+  isTrialing: boolean;
+  /** Called with the paywall message when a locked row, or the locked chart, is tapped. */
+  onLockedPress?: (message: string) => void;
   /** Opens the link-past-games picker for this player. The row shows only when passed. */
   onLinkPastGames?: () => void;
   /** Forwarded to the Modal; RN fires it on iOS only, once the slide-out has finished. */
@@ -65,11 +70,24 @@ const outcomeColor = (net: number): string => {
 const streakColor = (s: Streak | null): string | undefined =>
   s ? (s.kind === 'up' ? Colors.dark.statUp : Colors.dark.statDown) : undefined;
 
-function Section({ label, children }: { label: string; children: React.ReactNode }) {
+function Section({
+  label,
+  tagged,
+  children,
+}: {
+  label: string;
+  tagged?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <>
       <View style={styles.section}>
-        <HudSectionHeader label={label} centered />
+        <HudSectionHeader
+          label={label}
+          centered
+          right={tagged ? <ProTag /> : undefined}
+          labelAccessibilityLabel={tagged ? `${label}, Pro` : undefined}
+        />
       </View>
       {children}
     </>
@@ -82,6 +100,8 @@ export default function PlayerStatsSheet({
   name: nameProp,
   stats: statsProp,
   isPro,
+  isTrialing,
+  onLockedPress,
   onLinkPastGames,
   onDismiss,
 }: PlayerStatsSheetProps) {
@@ -95,7 +115,14 @@ export default function PlayerStatsSheet({
   const { width: windowWidth } = useWindowDimensions();
   const width = contentWidth(windowWidth);
   const wide = windowWidth > CONTENT_MAX_WIDTH;
-  const show = (id: StatId) => !isStatLocked(id, isPro);
+  const access = (id: StatId) => statAccess(id, isPro, isTrialing);
+  const lockedRow = (label: string, messageLabel: string = label) => (
+    <LockedStatCard
+      key={label}
+      label={label}
+      onPress={() => onLockedPress?.(proStatMessage(messageLabel))}
+    />
+  );
 
   const played = !!stats && stats.games > 0;
   const rowsNewestFirst = stats ? [...stats.rows].reverse() : [];
@@ -137,11 +164,14 @@ export default function PlayerStatsSheet({
                 <Text style={styles.empty}>No completed games yet</Text>
               ) : (
                 <>
-                  {show('sheet.chart') && (
-                    <PlayerNetChart rows={stats.rows} width={Math.max(0, width - H_PAD * 2 - SHEET_BORDER * 2)} />
-                  )}
+                  <PlayerNetChart
+                    rows={stats.rows}
+                    width={Math.max(0, width - H_PAD * 2 - SHEET_BORDER * 2)}
+                    access={access('sheet.chart')}
+                    onLockedPress={() => onLockedPress?.(proStatMessage('NET OVER TIME'))}
+                  />
 
-                  {show('sheet.summary') && (
+                  {access('sheet.summary') !== 'locked' && (
                     <View style={styles.tiles}>
                       <StatTileGrid
                         width={width - H_PAD * 2 - SHEET_BORDER * 2}
@@ -173,8 +203,15 @@ export default function PlayerStatsSheet({
                     </View>
                   )}
 
-                  {show('sheet.averages') && (
-                    <Section label="Nights">
+                  <Section label="Nights" tagged={access('sheet.averages') === 'tagged'}>
+                    {access('sheet.averages') === 'locked' ? (
+                      <>
+                        {lockedRow('BIGGEST NIGHT')}
+                        {lockedRow('WORST NIGHT')}
+                        {lockedRow('AVG BUY-IN')}
+                      </>
+                    ) : (
+                      <>
                       {stats.biggestWin ? (
                         <StatCard
                           label="BIGGEST NIGHT"
@@ -208,11 +245,18 @@ export default function PlayerStatsSheet({
                       ) : (
                         <StatCard label="AVG BUY-IN" value={DASH} />
                       )}
-                    </Section>
-                  )}
+                      </>
+                    )}
+                  </Section>
 
-                  {show('sheet.streaks') && (
-                    <Section label="Streaks">
+                  <Section label="Streaks" tagged={access('sheet.streaks') === 'tagged'}>
+                    {access('sheet.streaks') === 'locked' ? (
+                      <>
+                        {lockedRow('HOT STREAK')}
+                        {lockedRow('COLD STREAK')}
+                      </>
+                    ) : (
+                      <>
                       <StatCard
                         label="HOT STREAK"
                         value={formatStreak(hotStreak)}
@@ -225,12 +269,18 @@ export default function PlayerStatsSheet({
                         valueColor={coldStreak ? Colors.dark.statDown : undefined}
                         detail={streakRange(stats.rows, coldStreak)}
                       />
-                    </Section>
-                  )}
+                      </>
+                    )}
+                  </Section>
 
-                  {show('sheet.history') && (
-                    <Section label="Game history">
-                      {rowsNewestFirst.map((r) => (
+                  <Section label="Game history" tagged={access('sheet.history') === 'tagged'}>
+                    {access('sheet.history') === 'locked' ? (
+                      lockedRow(
+                        `${stats.rows.length} ${stats.rows.length === 1 ? 'GAME' : 'GAMES'}`,
+                        'GAME HISTORY',
+                      )
+                    ) : (
+                      rowsNewestFirst.map((r) => (
                         <View key={r.gameId} style={styles.historyRow}>
                           <View style={styles.historyLeft}>
                             <Text style={styles.historyName} numberOfLines={1}>
@@ -242,9 +292,9 @@ export default function PlayerStatsSheet({
                             {formatAmount(r.net)}
                           </Text>
                         </View>
-                      ))}
-                    </Section>
-                  )}
+                      ))
+                    )}
+                  </Section>
 
                   {onLinkPastGames && (
                     <TouchableOpacity

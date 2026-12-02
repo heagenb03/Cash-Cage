@@ -332,6 +332,7 @@ export default function AccountScreen() {
         name={selectedName}
         stats={selectedId ? view.statsById[selectedId] ?? null : null}
         isPro={isPro}
+        isTrialing={isTrialing}
         onLinkPastGames={handleLinkPastGames}
         onDismiss={() => handoffRef.current?.onDismiss()}
       />

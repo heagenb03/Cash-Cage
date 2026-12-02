@@ -34,6 +34,10 @@ jest.mock('react-native-gesture-handler', () => {
   const { View } = require('react-native');
   return { GestureHandlerRootView: View };
 });
+jest.mock('@/components/LockedStatCard', () => ({
+  __esModule: true,
+  default: 'LockedStatCard',
+}));
 let mockLocale = 'en-US';
 jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => ({
@@ -48,6 +52,8 @@ import { StyleSheet } from 'react-native';
 import { PlayerStats, playerStats } from '@/utils/tableStats';
 import { Text as ThemedText } from '@/components/Themed';
 import StatTile from '@/components/StatTile';
+import ProTag from '@/components/ProTag';
+import { proStatMessage } from '@/utils/statGate';
 import Colors from '@/constants/Colors';
 import { formatShortDate } from '@/utils/formatUtils';
 
@@ -77,7 +83,7 @@ const render = async (stats: PlayerStats | null): Promise<ReactTestRenderer> => 
   let tree!: ReactTestRenderer;
   await act(async () => {
     tree = TestRenderer.create(
-      <PlayerStatsSheet visible onClose={() => {}} name="Alex" stats={stats} isPro />,
+      <PlayerStatsSheet visible onClose={() => {}} name="Alex" stats={stats} isPro isTrialing={false} />,
     );
   });
   return tree;
@@ -356,13 +362,13 @@ describe('PlayerStatsSheet', () => {
     const mount = async (props: any): Promise<ReactTestRenderer> => {
       let tree!: ReactTestRenderer;
       await act(async () => {
-        tree = TestRenderer.create(<PlayerStatsSheet onClose={() => {}} isPro {...props} />);
+        tree = TestRenderer.create(<PlayerStatsSheet onClose={() => {}} isPro isTrialing={false} {...props} />);
       });
       return tree;
     };
     const update = async (tree: ReactTestRenderer, props: any) => {
       await act(async () => {
-        tree.update(<PlayerStatsSheet onClose={() => {}} isPro {...props} />);
+        tree.update(<PlayerStatsSheet onClose={() => {}} isPro isTrialing={false} {...props} />);
       });
     };
 
@@ -392,7 +398,7 @@ describe('PlayerStatsSheet', () => {
     const onDismiss = jest.fn();
     await act(async () => {
       TestRenderer.create(
-        <PlayerStatsSheet visible onClose={() => {}} name="Alex" stats={base} isPro onDismiss={onDismiss} />,
+        <PlayerStatsSheet visible onClose={() => {}} name="Alex" stats={base} isPro isTrialing={false} onDismiss={onDismiss} />,
       );
     });
     const last = mockModalProps.mock.calls[mockModalProps.mock.calls.length - 1][0];
@@ -417,6 +423,7 @@ describe('PlayerStatsSheet', () => {
             name="Alex"
             stats={{ ...base, rows: [row('a', 'A', new Date(2026, 9, 1), 10)] }}
             isPro
+            isTrialing={false}
             onLinkPastGames={onLink}
           />,
         );
@@ -461,5 +468,148 @@ describe('wide-screen column', () => {
     const style = sheetOf(r);
     expect('width' in style).toBe(false);
     expect('alignSelf' in style).toBe(false);
+  });
+});
+
+describe('Pro split', () => {
+  const nineRows = Array.from({ length: 9 }, (_, i) =>
+    row(`g${i}`, `Secret Game ${i}`, new Date(2026, 8, i + 1), 111 + i),
+  );
+  const proStats: PlayerStats = {
+    ...base,
+    games: 9,
+    rows: nineRows,
+    biggestWin: row('w', 'Secret Win', new Date(2026, 8, 3), 777),
+    biggestLoss: null,
+    avgBuyIn: 50,
+    longestWinStreak: streakOf('up', 3),
+    longestLossStreak: streakOf('down', 2),
+  };
+
+  const mountWith = async (props: any): Promise<ReactTestRenderer> => {
+    let tree!: ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(
+        <PlayerStatsSheet visible onClose={() => {}} name="Alex" stats={proStats} {...props} />,
+      );
+    });
+    return tree;
+  };
+  const lockedLabels = (r: ReactTestRenderer) =>
+    r.root.findAllByType('LockedStatCard' as any).map((n: any) => n.props.label);
+  const lockedCard = (r: ReactTestRenderer, label: string): any =>
+    r.root.findAllByType('LockedStatCard' as any).find((n: any) => n.props.label === label);
+  const headers = (r: ReactTestRenderer): any[] => r.root.findAllByType('HudSectionHeader' as any);
+  const chart = (r: ReactTestRenderer): any => r.root.findAllByType('PlayerNetChart' as any)[0];
+
+  describe('free', () => {
+    const free = { isPro: false, isTrialing: false };
+
+    it('locks the chart, keeps the tiles and the three headers', async () => {
+      const r = await mountWith(free);
+      expect(chart(r).props.access).toBe('locked');
+      expect(r.root.findAllByType(StatTile)).toHaveLength(3);
+      expect(headers(r).map((h: any) => h.props.label)).toEqual(['Nights', 'Streaks', 'Game history']);
+      headers(r).forEach((h: any) => {
+        expect(h.props.right).toBeUndefined();
+        expect(h.props.labelAccessibilityLabel).toBeUndefined();
+      });
+    });
+
+    it('renders one locked row per stat and a game count, with none of the data', async () => {
+      const r = await mountWith(free);
+      expect(lockedLabels(r)).toEqual([
+        'BIGGEST NIGHT',
+        'WORST NIGHT',
+        'AVG BUY-IN',
+        'HOT STREAK',
+        'COLD STREAK',
+        '9 GAMES',
+      ]);
+      const all = texts(r.toJSON()).join('|');
+      expect(all).not.toContain('Secret');
+      expect(all).not.toContain('777');
+      expect(all).not.toContain('total');
+      expect(all).not.toContain(formatShortDate(new Date(2026, 8, 3)));
+      expect(all).not.toContain('W3');
+    });
+
+    it('says 1 GAME for a single row', async () => {
+      const r = await mountWith({ ...free, stats: { ...proStats, games: 1, rows: [nineRows[0]] } });
+      expect(lockedLabels(r)).toContain('1 GAME');
+    });
+
+    it('renders the locked rows even when biggestLoss is null', async () => {
+      const r = await mountWith(free);
+      expect(proStats.biggestLoss).toBeNull();
+      expect(lockedLabels(r)).toContain('WORST NIGHT');
+    });
+
+    it('sends the paywall message for each locked surface', async () => {
+      const onLockedPress = jest.fn();
+      const r = await mountWith({ ...free, onLockedPress });
+      lockedCard(r, 'HOT STREAK').props.onPress();
+      expect(onLockedPress).toHaveBeenLastCalledWith('Hot streak is a Pro stat. Upgrade to see it.');
+      lockedCard(r, '9 GAMES').props.onPress();
+      expect(onLockedPress).toHaveBeenLastCalledWith(proStatMessage('GAME HISTORY'));
+      chart(r).props.onLockedPress();
+      expect(onLockedPress).toHaveBeenLastCalledWith(proStatMessage('NET OVER TIME'));
+    });
+
+    it('does not throw when onLockedPress is absent', async () => {
+      const r = await mountWith(free);
+      expect(() => lockedCard(r, 'HOT STREAK').props.onPress()).not.toThrow();
+    });
+  });
+
+  describe('trial', () => {
+    it('tags the chart and the three headers, and shows the values', async () => {
+      const r = await mountWith({ isPro: true, isTrialing: true });
+      expect(chart(r).props.access).toBe('tagged');
+      expect(headers(r)).toHaveLength(3);
+      headers(r).forEach((h: any) => {
+        expect(h.props.right.type).toBe(ProTag);
+        expect(h.props.labelAccessibilityLabel).toBe(`${h.props.label}, Pro`);
+      });
+      expect(lockedLabels(r)).toEqual([]);
+      expect(texts(r.toJSON())).toContain('Secret Game 0');
+      expect(blockTexts(r, 'BIGGEST NIGHT')).toContain('+$777');
+    });
+  });
+
+  describe('paid Pro', () => {
+    it('opens the chart and leaves headers untagged', async () => {
+      const r = await mountWith({ isPro: true, isTrialing: false });
+      expect(chart(r).props.access).toBe('open');
+      headers(r).forEach((h: any) => {
+        expect(h.props.right).toBeUndefined();
+        expect(h.props.labelAccessibilityLabel).toBeUndefined();
+      });
+      expect(lockedLabels(r)).toEqual([]);
+    });
+  });
+
+  it('switches from tagged to locked on rerender', async () => {
+    const r = await mountWith({ isPro: true, isTrialing: true });
+    await act(async () => {
+      r.update(
+        <PlayerStatsSheet
+          visible
+          onClose={() => {}}
+          name="Alex"
+          stats={proStats}
+          isPro={false}
+          isTrialing={false}
+        />,
+      );
+    });
+    expect(lockedLabels(r)).toContain('HOT STREAK');
+    expect(chart(r).props.access).toBe('locked');
+  });
+
+  it('a free player with no games still shows only the empty note', async () => {
+    const r = await mountWith({ isPro: false, isTrialing: false, stats: { ...base, games: 0, rows: [] } });
+    expect(texts(r.toJSON())).toEqual(['Alex', 'No completed games yet']);
+    expect(lockedLabels(r)).toEqual([]);
   });
 });

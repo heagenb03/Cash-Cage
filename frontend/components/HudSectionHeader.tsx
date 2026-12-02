@@ -18,6 +18,8 @@ interface HudSectionHeaderProps {
   accessibilityHint?: string;
   /** Centered mode only: content pinned to the right end of the line, masking its tail. */
   right?: React.ReactNode;
+  /** Screen-reader label for the section label Text (e.g. "Nights, Pro"). Separate from the action icon's accessibilityLabel. */
+  labelAccessibilityLabel?: string;
 }
 
 export default function HudSectionHeader({
@@ -30,6 +32,7 @@ export default function HudSectionHeader({
   accessibilityLabel,
   accessibilityHint,
   right,
+  labelAccessibilityLabel,
 }: HudSectionHeaderProps) {
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const settingsScaleAnim = useRef(new Animated.Value(1)).current;
@@ -134,7 +137,7 @@ export default function HudSectionHeader({
       <View style={styles.hudLines}>
         <View style={styles.hudLine} />
       </View>
-      <Text style={styles.hudLabel}>{label}</Text>
+      <Text style={styles.hudLabel} accessibilityLabel={labelAccessibilityLabel}>{label}</Text>
       {isCenteredMode && (
         <View style={styles.hudLines}>
           <View style={styles.hudLine} />
