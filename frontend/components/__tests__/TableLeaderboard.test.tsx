@@ -62,6 +62,14 @@ describe('TableLeaderboard', () => {
     expect(StyleSheet.flatten(byText(root, '$-10').props.style).color).toBe('#DE6170');
   });
 
+  it('net uses SpaceMono regular; name uses the system font', () => {
+    const root = render();
+    const net = StyleSheet.flatten(byText(root, '+$50').props.style);
+    expect(net.fontFamily).toBe('SpaceMono');
+    expect([undefined, 'normal', '400']).toContain(net.fontWeight);
+    expect(StyleSheet.flatten(byText(root, 'Alex').props.style).fontFamily).toBeUndefined();
+  });
+
   it('lastPlayed sort shows "Last played Nov 28, 2026" under the name', () => {
     const root = render(DATED_ROWS, 'lastPlayed');
     const line = byText(root, 'Last played Nov 28, 2026');

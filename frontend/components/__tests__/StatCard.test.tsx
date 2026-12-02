@@ -63,6 +63,14 @@ describe('StatCard', () => {
     for (const t of texts) expect(t.props.adjustsFontSizeToFit).toBeFalsy();
   });
 
+  it('value uses SpaceMono regular; title and detail use the system font', () => {
+    const texts = render(full()).findAllByType(Text);
+    expect(flat(texts[3]).fontFamily).toBe('SpaceMono');
+    expect([undefined, 'normal', '400']).toContain(flat(texts[3]).fontWeight);
+    expect(flat(texts[1]).fontFamily).toBeUndefined();
+    expect(flat(texts[2]).fontFamily).toBeUndefined();
+  });
+
   it('value color defaults to near-white and can be overridden', () => {
     const plain = render(full()).findAllByType(Text)[3];
     expect(flat(plain).color).toBe('#EBEBEB');

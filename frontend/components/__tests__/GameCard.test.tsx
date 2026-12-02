@@ -125,11 +125,13 @@ describe('GameCard (design C)', () => {
     expect(StyleSheet.flatten(wrap!.props.style).flexShrink).toBe(0);
   });
 
-  it('pot is 17pt semibold in the soft primary white, title is the same white', () => {
+  it('pot is 17pt SpaceMono regular in the soft primary white, title is the same white', () => {
     const r = render(POT_GAME);
     const themedText = (t: string) => r.root.findAll((n: any) => n.type === Text && n.props.children === t)[0];
     const pot = StyleSheet.flatten(themedText('$5,110.00').props.style);
-    expect(pot).toMatchObject({ color: '#EBEBEB', fontSize: 17, fontWeight: '600' });
+    expect(pot).toMatchObject({ color: '#EBEBEB', fontSize: 17, fontFamily: 'SpaceMono' });
+    expect([undefined, 'normal', '400']).toContain(pot.fontWeight);
+    expect(StyleSheet.flatten(themedText('Untitled Game').props.style).fontFamily).toBeUndefined();
     expect(themedText('$5,110.00').props.numberOfLines).toBe(1);
     expect(StyleSheet.flatten(themedText('Untitled Game').props.style).color).toBe('#EBEBEB');
   });

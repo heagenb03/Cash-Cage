@@ -107,8 +107,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   value: {
+    fontFamily: 'SpaceMono',
     fontSize: 15,
-    fontWeight: '700',
     color: Colors.dark.textPrimary,
     backgroundColor: 'transparent',
   },

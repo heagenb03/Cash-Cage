@@ -209,8 +209,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   potValue: {
+    fontFamily: 'SpaceMono',
     fontSize: 17,
-    fontWeight: '600',
     color: Colors.dark.textPrimary,
   },
   dataLabel: {

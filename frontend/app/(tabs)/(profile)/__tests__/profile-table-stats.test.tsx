@@ -557,17 +557,18 @@ describe('account layout', () => {
     expect(StyleSheet.flatten(wrap.props.style).marginBottom).toBe(12);
   });
 
-  it('tile values do not use SpaceMono', async () => {
+  it('tile values use SpaceMono and labels do not', async () => {
     const r = await render();
     const { Text, StyleSheet } = require('react-native');
-    const label: any = r.root.findAll((n: any) => n.type === Text && n.props.children === 'GAMES')[0];
+    const label: any = r.root.findAll((n: any) => n.type === Text && n.props.children === 'AVG TABLE')[0];
     let tile: any = label.parent;
     while (tile.findAll((n: any) => n.type === Text).length < 2) tile = tile.parent;
     const tileTexts = tile.findAll((n: any) => n.type === Text);
     expect(tileTexts.length).toBeGreaterThan(1);
-    tileTexts.forEach((t: any) => {
-      expect(String((StyleSheet.flatten(t.props.style) || {}).fontFamily ?? '')).not.toMatch(/SpaceMono|monospace/);
-    });
+    const fam = (t: any) => (StyleSheet.flatten(t.props.style) || {}).fontFamily;
+    expect(fam(tileTexts[0])).toBeUndefined();
+    expect(fam(tileTexts[1])).toBe('SpaceMono');
+    expect([undefined, 'normal', '400']).toContain((StyleSheet.flatten(tileTexts[1].props.style) || {}).fontWeight);
   });
 
   it('tile labels never scale and truncate instead', async () => {

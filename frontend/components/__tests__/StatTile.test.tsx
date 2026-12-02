@@ -40,11 +40,12 @@ describe('StatTile', () => {
     expect(texts.map((t) => t.props.numberOfLines)).toEqual([1, 1, 2]);
   });
 
-  it('value uses the system font', () => {
-    const value = render(tile()).findAllByType(Text)[1];
-    expect(flat(value).fontFamily).toBeUndefined();
-    expect(flat(value).fontSize).toBe(17);
-    expect(flat(value).fontWeight).toBe('600');
+  it('value uses SpaceMono regular, label uses the system font', () => {
+    const texts = render(tile()).findAllByType(Text);
+    expect(flat(texts[1]).fontFamily).toBe('SpaceMono');
+    expect(flat(texts[1]).fontSize).toBe(17);
+    expect([undefined, 'normal', '400']).toContain(flat(texts[1]).fontWeight);
+    expect(flat(texts[0]).fontFamily).toBeUndefined();
   });
 
   it('valueColor colors the value, default is near-white', () => {

@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
   historyLeft: { flex: 1, marginRight: 12, backgroundColor: 'transparent' },
   historyName: { fontSize: 14, color: Colors.dark.textPrimary, backgroundColor: 'transparent' },
   historyDate: { fontSize: 12, color: MUTED, marginTop: 2, backgroundColor: 'transparent' },
-  historyNet: { fontSize: 14, fontWeight: '600', backgroundColor: 'transparent' },
+  historyNet: { fontFamily: 'SpaceMono', fontSize: 14, backgroundColor: 'transparent' },
   linkRow: { alignSelf: 'center', marginTop: 24, paddingVertical: 8, paddingHorizontal: 12 },
   linkText: { fontSize: 14, color: 'rgba(176,114,187,0.9)', backgroundColor: 'transparent' },
   empty: { fontSize: 14, color: MUTED, paddingVertical: 8, backgroundColor: 'transparent' },
