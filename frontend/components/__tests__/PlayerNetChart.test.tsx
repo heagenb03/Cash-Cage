@@ -297,6 +297,12 @@ describe('PlayerNetChart', () => {
     expect(label(1).color).toBe('rgba(255,255,255,0.5)');
   });
 
+  it('the range row is centered', () => {
+    const r = render();
+    const rowNode = r.root.findAll((n: any) => StyleSheet.flatten(n.props.style)?.gap === 20)[0];
+    expect(StyleSheet.flatten(rowNode.props.style).justifyContent).toBe('center');
+  });
+
   it('each range button is at least 44pt tall and 44pt wide', () => {
     const btns = buttons(render());
     expect(btns).toHaveLength(3);

@@ -7,7 +7,9 @@ import {
   windowSpanSpoken,
   windowRows,
   windowRunningNet,
+  X_LABEL_W,
   xLabelIndices,
+  Y_LABEL_W,
   yScale,
   yTicks,
 } from '../netChart';
@@ -119,6 +121,10 @@ describe('formatAxisDate / axisSameYear', () => {
     expect(axisSameYear([row(1, new Date(2026, 0, 2)), row(1, new Date(2026, 11, 30))])).toBe(true);
     expect(axisSameYear([row(1, new Date(2025, 11, 30)), row(1, new Date(2026, 0, 2))])).toBe(false);
   });
+  it('axisSameYear accepts date-only rows', () => {
+    expect(axisSameYear([{ date: new Date('2026-01-05T12:00:00') }, { date: new Date('2026-11-05T12:00:00') }])).toBe(true);
+    expect(axisSameYear([{ date: new Date('2025-12-30T12:00:00') }, { date: new Date('2026-01-05T12:00:00') }])).toBe(false);
+  });
 });
 
 describe('windowSpanCaption', () => {
@@ -153,5 +159,12 @@ describe('windowSpanSpoken', () => {
     expect(windowSpanSpoken([row(1, new Date(2025, 2, 5)), row(2, new Date(2026, 10, 9))])).toBe(
       'from Mar 2025 to Nov 2026',
     );
+  });
+});
+
+describe('axis label widths', () => {
+  it('exports the label column and label widths', () => {
+    expect(Y_LABEL_W).toBe(48);
+    expect(X_LABEL_W).toBe(56);
   });
 });

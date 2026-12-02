@@ -42,7 +42,7 @@ jest.mock('react-native-gesture-handler', () => {
       Tap: () => chain('tap'),
       Race: (...g: any[]) => ({ race: g }),
     },
-    GestureDetector: ({ children }: any) => R.createElement(R.Fragment, null, children),
+    GestureDetector: ({ children }: any) => R.createElement('GD', null, children),
     GestureHandlerRootView: 'View',
   };
 });
@@ -58,7 +58,7 @@ jest.mock('@/contexts/CurrencyContext', () => ({
 
 import TablePotChart, { TablePotChartPlaceholder } from '@/components/TablePotChart';
 import { Text, View } from '@/components/Themed';
-import { PAD } from '@/utils/netChart';
+import { axisSameYear, formatAxisDate, PAD, X_LABEL_W, xLabelIndices, Y_LABEL_W } from '@/utils/netChart';
 import { PotRow } from '@/utils/tableStats';
 
 const row = (i: number, pot: number, players = 5, date = new Date(2025, i, 10)): PotRow => ({
@@ -70,8 +70,8 @@ const row = (i: number, pot: number, players = 5, date = new Date(2025, i, 10)):
 });
 const rows3 = [row(0, 100), row(1, 200), row(2, 300)];
 const NOW = new Date(2025, 9, 1);
-const WIDTH = 348; // plot 336, slot 112 for 3 games
-const slotCenter = (i: number, n: number, width = WIDTH) => PAD + ((width - 2 * PAD) / n) * (i + 0.5);
+const WIDTH = 348; // plot view 300, slots span 288 (96 each for 3 games)
+const slotCenter = (i: number, n: number, width = WIDTH) => PAD + ((width - Y_LABEL_W - 2 * PAD) / n) * (i + 0.5);
 
 const render = (rows = rows3, onViewGame: (id: string) => void = () => {}, width = WIDTH): ReactTestRenderer => {
   let r!: ReactTestRenderer;
@@ -123,6 +123,80 @@ const a11yAction = (r: ReactTestRenderer, actionName: 'increment' | 'decrement')
     plotNode(r).props.onAccessibilityAction({ nativeEvent: { actionName } });
   });
 const plotLabel = (r: ReactTestRenderer): string => plotNode(r).props.accessibilityValue?.text;
+
+describe('TablePotChart axis labels', () => {
+  const byId = (r: ReactTestRenderer, id: string) => r.root.findAll((n: any) => n.props.testID === id)[0];
+  const yTexts = (r: ReactTestRenderer) => byId(r, 'pot-y-col').findAllByType(Text).map((t) => t.props.children);
+  const xTexts = (r: ReactTestRenderer) => byId(r, 'pot-x-row').findAllByType(Text).map((t) => t.props.children);
+  const rows900 = [row(0, 100), row(1, 900), row(2, 300)];
+
+  it('y labels are the largest pot and zero', () => {
+    expect(yTexts(render(rows900))).toEqual(['$900', '$0']);
+  });
+
+  it('x labels are the formatted dates at xLabelIndices(3)', () => {
+    const same = axisSameYear(rows900);
+    expect(xTexts(render(rows900))).toEqual(xLabelIndices(3).map((i) => formatAxisDate(rows900[i].date, same)));
+  });
+
+  it('x labels are clamped inside the plot', () => {
+    const r = render(rows900);
+    const plotW = WIDTH - Y_LABEL_W - 2 * PAD;
+    byId(r, 'pot-x-row').findAllByType(Text).forEach((t) => {
+      const left = StyleSheet.flatten(t.props.style).left as number;
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(left).toBeLessThanOrEqual(plotW + 2 * PAD - X_LABEL_W);
+    });
+  });
+
+  it('x row is offset by the y column', () => {
+    expect(StyleSheet.flatten(byId(render(rows900), 'pot-x-row').props.style).marginLeft).toBe(Y_LABEL_W);
+  });
+
+  it('range row is centered', () => {
+    expect(StyleSheet.flatten(byId(render(), 'pot-range-row').props.style).justifyContent).toBe('center');
+  });
+
+  it('the gesture wraps only the plot, not the y column, so e.x is plot-relative', () => {
+    const r = render(rows900);
+    const gd = r.root.findAll((n: any) => n.type === 'GD')[0];
+    expect(gd.findAll((n: any) => n.props.testID === 'pot-plot').length).toBeGreaterThan(0);
+    expect(gd.findAll((n: any) => n.props.testID === 'pot-y-col')).toHaveLength(0);
+  });
+
+  it('a tap at a bar center relative to the plot selects that bar', () => {
+    const r = render(rows900);
+    const plotW = WIDTH - Y_LABEL_W - 2 * PAD;
+    const slot = plotW / 3;
+    tapAt(PAD + 2 * slot + slot / 2);
+    expect(caption(r).startsWith('Mar 10, 2025 · Game 3')).toBe(true);
+    tapAt(0); // clear
+    tapAt(PAD + 1 * slot + slot / 2);
+    expect(caption(r).startsWith('Feb 10, 2025 · Game 2')).toBe(true);
+  });
+
+  it('the Svg is the plot width and the plot view matches', () => {
+    const r = render(rows900);
+    expect(r.root.findAllByType('Svg' as any)[0].props.width).toBe(WIDTH - Y_LABEL_W);
+    expect(StyleSheet.flatten(byId(r, 'pot-plot').props.style).width).toBe(WIDTH - Y_LABEL_W);
+  });
+
+  it('placeholder keeps the chart height: same x row and y spacer', () => {
+    let p!: ReactTestRenderer;
+    act(() => {
+      p = TestRenderer.create(<TablePotChartPlaceholder width={WIDTH} />);
+    });
+    const c = render(rows900);
+    expect(StyleSheet.flatten(byId(p, 'pot-x-row').props.style)).toEqual(
+      StyleSheet.flatten(byId(c, 'pot-x-row').props.style),
+    );
+    expect(StyleSheet.flatten(byId(p, 'pot-y-col').props.style)).toEqual(
+      StyleSheet.flatten(byId(c, 'pot-y-col').props.style),
+    );
+    expect(yTexts(p)).toEqual([]);
+    expect(xTexts(p)).toEqual([]);
+  });
+});
 
 describe('TablePotChart', () => {
   afterEach(() => {
@@ -458,7 +532,7 @@ describe('TablePotChart', () => {
 
   describe('bar width cap', () => {
     const W = 335;
-    const plot = W - PAD * 2;
+    const plot = W - Y_LABEL_W - PAD * 2;
     it('n=1 bar is capped at 28', () => {
       const b = bars(render([row(0, 100)], () => {}, W));
       expect(b).toHaveLength(1);
@@ -496,7 +570,7 @@ describe('TablePotChart', () => {
       expect(byId(r, 'pot-chart-placeholder')).toBeDefined();
       const plot = flat(r, 'pot-plot');
       expect(plot.height).toBe(170);
-      expect(plot.width).toBe(335);
+      expect(plot.width).toBe(335 - Y_LABEL_W);
       expect(has(r, '—')).toBe(true);
       expect(has(r, 'tracked')).toBe(true);
       expect(bars(r)).toHaveLength(0);

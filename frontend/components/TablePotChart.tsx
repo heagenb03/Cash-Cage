@@ -8,13 +8,18 @@ import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { formatShortDate } from '@/utils/formatUtils';
 import {
+  axisSameYear,
   CHART_RANGES,
   ChartRange,
+  formatAxisDate,
   PAD,
   RANGE_BUTTON_LABEL,
   windowRows,
   windowSpanCaption,
   windowSpanSpoken,
+  X_LABEL_W,
+  xLabelIndices,
+  Y_LABEL_W,
 } from '@/utils/netChart';
 import { PotRow } from '@/utils/tableStats';
 
@@ -48,7 +53,9 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
     range !== 'all' && windowRows(rows, range, clock).length === 0 ? 'all' : range;
   const win = useMemo(() => windowRows(rows, effectiveRange, clock), [rows, effectiveRange, clock]);
   const n = win.length;
-  const plotWidth = Math.max(width - PAD * 2, 1);
+  // e.x is relative to the plot view, which sits right of the y-label column.
+  const plotViewWidth = Math.max(width - Y_LABEL_W, 1);
+  const plotWidth = Math.max(width - Y_LABEL_W - PAD * 2, 1);
 
   // Selection is keyed on the game id, so a row leaving the window clears it by construction.
   const apply = useCallback((id: string | null) => {
@@ -105,6 +112,7 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
   const max = win.reduce((m, r) => Math.max(m, r.pot), 0);
   const yOf = (v: number): number => PLOT_HEIGHT - (max > 0 ? (v / (max * Y_HEADROOM)) * PLOT_HEIGHT : 0);
   const slot = plotWidth / n;
+  const sameYear = axisSameYear(win);
   const barW = Math.min(Math.max(slot * 0.7, MIN_BAR), MAX_BAR);
 
   const span = windowSpanCaption(win);
@@ -164,57 +172,85 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
           <Text style={styles.caption}>{`${gamesLabel} · ${span}`}</Text>
         )}
       </View>
-      <GestureDetector gesture={gesture}>
-        <View
-          testID="pot-plot"
-          style={[styles.plot, { width }]}
-          accessible
-          accessibilityLabel="Pot per game"
-          accessibilityValue={{ text: plotValue }}
-          accessibilityHint={row ? 'Double-tap to view this game' : undefined}
-          accessibilityRole="adjustable"
-          accessibilityActions={
-            row
-              ? [{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]
-              : [{ name: 'increment' }, { name: 'decrement' }]
-          }
-          onAccessibilityAction={onA11yAction}
-        >
-          <Svg width={width} height={PLOT_HEIGHT}>
-            {win.map((r, i) => {
-              const y = yOf(r.pot);
-              return (
-                <Rect
-                  key={r.gameId}
-                  x={PAD + i * slot + (slot - barW) / 2}
-                  y={y}
-                  width={barW}
-                  height={PLOT_HEIGHT - y}
-                  rx={Math.min(2, barW / 2)}
-                  fill={Colors.dark.purp}
-                  opacity={selIndex < 0 ? 0.85 : i === selIndex ? 1 : 0.35}
-                />
-              );
-            })}
-            {n > 1 && (
-              <Line
-                x1={0}
-                y1={yOf(avg)}
-                x2={width}
-                y2={yOf(avg)}
-                stroke="rgba(255,255,255,0.5)"
-                strokeWidth={1}
-                strokeDasharray="4 4"
-              />
-            )}
-          </Svg>
-          {n > 1 && (
-            <Text style={[styles.avgLabel, { top: Math.max(yOf(avg) - 14, 0) }]} numberOfLines={1}>
-              {`avg ${formatAmountCompact(avg)}`}
+      <View style={styles.chartRow}>
+        <View testID="pot-y-col" style={styles.yCol}>
+          {[max, 0].map((t, i) => (
+            <Text
+              key={i}
+              style={[styles.yLabel, { top: Math.min(Math.max(yOf(t) - 6, 0), PLOT_HEIGHT - 12) }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.6}
+            >
+              {formatAmountCompact(t)}
             </Text>
-          )}
+          ))}
         </View>
-      </GestureDetector>
+        <GestureDetector gesture={gesture}>
+          <View
+            testID="pot-plot"
+            style={[styles.plot, { width: plotViewWidth }]}
+            accessible
+            accessibilityLabel="Pot per game"
+            accessibilityValue={{ text: plotValue }}
+            accessibilityHint={row ? 'Double-tap to view this game' : undefined}
+            accessibilityRole="adjustable"
+            accessibilityActions={
+              row
+                ? [{ name: 'increment' }, { name: 'decrement' }, { name: 'activate' }]
+                : [{ name: 'increment' }, { name: 'decrement' }]
+            }
+            onAccessibilityAction={onA11yAction}
+          >
+            <Svg width={plotViewWidth} height={PLOT_HEIGHT}>
+              {win.map((r, i) => {
+                const y = yOf(r.pot);
+                return (
+                  <Rect
+                    key={r.gameId}
+                    x={PAD + i * slot + (slot - barW) / 2}
+                    y={y}
+                    width={barW}
+                    height={PLOT_HEIGHT - y}
+                    rx={Math.min(2, barW / 2)}
+                    fill={Colors.dark.purp}
+                    opacity={selIndex < 0 ? 0.85 : i === selIndex ? 1 : 0.35}
+                  />
+                );
+              })}
+              {n > 1 && (
+                <Line
+                  x1={0}
+                  y1={yOf(avg)}
+                  x2={plotViewWidth}
+                  y2={yOf(avg)}
+                  stroke="rgba(255,255,255,0.5)"
+                  strokeWidth={1}
+                  strokeDasharray="4 4"
+                />
+              )}
+            </Svg>
+            {n > 1 && (
+              <Text style={[styles.avgLabel, { top: Math.max(yOf(avg) - 14, 0) }]} numberOfLines={1}>
+                {`avg ${formatAmountCompact(avg)}`}
+              </Text>
+            )}
+          </View>
+        </GestureDetector>
+      </View>
+      <View style={[styles.xRow, { marginLeft: Y_LABEL_W, width: plotViewWidth }]} testID="pot-x-row">
+        {xLabelIndices(n).map((i) => {
+          const left = Math.min(
+            Math.max(PAD + i * slot + slot / 2 - X_LABEL_W / 2, 0),
+            plotViewWidth - X_LABEL_W,
+          );
+          return (
+            <Text key={i} style={[styles.xLabel, { left }]} numberOfLines={1}>
+              {formatAxisDate(win[i].date, sameYear)}
+            </Text>
+          );
+        })}
+      </View>
       <View style={styles.rangeRow} testID="pot-range-row">
         {rows.length > 1 ? (
           CHART_RANGES.map((r) => {
@@ -260,7 +296,11 @@ export function TablePotChartPlaceholder({ width }: { width: number }) {
         <Text style={styles.suffix}>tracked</Text>
       </View>
       <View style={styles.captionRow} testID="pot-caption" />
-      <View testID="pot-plot" style={[styles.plot, { width }]} />
+      <View style={styles.chartRow}>
+        <View testID="pot-y-col" style={styles.yCol} />
+        <View testID="pot-plot" style={[styles.plot, { width: Math.max(width - Y_LABEL_W, 1) }]} />
+      </View>
+      <View style={[styles.xRow, { marginLeft: Y_LABEL_W, width: Math.max(width - Y_LABEL_W, 1) }]} testID="pot-x-row" />
       <View style={styles.rangeRow} testID="pot-range-row">
         <View style={[styles.rangeBtn, styles.rangeBtnBlank]} />
       </View>
@@ -270,7 +310,22 @@ export function TablePotChartPlaceholder({ width }: { width: number }) {
 
 const styles = StyleSheet.create({
   block: { backgroundColor: 'transparent' },
-  plot: { height: PLOT_HEIGHT, marginTop: 8, backgroundColor: 'transparent' },
+  chartRow: { flexDirection: 'row', marginTop: 8, backgroundColor: 'transparent' },
+  yCol: { width: Y_LABEL_W, height: PLOT_HEIGHT, backgroundColor: 'transparent' },
+  yLabel: {
+    position: 'absolute',
+    left: 0,
+    width: Y_LABEL_W - 6,
+    height: 12,
+    lineHeight: 12,
+    includeFontPadding: false,
+    fontSize: 10,
+    textAlign: 'right',
+    color: MUTED,
+  },
+  xRow: { height: 16, marginTop: 4, backgroundColor: 'transparent' },
+  xLabel: { position: 'absolute', top: 0, width: X_LABEL_W, fontSize: 10, textAlign: 'center', color: MUTED },
+  plot: { height: PLOT_HEIGHT, backgroundColor: 'transparent' },
   headRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: 'transparent' },
   headline: { fontSize: 28, fontWeight: 'bold', color: Colors.dark.textPrimary },
   suffix: { fontSize: 15, color: MUTED },
@@ -282,7 +337,7 @@ const styles = StyleSheet.create({
   viewBtn: { marginLeft: 'auto', paddingLeft: 12, flexShrink: 0, backgroundColor: 'transparent' },
   viewText: { fontSize: 13, color: Colors.dark.purp, fontWeight: '600' },
   avgLabel: { position: 'absolute', right: 0, fontSize: 10, color: MUTED },
-  rangeRow: { flexDirection: 'row', gap: 20, marginTop: 4, backgroundColor: 'transparent' },
+  rangeRow: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 4, backgroundColor: 'transparent' },
   rangeBtn: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   rangeBtnOff: { opacity: 0.35 },
   rangeBtnBlank: { backgroundColor: 'transparent' },

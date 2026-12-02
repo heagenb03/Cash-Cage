@@ -6,6 +6,11 @@ export const PAD = 6;
 /** Right inset so the last game's dot and cursor are not clipped at the SVG edge. */
 export const X_INSET_RIGHT = 6;
 
+/** Width of the y-label column left of a chart's plot. */
+export const Y_LABEL_W = 48;
+/** Width of one x-axis date label. */
+export const X_LABEL_W = 56;
+
 export type ChartRange = 'last10' | 'year' | 'all';
 
 export const CHART_RANGES: readonly ChartRange[] = ['last10', 'year', 'all'];
@@ -114,7 +119,7 @@ export function formatAxisDate(date: Date, sameYear: boolean): string {
 }
 
 /** True when every row falls in one calendar year. */
-export function axisSameYear(rows: PlayerGameRow[]): boolean {
+export function axisSameYear(rows: { date: Date }[]): boolean {
   if (rows.length === 0) return true;
   const y = rows[0].date.getFullYear();
   return rows.every((r) => r.date.getFullYear() === y);

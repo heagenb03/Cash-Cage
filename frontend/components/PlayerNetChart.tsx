@@ -21,15 +21,15 @@ import {
   windowSpanSpoken,
   windowRunningNet,
   X_INSET_RIGHT,
+  X_LABEL_W,
   xLabelIndices,
+  Y_LABEL_W,
   yScale,
   yTicks,
 } from '@/utils/netChart';
 import { outcomeOf, PlayerGameRow } from '@/utils/tableStats';
 
-const Y_LABEL_W = 48;
 const CHART_HEIGHT = 180;
-const X_LABEL_W = 56;
 const MUTED = Colors.dark.textMuted;
 
 type Props = { rows: PlayerGameRow[]; width: number; now?: Date };
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   },
   xRow: { height: 16, marginTop: 4, backgroundColor: 'transparent' },
   xLabel: { position: 'absolute', top: 0, width: X_LABEL_W, fontSize: 10, textAlign: 'center', color: MUTED },
-  rangeRow: { flexDirection: 'row', gap: 20, marginTop: 4, backgroundColor: 'transparent' },
+  rangeRow: { flexDirection: 'row', justifyContent: 'center', gap: 20, marginTop: 4, backgroundColor: 'transparent' },
   // Text-only buttons; min 44x44 keeps the tap target without a pill ("All" alone is ~20pt wide).
   rangeBtn: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   rangeBtnOff: { opacity: 0.35 },
