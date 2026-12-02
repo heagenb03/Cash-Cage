@@ -41,6 +41,8 @@ jest.mock('firebase/firestore', () => ({
   serverTimestamp: jest.fn(),
   increment: jest.fn(),
   runTransaction: jest.fn(),
+  disableNetwork: jest.fn(),
+  enableNetwork: jest.fn(),
 }));
 jest.mock('firebase/functions', () => ({
   getFunctions: jest.fn(() => ({})),
@@ -63,8 +65,12 @@ import {
   signUpWithEmail,
   linkGoogleCredential,
   linkAppleCredential,
+  restartFirestoreNetwork,
+  db,
 } from '@/services/firebaseService';
 import {
+  disableNetwork,
+  enableNetwork,
   getDoc,
   getDocs,
   onSnapshot,
@@ -736,5 +742,57 @@ describe('game payment fidelity for handle-less methods (bug-420)', () => {
     });
     expect(game.players[0].methods).toEqual({ cash: '', venmo: 'v' });
     expect((game.players[0] as any).preferredPayment).toBeUndefined();
+  });
+});
+
+describe('restartFirestoreNetwork', () => {
+  beforeEach(() => {
+    (disableNetwork as jest.Mock).mockReset();
+    (enableNetwork as jest.Mock).mockReset();
+  });
+
+  it('disables then enables the network', async () => {
+    const order: string[] = [];
+    (disableNetwork as jest.Mock).mockImplementation(async () => { order.push('disable'); });
+    (enableNetwork as jest.Mock).mockImplementation(async () => { order.push('enable'); });
+    await restartFirestoreNetwork();
+    expect(order).toEqual(['disable', 'enable']);
+    expect(disableNetwork).toHaveBeenCalledWith(db);
+    expect(enableNetwork).toHaveBeenCalledWith(db);
+  });
+
+  it('enables the network and resolves when disable rejects', async () => {
+    (disableNetwork as jest.Mock).mockRejectedValueOnce(new Error('boom'));
+    (enableNetwork as jest.Mock).mockResolvedValue(undefined);
+    await expect(restartFirestoreNetwork()).resolves.toBeUndefined();
+    expect(enableNetwork).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves when enable rejects', async () => {
+    (disableNetwork as jest.Mock).mockResolvedValue(undefined);
+    (enableNetwork as jest.Mock).mockRejectedValueOnce(new Error('boom'));
+    await expect(restartFirestoreNetwork()).resolves.toBeUndefined();
+  });
+
+  it('concurrent calls share one restart', async () => {
+    let release!: () => void;
+    (disableNetwork as jest.Mock).mockImplementation(() => new Promise<void>(r => { release = r; }));
+    (enableNetwork as jest.Mock).mockResolvedValue(undefined);
+    const a = restartFirestoreNetwork();
+    const b = restartFirestoreNetwork();
+    expect(b).toBe(a);
+    release();
+    await a;
+    expect(disableNetwork).toHaveBeenCalledTimes(1);
+    expect(enableNetwork).toHaveBeenCalledTimes(1);
+  });
+
+  it('restarts again after the previous restart finished', async () => {
+    (disableNetwork as jest.Mock).mockResolvedValue(undefined);
+    (enableNetwork as jest.Mock).mockResolvedValue(undefined);
+    await restartFirestoreNetwork();
+    await restartFirestoreNetwork();
+    expect(disableNetwork).toHaveBeenCalledTimes(2);
+    expect(enableNetwork).toHaveBeenCalledTimes(2);
   });
 });

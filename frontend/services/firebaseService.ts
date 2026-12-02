@@ -36,6 +36,8 @@ import {
   serverTimestamp,
   increment,
   runTransaction,
+  disableNetwork,
+  enableNetwork,
   type DocumentReference,
   type DocumentSnapshot,
   type Query,
@@ -503,6 +505,40 @@ export function waitForServerSnapshot(
     }
     signal?.addEventListener('abort', onAbort);
   });
+}
+
+let restartInFlight: Promise<void> | null = null;
+
+/**
+ * Turn Firestore's network off and on to cut its stream retry wait short.
+ *
+ * After a connection loss the watch and write streams retry on a backoff
+ * (1 s x 1.5^n, capped at 60 s, +-50% jitter), and React Native has no
+ * connectivity monitor to reset it, so games took 10-44 s to load after a
+ * reconnect. Re-enabling calls `inhibitBackoff()` on both streams and restarts
+ * them at once. Live listeners re-send their targets and queued writes resend
+ * from the local mutation queue; a transaction caught mid-restart fails with
+ * `unavailable`, which the SDK's transaction runner retries (up to 5 attempts).
+ *
+ * Only one restart runs at a time: a call made while one is running gets the
+ * same promise. `enableNetwork` always runs, and this never rejects.
+ */
+export function restartFirestoreNetwork(): Promise<void> {
+  if (restartInFlight) return restartInFlight;
+  restartInFlight = (async () => {
+    try {
+      try {
+        await disableNetwork(db);
+      } finally {
+        await enableNetwork(db);
+      }
+    } catch (err) {
+      if (__DEV__) console.warn('[firestore] network restart failed', err);
+    } finally {
+      restartInFlight = null;
+    }
+  })();
+  return restartInFlight;
 }
 
 /**
