@@ -25,7 +25,7 @@ beforeEach(async () => {
 describe('accountKeysFor', () => {
   it('builds <base>:<uid> for every base', () => {
     const keys = accountKeysFor('u1');
-    expect(keys).toHaveLength(11);
+    expect(keys).toHaveLength(12);
     expect(keys).toEqual(ACCOUNT_KEY_BASES.map((b) => `${b}:u1`));
     expect(keys).toEqual(
       expect.arrayContaining([
@@ -35,6 +35,7 @@ describe('accountKeysFor', () => {
         '@cashcage:lastOfferedShare:u1',
         'cc.currency:u1',
         'cc.leftoverDismissed:u1',
+        'cc.reminders:u1',
       ]),
     );
   });
@@ -84,6 +85,14 @@ describe('purgeAccountLocalData', () => {
     }
   });
 
+  it('removes cc.reminders:<uid>', async () => {
+    await AsyncStorage.setItem('cc.reminders:u1', '{}');
+    await AsyncStorage.setItem('cc.reminders:u2', '{}');
+    await purgeAccountLocalData('u1');
+    expect(await AsyncStorage.getItem('cc.reminders:u1')).toBeNull();
+    expect(await AsyncStorage.getItem('cc.reminders:u2')).toBe('{}');
+  });
+
   it('keeps going when one removeItem rejects', async () => {
     for (const k of accountKeysFor('u1')) await AsyncStorage.setItem(k, 'x');
     (AsyncStorage.removeItem as jest.Mock).mockImplementationOnce(() =>
@@ -106,6 +115,7 @@ describe('every per-uid key base in the services is listed', () => {
     'services/savedPlayersService.ts',
     'utils/clipboardHandoff.ts',
     'services/leftoverDismissal.ts',
+    'services/reminderPrefs.ts',
   ];
 
   function basesIn(src: string): string[] {

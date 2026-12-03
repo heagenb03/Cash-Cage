@@ -6,6 +6,7 @@ import {
 } from '@/services/savedPlayersService';
 import { forgetTierCacheMemo, TIER_CACHE_KEY } from '@/services/tierCache';
 import { LEFTOVER_DISMISSED_KEY } from '@/services/leftoverDismissal';
+import { REMINDER_PREF_KEY } from '@/services/reminderPrefs';
 import { PREF_KEYS, prefKeyFor } from '@/services/userPrefsService';
 import { LAST_OFFERED_KEY_BASE } from '@/utils/clipboardHandoff';
 
@@ -22,6 +23,7 @@ export const ACCOUNT_KEY_BASES: readonly string[] = [
   SAVED_PLAYER_TOMBSTONES_KEY_BASE,
   LAST_OFFERED_KEY_BASE,
   LEFTOVER_DISMISSED_KEY,
+  REMINDER_PREF_KEY,
   // Retired and unread; may still sit in storage on older installs.
   'cc.accountSectionsExpanded',
 ];
