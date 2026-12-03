@@ -2,6 +2,7 @@ import { StyleSheet, FlatList, Alert, ListRenderItemInfo, TouchableOpacity } fro
 import { Text, View } from '@/components/Themed';
 import { useGame } from '@/contexts/GameContext';
 import { useRouter } from 'expo-router';
+import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import GameCard from '@/components/GameCard';
@@ -20,6 +21,7 @@ import Colors from '@/constants/Colors';
 import UpgradeCard from '@/components/UpgradeCard';
 import { hiddenGamesCopy, trialUpgradeCopy } from '@/utils/upgradeCardCopy';
 import { useFirstGamePending } from '@/hooks/useFirstGamePending';
+import { useReviewOnOpen } from '@/hooks/useReviewOnOpen';
 import { idsStillLeftover, leftoverLabel, oldLeftoverGames } from '@/utils/leftoverGames';
 import { dismissLeftover, isLeftoverDismissed } from '@/services/leftoverDismissal';
 
@@ -69,9 +71,11 @@ type ListItem =
 
 export default function HomeScreen() {
   const { games, setActiveGame, deleteGame, createGame } = useGame();
-  const { isPro, isTrialing, trialDaysRemaining, user } = useAuth();
+  const { isPro, isTrialing, trialDaysRemaining, user, accountCreatedAt } = useAuth();
   const router = useRouter();
   const firstGamePending = useFirstGamePending();
+  const focused = useIsFocused();
+  useReviewOnOpen({ focused, games, accountCreatedAt });
 
   const [gameToDelete, setGameToDelete] = useState<{ id: string; name: string } | null>(null);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
