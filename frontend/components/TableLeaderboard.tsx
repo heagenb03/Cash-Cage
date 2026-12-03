@@ -2,8 +2,6 @@ import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Text, View } from '@/components/Themed';
 import { useCurrency } from '@/contexts/CurrencyContext';
-import { useAuth } from '@/contexts/AuthContext';
-import { isStatLocked } from '@/utils/statGate';
 import { formatShortDate, netBalanceDisplay } from '@/utils/formatUtils';
 import Colors from '@/constants/Colors';
 import type { LeaderboardRow, LeaderboardSortKey } from '@/utils/tableStats';
@@ -28,10 +26,6 @@ function subLine(row: LeaderboardRow, sortKey: LeaderboardSortKey): string {
 
 export default function TableLeaderboard({ rows, onPressPlayer, sortKey = 'net' }: Props) {
   const { formatAmountCompact } = useCurrency();
-  const { isPro } = useAuth();
-
-  if (isStatLocked('leaderboard', isPro)) return null;
-
   return (
     <View style={styles.list}>
       {rows.map((row) => (

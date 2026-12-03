@@ -2,8 +2,6 @@ import type { RecordId } from '@/utils/tableStats';
 
 export type StatId =
   | RecordId
-  | 'leaderboard'
-  | 'account.chart'
   | 'sheet.summary'
   | 'sheet.averages'
   | 'sheet.streaks'
@@ -18,8 +16,6 @@ export const FREE_STATS: ReadonlySet<StatId> = new Set<StatId>([
   'biggestNight',
   'worstNight',
   'upMost',
-  'leaderboard',
-  'account.chart',
   'sheet.summary',
 ]);
 

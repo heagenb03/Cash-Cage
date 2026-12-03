@@ -9,8 +9,6 @@ import { RECORD_ORDER } from '@/utils/tableStats';
 
 const ALL_IDS: StatId[] = [
   ...RECORD_ORDER,
-  'leaderboard',
-  'account.chart',
   'sheet.summary',
   'sheet.averages',
   'sheet.streaks',
@@ -19,14 +17,12 @@ const ALL_IDS: StatId[] = [
 ];
 
 describe('FREE_STATS', () => {
-  it('is exactly the six free ids', () => {
+  it('is exactly the four free ids', () => {
     expect([...FREE_STATS].sort()).toEqual(
       [
         'biggestNight',
         'worstNight',
         'upMost',
-        'leaderboard',
-        'account.chart',
         'sheet.summary',
       ].sort(),
     );

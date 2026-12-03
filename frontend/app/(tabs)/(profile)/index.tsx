@@ -40,7 +40,6 @@ import {
   visibleRecords,
   type SectionsExpanded,
 } from '@/utils/accountSections';
-import { isStatLocked } from '@/utils/statGate';
 import { FREE_HISTORY_LIMIT, visibleHistoryIds } from '@/utils/tierLimits';
 
 const DASH = '—';
@@ -180,14 +179,13 @@ export default function AccountScreen() {
   const skippedLines = Object.entries(skipped).map(
     ([code, n]) => `${n} ${n === 1 ? 'game' : 'games'} in ${code} not included`,
   );
-  const leaderboardLocked = isStatLocked('leaderboard', isPro);
   // Fixed RECORD_ORDER preview; locked records are shown (as locked cards) and counted.
   const records = previewSlice(
     visibleRecords(view.records, isPro),
     expanded.records,
     RECORDS_PREVIEW,
   );
-  const showSort = !leaderboardLocked && view.leaderboard.length >= 2;
+  const showSort = view.leaderboard.length >= 2;
   const board = previewSlice(
     sortedLeaderboard,
     expanded.leaderboard,
@@ -271,13 +269,13 @@ export default function AccountScreen() {
           </View>
         )}
 
-        {ready && !isStatLocked('account.chart', isPro) && chartRows.length > 0 ? (
+        {ready && chartRows.length > 0 ? (
           <View style={styles.chartWrap}>
             <TablePotChart rows={chartRows} width={width - 40} onViewGame={handleViewGame} />
           </View>
         ) : null}
         {/* Holds the chart's space while loading so the tiles below don't jump when it mounts. */}
-        {!ready && !isStatLocked('account.chart', isPro) ? (
+        {!ready ? (
           <View style={styles.chartWrap}>
             <TablePotChartPlaceholder width={width - 40} />
           </View>
@@ -327,7 +325,7 @@ export default function AccountScreen() {
               }
             />
             <TableLeaderboard rows={board.shown} onPressPlayer={openStatsSheet} sortKey={sortKey} />
-            {board.hasMore && !leaderboardLocked ? (
+            {board.hasMore ? (
               <ShowAllLink
                 expanded={expanded.leaderboard}
                 total={board.total}

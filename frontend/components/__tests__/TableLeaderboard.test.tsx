@@ -4,7 +4,6 @@ import TestRenderer, { act } from 'react-test-renderer';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
 
-jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ isPro: true }) }));
 jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => ({ formatAmountCompact: (n: number) => `$${n}` }),
 }));

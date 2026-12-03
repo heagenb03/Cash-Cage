@@ -65,15 +65,6 @@ jest.mock('@/components/TablePotChart', () => {
   };
 });
 
-// The real statAccess runs (R2). The isStatLocked override only drives the screen's leaderboard /
-// account.chart locked branches, which production can no longer reach since both ids are free.
-let mockChartLocked = false;
-let mockLeaderboardLocked = false;
-jest.mock('@/utils/statGate', () => ({
-  ...jest.requireActual('@/utils/statGate'),
-  isStatLocked: (id: string) =>
-    (id === 'account.chart' && mockChartLocked) || (id === 'leaderboard' && mockLeaderboardLocked),
-}));
 jest.mock('@/components/HudSectionHeader', () => {
   const { Text, View } = require('react-native');
   return {
@@ -288,8 +279,6 @@ beforeEach(async () => {
   mockWindowWidth = 411;
   mockPaywallProps.length = 0;
   mockPush.mockClear();
-  mockChartLocked = false;
-  mockLeaderboardLocked = false;
   mockAuth.isPro = true;
   mockAuth.isTrialing = false;
   mockAuth.tierKnown = true;
@@ -890,11 +879,16 @@ describe('leaderboard sort', () => {
     expect(byTestId(r, 'leaderboard-sort')).toBeUndefined();
   });
 
-  it('hidden when the leaderboard is locked', async () => {
-    mockLeaderboardLocked = true;
-    mockGame.games = [alexGame('g1', 1)];
+  it('free account still gets the chart, the leaderboard, the sort control and Show all', async () => {
+    mockAuth.isPro = false;
+    const { saved, game } = reversedNames();
+    mockGetSaved.mockResolvedValue(saved);
+    mockGame.games = [game];
     const r = await render();
-    expect(byTestId(r, 'leaderboard-sort')).toBeUndefined();
+    expect(texts(r.toJSON())).toContain('POTCHART');
+    expect(byTestId(r, 'leaderboard-sort')).toBeDefined();
+    expect(boardNames(r)).toHaveLength(5);
+    expect(findLink(r, 'leaderboard players')).toBeDefined();
   });
 
   it('choosing Name reorders the preview to the first 5 by name, and Show all still expands', async () => {
@@ -1049,14 +1043,6 @@ it('loading reserves the chart space', async () => {
     expect(t).not.toContain('POTCHART_PLACEHOLDER');
   });
 
-  it('locked chart: no placeholder', async () => {
-    mockChartLocked = true;
-    mockGame.loading = true;
-    mockGame.games = [alexGame('g1', 1)];
-    const r = await render();
-    expect(texts(r.toJSON())).not.toContain('POTCHART_PLACEHOLDER');
-  });
-
   it('the chart is not rendered while loading', async () => {
     mockGame.loading = true;
     mockGame.games = [alexGame('g1', 1)];
@@ -1074,13 +1060,6 @@ it('loading reserves the chart space', async () => {
     mockGame.games = [alexGame('g1', 1), alexGame('e1', 2, 'EUR'), { ...alexGame('a1', 3), status: 'active' }];
     await render();
     expect(lastChart().rows.map((x: any) => x.gameId ?? x.id)).toEqual(['g1']);
-  });
-
-  it('locked gate hides the chart', async () => {
-    mockChartLocked = true;
-    mockGame.games = [alexGame('g1', 1)];
-    const r = await render();
-    expect(texts(r.toJSON())).not.toContain('POTCHART');
   });
 
   it('View game as Pro pushes /played-game with the gameId', async () => {
