@@ -58,6 +58,7 @@ import {
   waitForServerSnapshot,
   incrementProfileStats,
   reverseProfileStats,
+  setProTrigger,
   saveGameToFirestore,
   sendVerificationEmail,
   signInWithGoogleCredential,
@@ -71,9 +72,11 @@ import {
 import {
   disableNetwork,
   enableNetwork,
+  doc,
   getDoc,
   getDocs,
   onSnapshot,
+  serverTimestamp,
   setDoc,
   runTransaction,
   increment,
@@ -629,6 +632,37 @@ describe('reverseProfileStats', () => {
   it('never touches biggestPot — no transaction runs on reversal', async () => {
     await reverseProfileStats('u1', { gamesPlayed: 1, moneyTracked: 100, playersHosted: 3 });
     expect(runTransaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('setProTrigger', () => {
+  const SENTINEL = { __serverTimestamp: true };
+  const USER_REF = { __ref: 'users/u1' };
+
+  beforeEach(() => {
+    (doc as jest.Mock).mockReset();
+    (doc as jest.Mock).mockReturnValue(USER_REF);
+    (serverTimestamp as jest.Mock).mockReturnValue(SENTINEL);
+    (updateDoc as jest.Mock).mockReset();
+    (updateDoc as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  it('writes proTrigger and a server proTriggerAt to users/{uid} in one updateDoc', async () => {
+    await setProTrigger('u1', 'stat:hotStreak');
+    expect(doc).toHaveBeenCalledWith(db, 'users', 'u1');
+    expect(updateDoc).toHaveBeenCalledTimes(1);
+    expect(updateDoc).toHaveBeenCalledWith(USER_REF, {
+      proTrigger: 'stat:hotStreak',
+      proTriggerAt: SENTINEL,
+    });
+  });
+
+  it('resolves without throwing when updateDoc rejects (a lost write is accepted)', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    (updateDoc as jest.Mock).mockRejectedValueOnce(new Error('permission-denied'));
+    await expect(setProTrigger('u1', 'stat:hotStreak')).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 

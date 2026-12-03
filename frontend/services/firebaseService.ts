@@ -391,6 +391,22 @@ export async function setProSince(uid: string): Promise<void> {
   });
 }
 
+/**
+ * Record which paywall trigger sold Pro (fire-and-forget; a lost write is
+ * accepted). Unlike setProSince this always overwrites, so a later purchase
+ * replaces the earlier trigger. Errors are swallowed and warned.
+ */
+export async function setProTrigger(uid: string, trigger: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'users', uid), {
+      proTrigger: trigger,
+      proTriggerAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.warn('[firestore] setProTrigger failed', err);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Game Sync — Firestore CRUD for /users/{uid}/games/{gameId}
 // ---------------------------------------------------------------------------
