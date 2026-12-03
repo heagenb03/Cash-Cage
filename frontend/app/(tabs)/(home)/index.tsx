@@ -1,4 +1,4 @@
-import { StyleSheet, FlatList, TouchableOpacity, Alert, ListRenderItemInfo } from 'react-native';
+import { StyleSheet, FlatList, Alert, ListRenderItemInfo } from 'react-native';
 import { Text, View } from '@/components/Themed';
 import { useGame } from '@/contexts/GameContext';
 import { useRouter } from 'expo-router';
@@ -18,6 +18,8 @@ import { groupGamesByMonth } from '@/utils/historyGrouping';
 import { completedNewestFirst, splitCompletedHistory } from '@/utils/tierLimits';
 import HistoryMonthHeader from '@/components/HistoryMonthHeader';
 import Colors from '@/constants/Colors';
+import UpgradeCard from '@/components/UpgradeCard';
+import { hiddenGamesCopy, trialUpgradeCopy } from '@/utils/upgradeCardCopy';
 
 function HudSectionHeader({ label }: { label: string }) {
   return (
@@ -162,20 +164,14 @@ export default function HomeScreen() {
         );
       case 'upgrade':
         return (
-          <TouchableOpacity
-            style={styles.upgradeHistoryCard}
+          <UpgradeCard
+            copy={hiddenGamesCopy(item.hiddenCount)}
             onPress={() => {
               setPaywallTrigger({ kind: 'history' });
               setShowPaywall(true);
             }}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="star" size={16} color="#B072BB" style={styles.upgradeHistoryIcon} />
-            <Text style={styles.upgradeHistoryText}>
-              {item.hiddenCount} older {item.hiddenCount === 1 ? 'game' : 'games'} hidden. Upgrade to Pro to see your full history.
-            </Text>
-            <Ionicons name="chevron-forward" size={16} color="#B072BB" />
-          </TouchableOpacity>
+            style={{ marginTop: 8 }}
+          />
         );
     }
   }, [handleGamePress, confirmDeleteGame, reduceMotionEnabled]);
@@ -185,24 +181,13 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       {showTrialBanner && (
-        <TouchableOpacity
-          style={styles.trialBanner}
+        <UpgradeCard
+          copy={trialUpgradeCopy(trialDaysRemaining)}
           onPress={() => setShowPaywall(true)}
-          activeOpacity={0.8}
-        >
-          <View style={styles.trialBannerContent}>
-            <Ionicons name="time-outline" size={16} color="#FFB547" />
-            <Text style={styles.trialBannerText}>
-              Your Pro trial ends {trialDaysRemaining <= 1 ? 'today' : `in ${trialDaysRemaining} days`}. Upgrade to keep full access.
-            </Text>
-          </View>
-          <TouchableOpacity
-            onPress={() => setTrialBannerDismissed(true)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="close" size={16} color="rgba(255,255,255,0.4)" />
-          </TouchableOpacity>
-        </TouchableOpacity>
+          onDismiss={() => setTrialBannerDismissed(true)}
+          dismissLabel="Dismiss trial reminder"
+          style={{ marginHorizontal: 20, marginTop: 8 }}
+        />
       )}
       <FlatList
         data={listData}
@@ -283,31 +268,6 @@ const styles = StyleSheet.create({
     padding: 20,
   },
 
-  // Trial expiry banner
-  trialBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,181,71,0.08)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,181,71,0.15)',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    gap: 10,
-  },
-  trialBannerContent: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'transparent',
-  },
-  trialBannerText: {
-    flex: 1,
-    fontSize: 12,
-    color: '#FFB547',
-    lineHeight: 16,
-  },
-
   // HUD section header
   hudHeader: {
     flexDirection: 'row',
@@ -379,27 +339,5 @@ const styles = StyleSheet.create({
     gap: 12,
     width: '100%',
     backgroundColor: 'transparent',
-  },
-
-  // Upgrade history card (shown below capped history for free users)
-  upgradeHistoryCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1A1A1A',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'rgba(176,114,187,0.3)',
-    padding: 14,
-    marginTop: 8,
-    gap: 10,
-  },
-  upgradeHistoryIcon: {
-    flexShrink: 0,
-  },
-  upgradeHistoryText: {
-    flex: 1,
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.7)',
-    lineHeight: 18,
   },
 });

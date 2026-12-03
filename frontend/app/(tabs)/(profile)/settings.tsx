@@ -586,7 +586,7 @@ export default function SettingsScreen() {
                 activeOpacity={0.7}
               >
                 <View style={styles.menuItemLeft}>
-                  <Ionicons name="star-outline" size={24} color="#B072BB" />
+                  <Ionicons name="lock-open-outline" size={24} color="#B072BB" />
                   <Text style={[styles.menuItemLabel, styles.menuItemLabelPurple]}>
                     {isTrialing ? 'Upgrade Now' : 'Upgrade to Pro'}
                   </Text>
