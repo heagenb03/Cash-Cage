@@ -19,7 +19,7 @@ jest.mock('react-native-svg', () => {
   };
 });
 
-import LockedStatCard from '@/components/LockedStatCard';
+import LockedStatCard, { GradientFill } from '@/components/LockedStatCard';
 import { Text } from '@/components/Themed';
 
 function render(el: React.ReactElement) {
@@ -120,5 +120,58 @@ describe('LockedStatCard', () => {
     const icons = root.findAll((n) => (n as any).type === 'Ionicons');
     expect(icons.length).toBe(1);
     expect(icons[0].props.name).toBe('lock-closed');
+  });
+});
+
+describe('GradientFill', () => {
+  const host = (root: TestRenderer.ReactTestInstance, type: string) =>
+    root.findAll((n) => (n as any).type === type);
+  const layoutView = (root: TestRenderer.ReactTestInstance) =>
+    root.findAll((n) => typeof n.props?.onLayout === 'function')[0];
+  const lay = (root: TestRenderer.ReactTestInstance, width: number, height: number) =>
+    act(() => layoutView(root).props.onLayout({ nativeEvent: { layout: { width, height } } }));
+
+  it('draws nothing before layout', () => {
+    const root = render(<GradientFill />);
+    expect(host(root, 'Svg')).toHaveLength(0);
+  });
+
+  it('after layout draws an Svg of the measured size with the #202020 to #1A1420 diagonal', () => {
+    const root = render(<GradientFill />);
+    expect(layoutView(root).props.pointerEvents).toBe('none');
+    lay(root, 120, 80);
+    const svg = host(root, 'Svg');
+    expect(svg).toHaveLength(1);
+    expect(svg[0].props.width).toBe(120);
+    expect(svg[0].props.height).toBe(80);
+    const grad = host(root, 'LinearGradient')[0];
+    expect([grad.props.x1, grad.props.y1, grad.props.x2, grad.props.y2]).toEqual(['0', '0', '1', '1']);
+    expect(host(root, 'Stop').map((s) => [s.props.offset, s.props.stopColor])).toEqual([
+      ['0', '#202020'],
+      ['1', '#1A1420'],
+    ]);
+    const rect = host(root, 'Rect')[0];
+    expect(rect.props.fill).toBe(`url(#${grad.props.id})`);
+    expect([rect.props.width, rect.props.height]).toEqual([120, 80]);
+  });
+
+  it('two instances use different gradient ids', () => {
+    const root = render(
+      <>
+        <GradientFill />
+        <GradientFill />
+      </>,
+    );
+    for (const v of root.findAll((n) => typeof n.props?.onLayout === 'function')) {
+      act(() => v.props.onLayout({ nativeEvent: { layout: { width: 10, height: 10 } } }));
+    }
+    const ids = host(root, 'LinearGradient').map((g) => g.props.id);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).not.toBe(ids[1]);
+  });
+
+  it('the card renders a GradientFill', () => {
+    const root = render(<LockedStatCard label="HOT STREAK" onPress={() => {}} />);
+    expect(root.findAllByType(GradientFill)).toHaveLength(1);
   });
 });

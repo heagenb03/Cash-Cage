@@ -634,6 +634,22 @@ describe('PlayerNetChart access states', () => {
     expect(pathOf(r).props.d).toBe(samplePath(true));
   });
 
+  it('locked plot: blurred sample line and lock badge', () => {
+    const r = renderAccess([50, -20, 30], 'locked');
+    const filter = r.root.findAll((n: any) => n.type === 'Filter')[0];
+    expect(filter.props.id).toBe('lockedBlur');
+    const blurs = r.root.findAll((n: any) => n.type === 'FeGaussianBlur');
+    expect(blurs.map((b) => b.props.stdDeviation)).toEqual([16, 16]);
+    const path = pathOf(r);
+    expect(path.props.filter).toBe('url(#lockedBlur)');
+    expect(path.props.strokeOpacity).toBe(0.55);
+    expect(path.props.strokeWidth).toBe(8);
+    const plot = r.root.findAll((n: any) => n.props.testID === 'locked-plot')[0];
+    const icons = plot.findAll((n: any) => n.type === 'Ionicons');
+    expect(icons).toHaveLength(1);
+    expect(icons[0].props.name).toBe('lock-closed');
+  });
+
   it('reserves the range row only for 2+ games', () => {
     expect(spacers(renderAccess([10], 'locked'))).toHaveLength(0);
     expect(spacers(renderAccess([10, 5], 'locked'))).toHaveLength(1);
