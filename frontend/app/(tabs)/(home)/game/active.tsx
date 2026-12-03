@@ -2535,7 +2535,6 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
     gap: 12,
     marginTop: 20,
-    marginHorizontal: 20,
     padding: 16,
     borderRadius: 14,
     borderWidth: 1,
