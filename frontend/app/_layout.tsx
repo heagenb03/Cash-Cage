@@ -10,6 +10,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import 'react-native-reanimated';
 
 import ClipboardShareHandoff from '@/components/ClipboardShareHandoff';
+import ReminderSync from '@/components/ReminderSync';
 import Colors from '@/constants/Colors';
 import { GameProvider } from '@/contexts/GameContext';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
@@ -18,6 +19,7 @@ import { GameDefaultsProvider } from '@/contexts/GameDefaultsContext';
 import { NetworkProvider } from '@/contexts/NetworkContext';
 import { needsVerification } from '@/utils/emailVerification';
 import { consumePendingShare, hydratePendingShare } from '@/services/pendingShare';
+import { configureNotificationHandler } from '@/services/reminderScheduler';
 import { resolveAuthGateNavigation } from '@/utils/authRedirect';
 
 export {
@@ -30,6 +32,13 @@ export const unstable_settings = {
 
 // Keep splash screen up until both fonts and auth state are ready
 SplashScreen.preventAutoHideAsync();
+
+// Foreground notification presentation; must be set once, before any notification arrives.
+try {
+  configureNotificationHandler();
+} catch (e) {
+  console.warn('[reminders] notification handler setup failed', e);
+}
 
 // ---------------------------------------------------------------------------
 // Custom dark theme
@@ -156,6 +165,7 @@ function AuthNavigator() {
               <Stack.Screen name="sample-game" />
             </Stack>
             <ClipboardShareHandoff />
+            <ReminderSync />
           </View>
         </GameProvider>
       </GameDefaultsProvider>

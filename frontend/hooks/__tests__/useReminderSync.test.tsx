@@ -1,0 +1,190 @@
+import React from 'react';
+import TestRenderer, { act } from 'react-test-renderer';
+
+(global as any).IS_REACT_ACT_ENVIRONMENT = true;
+
+jest.mock('@/services/reminderScheduler', () => ({
+  rebuildReminders: jest.fn(() => Promise.resolve()),
+  cancelAllReminders: jest.fn(() => Promise.resolve()),
+  configureNotificationHandler: jest.fn(),
+}));
+jest.mock('@/services/reminderPrefs', () => ({
+  loadReminderState: jest.fn(),
+  saveReminderState: jest.fn(() => Promise.resolve()),
+}));
+jest.mock('@/services/savedPlayersService', () => ({
+  getSavedPlayers: jest.fn(() => Promise.resolve([{}, {}, {}])),
+}));
+
+import { useReminderSync } from '@/hooks/useReminderSync';
+import type { AppStateLike } from '@/hooks/useReviewOnOpen';
+import { loadReminderState, saveReminderState } from '@/services/reminderPrefs';
+import { cancelAllReminders, rebuildReminders } from '@/services/reminderScheduler';
+import type { Game } from '@/types/game';
+
+const mockRebuild = rebuildReminders as jest.Mock;
+const mockCancel = cancelAllReminders as jest.Mock;
+const mockLoad = loadReminderState as jest.Mock;
+const mockSave = saveReminderState as jest.Mock;
+
+const baseState = {
+  reminderOn: true,
+  reminderTime: { weekday: 6, hour: 18, minute: 0 },
+  nudgeOn: false,
+  lastCompletionAt: null as number | null,
+  askPending: false,
+  offersMade: 0,
+  completionsSinceOffer: 0,
+  offerClosed: false,
+  variant: 0,
+};
+
+function game(status: 'active' | 'completed', createdAt: unknown): Game {
+  return { id: String(Math.random()), status, createdAt } as unknown as Game;
+}
+
+function makeSource(initial = 'active') {
+  let cb: ((s: string) => void) | null = null;
+  const source: AppStateLike & { emit(s: string): void } = {
+    currentState: initial,
+    addEventListener: (_t, fn) => {
+      cb = fn;
+      return { remove: jest.fn() };
+    },
+    emit(s: string) {
+      source.currentState = s;
+      cb?.(s);
+    },
+  };
+  return source;
+}
+
+type Props = { uid: string | null; gamesLoaded: boolean; games: Game[]; src: AppStateLike };
+function Harness(p: Props) {
+  useReminderSync({
+    uid: p.uid,
+    gamesLoaded: p.gamesLoaded,
+    games: p.games,
+    appStateSource: p.src,
+  });
+  return null;
+}
+
+async function flush() {
+  await act(async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  });
+}
+
+function mount(props: Props) {
+  let r!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    r = TestRenderer.create(<Harness {...props} />);
+  });
+  return {
+    update: (next: Props) =>
+      act(() => {
+        r.update(<Harness {...next} />);
+      }),
+  };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockLoad.mockImplementation(async (uid: string) => ({ ...baseState, askPending: uid === 'B' }));
+});
+
+describe('useReminderSync', () => {
+  it('cancels then rebuilds for the new uid', async () => {
+    const src = makeSource();
+    const m = mount({ uid: 'A', gamesLoaded: true, games: [], src });
+    await flush();
+    m.update({ uid: 'B', gamesLoaded: true, games: [], src });
+    await flush();
+    const order: string[] = [];
+    mockCancel.mock.invocationCallOrder.forEach((o) => order.push(`c${o}`));
+    const cancelLast = Math.max(...mockCancel.mock.invocationCallOrder);
+    const bCall = mockRebuild.mock.calls.findIndex((c) => c[0].uid === 'B');
+    expect(bCall).toBeGreaterThanOrEqual(0);
+    expect(mockRebuild.mock.invocationCallOrder[bCall]).toBeGreaterThan(cancelLast);
+    const b = mockRebuild.mock.calls[bCall][0];
+    expect(b.state.askPending).toBe(true);
+    expect(b.savedPlayerCount).toBe(3);
+  });
+
+  it('null uid cancels and does not rebuild', async () => {
+    const src = makeSource();
+    const m = mount({ uid: 'A', gamesLoaded: true, games: [], src });
+    await flush();
+    mockRebuild.mockClear();
+    mockCancel.mockClear();
+    m.update({ uid: null, gamesLoaded: true, games: [], src });
+    await flush();
+    expect(mockCancel).toHaveBeenCalled();
+    expect(mockRebuild).not.toHaveBeenCalled();
+  });
+
+  it('waits for games before rebuilding', async () => {
+    const src = makeSource();
+    const m = mount({ uid: 'A', gamesLoaded: false, games: [], src });
+    await flush();
+    expect(mockRebuild).not.toHaveBeenCalled();
+    m.update({ uid: 'A', gamesLoaded: true, games: [], src });
+    await flush();
+    expect(mockRebuild).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes on background to active', async () => {
+    const src = makeSource();
+    mount({ uid: 'A', gamesLoaded: true, games: [], src });
+    await flush();
+    mockRebuild.mockClear();
+    act(() => src.emit('background'));
+    await flush();
+    expect(mockRebuild).not.toHaveBeenCalled();
+    act(() => src.emit('active'));
+    await flush();
+    expect(mockRebuild).toHaveBeenCalledTimes(1);
+  });
+
+  it('fills lastCompletionAt from the latest completed game when null', async () => {
+    const src = makeSource();
+    const games = [
+      game('completed', new Date('2026-11-01T00:00:00Z')),
+      game('completed', '2026-11-20T00:00:00Z'),
+      game('active', new Date('2026-12-01T00:00:00Z')),
+      game('completed', 'garbage'),
+    ];
+    mount({ uid: 'A', gamesLoaded: true, games, src });
+    await flush();
+    const want = new Date('2026-11-20T00:00:00Z').getTime();
+    expect(mockSave).toHaveBeenCalledWith(
+      'A',
+      expect.objectContaining({ lastCompletionAt: want, variant: 1 }),
+    );
+    expect(mockRebuild.mock.calls[0][0].state.lastCompletionAt).toBe(want);
+  });
+
+  it('does not schedule A after the switch to B (in-flight refresh is skipped)', async () => {
+    const src = makeSource();
+    let releaseA!: () => void;
+    mockLoad.mockImplementation((uid: string) =>
+      uid === 'A'
+        ? new Promise((res) => {
+            releaseA = () => res({ ...baseState });
+          })
+        : Promise.resolve({ ...baseState }),
+    );
+    const m = mount({ uid: 'A', gamesLoaded: true, games: [], src });
+    await flush(); // A's refresh is now pending inside loadReminderState
+    m.update({ uid: 'B', gamesLoaded: true, games: [], src });
+    await flush();
+    act(() => releaseA());
+    await flush();
+    expect(mockRebuild.mock.calls.some((c) => c[0].uid === 'A')).toBe(false);
+    expect(mockRebuild.mock.calls.some((c) => c[0].uid === 'B')).toBe(true);
+    const lastCancel = Math.max(...mockCancel.mock.invocationCallOrder);
+    const bIdx = mockRebuild.mock.calls.findIndex((c) => c[0].uid === 'B');
+    expect(mockRebuild.mock.invocationCallOrder[bIdx]).toBeGreaterThan(lastCancel);
+  });
+});
