@@ -1,0 +1,38 @@
+{
+  "savedPlayers": [],
+  "games": [
+    {
+      "name": "Practice Night",
+      "date": "-3d",
+      "status": "active",
+      "players": []
+    },
+    {
+      "name": "Test Table",
+      "date": "-3d",
+      "status": "active",
+      "players": [
+        {
+          "name": "Sam",
+          "buyin": 20
+        }
+      ]
+    },
+    {
+      "name": "Real Game",
+      "date": "-3d",
+      "status": "active",
+      "players": [
+        {
+          "name": "Avery",
+          "buyin": 50,
+          "cashout": 80
+        },
+        {
+          "name": "Blake",
+          "buyin": 50
+        }
+      ]
+    }
+  ]
+}

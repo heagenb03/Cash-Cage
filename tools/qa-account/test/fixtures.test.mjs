@@ -34,14 +34,14 @@ for (const bad of ['garbage', '', '-1.5d', '5x', '-d']) {
   });
 }
 
-test('the ten fixtures exist', () => {
+test('the eleven fixtures exist', () => {
   assert.deepEqual(
     [...FIXTURE_NAMES].sort(),
-    ['active-game', 'history-15', 'jpy-large', 'mixed-currency', 'net-crosses-zero', 'one-game', 'payments', 'sparse-host', 'two-games', 'unstamped'],
+    ['active-game', 'history-15', 'jpy-large', 'mixed-currency', 'net-crosses-zero', 'old-empty-games', 'one-game', 'payments', 'sparse-host', 'two-games', 'unstamped'],
   );
 });
 
-for (const name of ['one-game', 'two-games', 'history-15', 'mixed-currency', 'active-game', 'payments', 'unstamped', 'jpy-large', 'net-crosses-zero', 'sparse-host']) {
+for (const name of ['one-game', 'two-games', 'history-15', 'mixed-currency', 'active-game', 'payments', 'unstamped', 'jpy-large', 'net-crosses-zero', 'sparse-host', 'old-empty-games']) {
   test(`${name}: completed games balance, saved links resolve, ids unique, keys whitelisted`, () => {
     const { games, savedPlayers } = buildFixture(name, now);
     const savedIds = new Set(savedPlayers.map((p) => p.id));
@@ -116,6 +116,20 @@ test('active-game has one active game with at least 3 bought-in players', () => 
   assert.equal(games[0].status, 'active');
   const buyers = new Set(games[0].transactions.filter((t) => t.type === 'buyin').map((t) => t.playerId));
   assert.ok(buyers.size >= 3);
+});
+
+test('old-empty-games: three active games 3 days old, one with a buy-in, one with a cash-out, none completed', () => {
+  const { games } = buildFixture('old-empty-games', now);
+  assert.equal(games.length, 3);
+  assert.ok(games.every((g) => g.status === 'active'));
+  for (const g of games) {
+    assert.equal(g.createdAt.getTime(), now.getTime() - 3 * DAY, g.name);
+    for (const t of g.transactions) assert.ok(now - t.timestamp > DAY, `${g.name} transaction is over a day old`);
+  }
+  const withCashout = games.filter((g) => g.transactions.some((t) => t.type === 'cashout'));
+  assert.deepEqual(withCashout.map((g) => g.name), ['Real Game']);
+  const rest = games.filter((g) => !withCashout.includes(g));
+  assert.deepEqual(rest.map((g) => g.transactions.length).sort(), [0, 1]);
 });
 
 test('buildFixture rejects an unknown fixture', () => {
