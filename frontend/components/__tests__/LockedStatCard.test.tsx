@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
-import TestRenderer, { act } from 'react-test-renderer';
+import TestRenderer, { act, ReactTestInstance } from 'react-test-renderer';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -124,11 +124,11 @@ describe('LockedStatCard', () => {
 });
 
 describe('GradientFill', () => {
-  const host = (root: TestRenderer.ReactTestInstance, type: string) =>
-    root.findAll((n) => (n as any).type === type);
-  const layoutView = (root: TestRenderer.ReactTestInstance) =>
+  const host = (root: ReactTestInstance, type: string) =>
+    root.findAll((n: ReactTestInstance) => (n as any).type === type);
+  const layoutView = (root: ReactTestInstance) =>
     root.findAll((n) => typeof n.props?.onLayout === 'function')[0];
-  const lay = (root: TestRenderer.ReactTestInstance, width: number, height: number) =>
+  const lay = (root: ReactTestInstance, width: number, height: number) =>
     act(() => layoutView(root).props.onLayout({ nativeEvent: { layout: { width, height } } }));
 
   it('draws nothing before layout', () => {
