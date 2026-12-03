@@ -1,5 +1,5 @@
 /** Duration of the free trial in days. */
-export const TRIAL_DURATION_DAYS = 7;
+export const TRIAL_DURATION_DAYS = 30;
 
 /** Returns true if the trial is currently active (trialEndsAt is in the future). */
 export function isTrialActive(trialEndsAt: Date | null | undefined): boolean {
