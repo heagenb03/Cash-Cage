@@ -93,14 +93,12 @@ export default function LockedStatCard({
       />
       {name ? (
         <View style={styles.content} pointerEvents="box-none">
-          <Text
-            style={styles.label}
-            numberOfLines={1}
-            accessible={false}
-            pointerEvents="none"
-          >
-            {label}
-          </Text>
+          {/* Android ignores pointerEvents on a Text: the View is what lets a tap fall through. */}
+          <View style={styles.content} pointerEvents="none">
+            <Text style={styles.label} numberOfLines={1} accessible={false}>
+              {label}
+            </Text>
+          </View>
           <View style={styles.row} pointerEvents="box-none">
             <View
               style={styles.left}

@@ -92,6 +92,22 @@ describe('LockedStatCard', () => {
     expect(flat(named.findAllByType(Text)[0]).fontSize).toBe(9);
   });
 
+  // Android ignores pointerEvents on a Text, so a tap on the label line never reached the card
+  // button behind it (2026-12-02 emulator QA). The label must sit in a View that passes touches.
+  it('the label sits in a pointerEvents="none" View so a tap on it reaches the card button', () => {
+    const root = render(
+      <LockedStatCard label="HOT STREAK" name="Casey" onPressName={() => {}} onPress={() => {}} />,
+    );
+    const wrappers = root.findAll(
+      (n) =>
+        n.props?.pointerEvents === 'none' &&
+        (n as any).type !== Text &&
+        typeof (n as any).type !== 'string' &&
+        n.findAllByType(Text).some((t) => t.props.children === 'HOT STREAK'),
+    );
+    expect(wrappers.length).toBeGreaterThan(0);
+  });
+
   it('name button is a sibling of the card button, not nested in it', () => {
     const root = render(
       <LockedStatCard
