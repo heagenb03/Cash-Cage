@@ -97,7 +97,6 @@ jest.mock('@/components/HudSectionHeader', () => {
     ),
   };
 });
-jest.mock('@/components/Button', () => ({ __esModule: true, default: () => null }));
 
 const mockSheetProps: any[] = [];
 jest.mock('@/components/PlayerStatsSheet', () => ({
@@ -607,6 +606,18 @@ describe('account layout', () => {
     expect(t).toContain('Higher limits, records, streaks and CSV export');
     expect(t).not.toContain('Upgrade Now');
     expect(t).not.toContain('Unlimited history · 50 players per game · 200 saved');
+  });
+
+  it('free and not ready: headline has no count', async () => {
+    mockAuth.isPro = false;
+    mockAuth.isTrialing = false;
+    mockCurrency.currencyReady = false;
+    mockCurrency.currencySettled = false;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    const t = texts(r.toJSON());
+    expect(t).toContain('Every stat, every game');
+    expect(t.some((x) => /Every stat from your/.test(String(x)))).toBe(false);
   });
 
   it('trialing still shows the trial card', async () => {

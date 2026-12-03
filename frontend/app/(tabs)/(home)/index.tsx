@@ -13,7 +13,6 @@ import AppModal, { appModalStyles } from '@/components/AppModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { Game } from '@/types/game';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
-import { getTrialLabel } from '@/utils/trialUtils';
 import { groupGamesByMonth } from '@/utils/historyGrouping';
 import { completedNewestFirst, splitCompletedHistory } from '@/utils/tierLimits';
 import HistoryMonthHeader from '@/components/HistoryMonthHeader';

@@ -11,17 +11,22 @@ import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import type { UpgradeCardCopy } from '@/utils/upgradeCardCopy';
 
-export interface UpgradeCardProps {
+type DismissProps =
+  | {
+      /** Present: a close button replaces the chevron. */
+      onDismiss: () => void;
+      /** Accessibility label for the close button. */
+      dismissLabel: string;
+    }
+  | { onDismiss?: undefined; dismissLabel?: undefined };
+
+export type UpgradeCardProps = {
   copy: UpgradeCardCopy;
   onPress: () => void;
-  /** Present: a close button replaces the chevron. */
-  onDismiss?: () => void;
-  /** Accessibility label for the close button. */
-  dismissLabel?: string;
   /** Margins from the caller. */
   style?: StyleProp<ViewStyle>;
   testID?: string;
-}
+} & DismissProps;
 
 const HINT = 'Opens Cash Cage Pro plans';
 

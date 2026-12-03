@@ -104,6 +104,33 @@ describe('UpgradeCard', () => {
     });
   });
 
+  it('dismiss variant frame style', () => {
+    const root = render(
+      <UpgradeCard
+        copy={copy}
+        onPress={() => {}}
+        onDismiss={() => {}}
+        dismissLabel="Dismiss"
+        style={{ marginBottom: 20 }}
+        testID="card"
+      />,
+    );
+    // The Themed View wrapper also carries testID (with only the caller's
+    // style); the node that holds the frame is the one with the border.
+    const s = root
+      .findAllByProps({ testID: 'card' })
+      .map((n) => StyleSheet.flatten(n.props.style) as any)
+      .find((st) => st?.borderWidth === 1);
+    expect(s).toBeDefined();
+    expect(s).toMatchObject({
+      backgroundColor: '#1A1A1A',
+      borderColor: '#2A2A2A',
+      borderRadius: 12,
+      borderWidth: 1,
+      marginBottom: 20,
+    });
+  });
+
   it('text column flexes only in the chevron row, never inside the dismiss button (flex there collapses its height)', () => {
     const column = (root: ReactTestInstance) => {
       let n: any = root.findAllByType(Text)[0];

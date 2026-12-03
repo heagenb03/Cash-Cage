@@ -140,8 +140,8 @@ export default function AccountScreen() {
   const countedCount = useMemo(() => countedGames(games, currency).length, [games, currency]);
   const hasAccountGames = countedCount > 0;
   const upgradeCopy = useMemo(
-    () => (isTrialing ? trialUpgradeCopy(trialDaysRemaining) : freeUpgradeCopy(countedCount)),
-    [isTrialing, trialDaysRemaining, countedCount],
+    () => (isTrialing ? trialUpgradeCopy(trialDaysRemaining) : freeUpgradeCopy(ready ? countedCount : 0)),
+    [isTrialing, trialDaysRemaining, countedCount, ready],
   );
   const skipped = useMemo(() => skippedByCurrency(games, currency), [games, currency]);
   const view = useMemo(
