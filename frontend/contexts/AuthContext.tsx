@@ -4,6 +4,7 @@ import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { auth, db, firebaseSignOut, createUserDocument, isAccountGone } from '@/services/firebaseService';
 import { purgeAccountLocalData } from '@/services/accountKeys';
+import { clearSignupFromShare } from '@/services/pendingShare';
 import { useOptionalNetwork } from '@/contexts/NetworkContext';
 import { resolveUnfinishedDeletion } from '@/utils/accountDeletion';
 import {
@@ -374,6 +375,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const handleSignOut = async (): Promise<void> => {
     await logoutPurchases();
     await firebaseSignOut();
+    // Explicit sign-out only: the auth-null transition also fires on a cold start before
+    // sign-up and would erase a real share flag.
+    clearSignupFromShare();
     // State is cleared by the onAuthStateChanged listener above
   };
 

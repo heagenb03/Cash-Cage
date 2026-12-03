@@ -48,6 +48,7 @@ import { withLegacyPayment, withSynthesizedMethods } from '@/utils/paymentMethod
 import type { SavedPlayer } from '@/services/savedPlayersService';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { TRIAL_DURATION_DAYS } from '@/utils/trialUtils';
+import { signupCameFromShare, clearSignupFromShare } from '@/services/pendingShare';
 
 // ---------------------------------------------------------------------------
 // Firebase config — values come from environment variables.
@@ -146,7 +147,12 @@ export async function createUserDocument(user: User, attempt = 0): Promise<void>
   try {
     const userRef = doc(db, 'users', user.uid);
     const snapshot = await getDoc(userRef);
-    if (snapshot.exists()) return;
+    if (snapshot.exists()) {
+      // An existing account never consumes the flag as its own signup; drop it so a
+      // later brand-new account without a link is recorded as 'direct'.
+      clearSignupFromShare();
+      return;
+    }
 
     await setDoc(userRef, {
       email: user.email ?? '',
@@ -160,7 +166,9 @@ export async function createUserDocument(user: User, attempt = 0): Promise<void>
       proSince: null,
       trialEndsAt: new Date(Date.now() + TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000),
       currency: 'USD',
+      signupSource: signupCameFromShare() ? 'share' : 'direct',
     });
+    clearSignupFromShare();
   } catch (err: any) {
     if (err?.code === 'permission-denied' && attempt < 4) {
       await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));

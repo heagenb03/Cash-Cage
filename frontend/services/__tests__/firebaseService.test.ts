@@ -96,6 +96,12 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import { Game } from '@/types/game';
+import {
+  setPendingShare,
+  consumePendingShare,
+  signupCameFromShare,
+  __resetPendingShareForTests,
+} from '@/services/pendingShare';
 
 describe('Firestore cache configuration', () => {
   // firebaseService.ts used to pass persistentLocalCache(). React Native has no
@@ -503,6 +509,67 @@ describe('OAuth sign-in creates the user document unconditionally', () => {
     (getDoc as jest.Mock).mockResolvedValue({ exists: () => true });
     await signInWithGoogleCredential('id-token');
     expect(setDoc as jest.Mock).not.toHaveBeenCalled();
+  });
+});
+
+// signupSource: a sticky device flag (set by setPendingShare, survives consume) decides
+// whether a NEW user doc says 'share' or 'direct'.
+describe('createUserDocument signupSource', () => {
+  const SHARE_ID = 'aB3dEfGh1JkLmN0pQrSt';
+  beforeEach(() => {
+    __resetPendingShareForTests();
+    (setDoc as jest.Mock).mockClear();
+    (setDoc as jest.Mock).mockResolvedValue(undefined);
+    (getDoc as jest.Mock).mockResolvedValue({ exists: () => false });
+    (signInWithCredential as jest.Mock).mockResolvedValue({
+      user: { uid: 'oauthUid', email: 'user@example.com', displayName: null, photoURL: null },
+    });
+  });
+
+  it('new doc with no share flag is direct', async () => {
+    await signInWithGoogleCredential('id-token');
+    expect((setDoc as jest.Mock).mock.calls[0][1].signupSource).toBe('direct');
+  });
+
+  it('new doc with the flag set is share, and the flag is cleared afterward', async () => {
+    setPendingShare(SHARE_ID);
+    await signInWithGoogleCredential('id-token');
+    expect((setDoc as jest.Mock).mock.calls[0][1].signupSource).toBe('share');
+    expect(signupCameFromShare()).toBe(false);
+  });
+
+  it('is still share when the pending share was consumed before the doc was created (Google/Apple order)', async () => {
+    setPendingShare(SHARE_ID);
+    expect(consumePendingShare()).toBe(SHARE_ID);
+    await signInWithAppleCredential('identity-token');
+    expect((setDoc as jest.Mock).mock.calls[0][1].signupSource).toBe('share');
+  });
+
+  it('email signup records share too', async () => {
+    const user = { uid: 'e', email: 'e@x.com', photoURL: null, getIdToken: jest.fn() };
+    (createUserWithEmailAndPassword as jest.Mock).mockResolvedValue({ user });
+    setPendingShare(SHARE_ID);
+    await signUpWithEmail('e@x.com', 'pw123456');
+    expect((setDoc as jest.Mock).mock.calls[0][1].signupSource).toBe('share');
+  });
+
+  it('existing doc + flag set: no write, flag cleared, so a later new account is direct', async () => {
+    setPendingShare(SHARE_ID);
+    (getDoc as jest.Mock).mockResolvedValue({ exists: () => true });
+    await signInWithGoogleCredential('id-token');
+    expect(setDoc as jest.Mock).not.toHaveBeenCalled();
+    expect(signupCameFromShare()).toBe(false);
+
+    (getDoc as jest.Mock).mockResolvedValue({ exists: () => false });
+    await signInWithGoogleCredential('id-token');
+    expect((setDoc as jest.Mock).mock.calls[0][1].signupSource).toBe('direct');
+  });
+
+  it('keeps the flag when setDoc fails', async () => {
+    setPendingShare(SHARE_ID);
+    (setDoc as jest.Mock).mockRejectedValue(Object.assign(new Error('x'), { code: 'unavailable' }));
+    await expect(signInWithGoogleCredential('id-token')).rejects.toBeDefined();
+    expect(signupCameFromShare()).toBe(true);
   });
 });
 

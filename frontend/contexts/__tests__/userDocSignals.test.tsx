@@ -66,6 +66,11 @@ jest.mock('@/services/revenueCatService', () => ({
 import { onSnapshot as mockOnSnapshotFn, doc as mockDocFn } from 'firebase/firestore';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import {
+  setPendingShare,
+  signupCameFromShare,
+  __resetPendingShareForTests,
+} from '@/services/pendingShare';
 
 let seen: ReturnType<typeof useAuth> | null = null;
 function Probe() {
@@ -451,5 +456,30 @@ describe('an unresolved account deletion settles once online', () => {
       seen!.markAccountDeletionUnresolved('A');
     });
     expect(fb().isAccountGone).not.toHaveBeenCalled();
+  });
+});
+
+describe('signupFromShare flag and sign-out', () => {
+  beforeEach(() => {
+    __resetPendingShareForTests();
+  });
+
+  it('explicit signOut clears the flag', async () => {
+    await mount();
+    setPendingShare('aB3dEfGh1JkLmN0pQrSt');
+    expect(signupCameFromShare()).toBe(true);
+    await act(async () => {
+      await seen!.signOut();
+    });
+    expect(signupCameFromShare()).toBe(false);
+  });
+
+  it('an auth state of no user at startup does not clear it', async () => {
+    await mount();
+    setPendingShare('aB3dEfGh1JkLmN0pQrSt');
+    await act(async () => {
+      await mockAuthCb!(null);
+    });
+    expect(signupCameFromShare()).toBe(true);
   });
 });

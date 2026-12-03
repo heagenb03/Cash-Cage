@@ -40,7 +40,17 @@ import { isShareId } from '@/utils/shareLink';
  */
 export const PENDING_SHARE_KEY = '@cashcage:pendingShare';
 
+/**
+ * Sticky "this device's next sign-up started from a share link" flag. Unlike the
+ * pending id it is NOT cleared on consume: Google/Apple consume the share (root
+ * layout) before createUserDocument runs, so peeking at the pending id would read
+ * null by then. Cleared by createUserDocument (doc created or already existing)
+ * and by an explicit sign-out. Device-global for the same reason as the key above.
+ */
+export const SIGNUP_FROM_SHARE_KEY = '@cashcage:signupFromShare';
+
 let pending: string | null = null;
+let signupFromShare = false;
 
 /**
  * Stash a shareId. Sets memory FIRST and synchronously, then mirrors to storage
@@ -50,9 +60,22 @@ let pending: string | null = null;
 export function setPendingShare(shareId: string): void {
   if (!isShareId(shareId)) return;
   pending = shareId;
+  signupFromShare = true;
   AsyncStorage.setItem(PENDING_SHARE_KEY, shareId).catch(() => {
     // Degrades to in-memory only; survives everything but process death.
   });
+  AsyncStorage.setItem(SIGNUP_FROM_SHARE_KEY, '1').catch(() => {});
+}
+
+/** True when this device's sign-up began from a share link. Synchronous. */
+export function signupCameFromShare(): boolean {
+  return signupFromShare;
+}
+
+/** Forget the sticky flag (memory + storage). */
+export function clearSignupFromShare(): void {
+  signupFromShare = false;
+  AsyncStorage.removeItem(SIGNUP_FROM_SHARE_KEY).catch(() => {});
 }
 
 /** Return the pending id and clear it. Synchronous by contract — see the header. */
@@ -79,6 +102,13 @@ export function clearPendingShare(): void {
  * previous run left behind.
  */
 export async function hydratePendingShare(): Promise<void> {
+  if (!signupFromShare) {
+    try {
+      if ((await AsyncStorage.getItem(SIGNUP_FROM_SHARE_KEY)) === '1') signupFromShare = true;
+    } catch {
+      // No flag is a survivable state.
+    }
+  }
   if (pending !== null) return;
   try {
     const stored = await AsyncStorage.getItem(PENDING_SHARE_KEY);
@@ -96,4 +126,5 @@ export async function hydratePendingShare(): Promise<void> {
 /** Test-only: drop module state between cases. */
 export function __resetPendingShareForTests(): void {
   pending = null;
+  signupFromShare = false;
 }

@@ -1,6 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   PENDING_SHARE_KEY,
+  SIGNUP_FROM_SHARE_KEY,
+  signupCameFromShare,
+  clearSignupFromShare,
   setPendingShare,
   consumePendingShare,
   hydratePendingShare,
@@ -156,5 +159,49 @@ describe('AsyncStorage mirror', () => {
     (AsyncStorage as { getItem: typeof AsyncStorage.getItem }).getItem = originalGetItem;
 
     expect(consumePendingShare()).toBeNull();
+  });
+});
+
+describe('signup-from-share sticky flag', () => {
+  it('is false until a share is stashed', () => {
+    expect(signupCameFromShare()).toBe(false);
+  });
+
+  it('survives consumePendingShare (Google/Apple consume before the doc exists)', () => {
+    setPendingShare(ID);
+    expect(consumePendingShare()).toBe(ID);
+    expect(signupCameFromShare()).toBe(true);
+  });
+
+  it('is not cleared by clearPendingShare', () => {
+    setPendingShare(ID);
+    clearPendingShare();
+    expect(signupCameFromShare()).toBe(true);
+  });
+
+  it('clearSignupFromShare resets memory and storage', async () => {
+    setPendingShare(ID);
+    await Promise.resolve();
+    clearSignupFromShare();
+    expect(signupCameFromShare()).toBe(false);
+    await Promise.resolve();
+    expect(await AsyncStorage.getItem(SIGNUP_FROM_SHARE_KEY)).toBeNull();
+  });
+
+  it('is not set by a malformed id', () => {
+    setPendingShare('not-a-share-id');
+    expect(signupCameFromShare()).toBe(false);
+  });
+
+  it('mirrors to storage and survives a restart via hydratePendingShare', async () => {
+    setPendingShare(ID);
+    await Promise.resolve();
+    expect(await AsyncStorage.getItem(SIGNUP_FROM_SHARE_KEY)).toBe('1');
+    consumePendingShare();
+    await Promise.resolve();
+    __resetPendingShareForTests(); // simulated process death
+    expect(signupCameFromShare()).toBe(false);
+    await hydratePendingShare();
+    expect(signupCameFromShare()).toBe(true);
   });
 });
