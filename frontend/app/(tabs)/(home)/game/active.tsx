@@ -61,6 +61,8 @@ import {
 } from '@/utils/capCopy';
 import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import Colors from '@/constants/Colors';
+import { useFirstGamePending } from '@/hooks/useFirstGamePending';
+import { showEmptyGameSampleCard } from '@/utils/firstGame';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -79,13 +81,36 @@ const savedBadge = (p: SavedPlayer): string | null => {
   return handle ? `${label} · ${formatHandleForDisplay(method, handle)}` : label;
 };
 
-function EmptyState({ label, icon }: { label: string; icon: string }) {
+function EmptyState({
+  label,
+  icon,
+  onSamplePress,
+}: {
+  label: string;
+  icon: string;
+  onSamplePress?: () => void;
+}) {
   return (
     <View style={styles.emptyState}>
       <View style={styles.emptyIconRing}>
         <Ionicons name={icon as any} size={28} color="rgba(176,114,187,0.35)" />
       </View>
       <Text style={styles.emptyStateText}>{label}</Text>
+      {onSamplePress ? (
+        <TouchableOpacity
+          style={styles.sampleCard}
+          onPress={onSamplePress}
+          accessibilityRole="button"
+          accessibilityLabel="See a sample game"
+          activeOpacity={0.7}
+        >
+          <Ionicons name="receipt-outline" size={22} color={Colors.dark.tint} />
+          <View style={styles.sampleCardText}>
+            <Text style={styles.sampleCardTitle}>See a sample game</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={Colors.dark.textMuted} />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }
@@ -164,6 +189,7 @@ function ActiveGameScreenBody() {
     [windowHeight, keyboardVisible],
   );
   const router = useRouter();
+  const firstGamePending = useFirstGamePending();
   const { registerHelp } = useHelp();
   const [helpVisible, setHelpVisible] = useState(false);
   const [hintVisible, setHintVisible] = useState(false);
@@ -659,6 +685,10 @@ function ActiveGameScreenBody() {
     }
   }, [activeGame, isPro, refreshSavedNames]);
 
+  const openSample = useCallback(() => {
+    router.push('/sample-game?from=game' as any);
+  }, [router]);
+
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<ActiveGameListItem>) => {
       switch (item.type) {
@@ -677,7 +707,18 @@ function ActiveGameScreenBody() {
             </View>
           );
         case 'empty':
-          return <EmptyState label={item.label} icon={item.icon} />;
+          return (
+            <EmptyState
+              label={item.label}
+              icon={item.icon}
+              onSamplePress={
+                item.label === 'No players yet' &&
+                showEmptyGameSampleCard(firstGamePending, activeGame?.players.length ?? 0)
+                  ? openSample
+                  : undefined
+              }
+            />
+          );
         case 'activePlayer':
           return (
             <View style={styles.playerCardWrap}>
@@ -719,6 +760,9 @@ function ActiveGameScreenBody() {
       openPaymentEditor,
       handleReactivatePlayer,
       reduceMotionEnabled,
+      firstGamePending,
+      activeGame?.players.length,
+      openSample,
     ],
   );
 
@@ -2484,6 +2528,29 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: Colors.dark.textMuted,
     letterSpacing: 0.5,
+  },
+  sampleCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    gap: 12,
+    marginTop: 20,
+    marginHorizontal: 20,
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#2A2A2A',
+    backgroundColor: '#1A1A1A',
+  },
+  sampleCardText: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  sampleCardTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: Colors.dark.textPrimary,
+    backgroundColor: 'transparent',
   },
   emptyStateSubtext: {
     fontSize: 11,

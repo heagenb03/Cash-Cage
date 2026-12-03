@@ -1,4 +1,4 @@
-import { StyleSheet, FlatList, Alert, ListRenderItemInfo } from 'react-native';
+import { StyleSheet, FlatList, Alert, ListRenderItemInfo, TouchableOpacity } from 'react-native';
 import { Text, View } from '@/components/Themed';
 import { useGame } from '@/contexts/GameContext';
 import { useRouter } from 'expo-router';
@@ -19,6 +19,7 @@ import HistoryMonthHeader from '@/components/HistoryMonthHeader';
 import Colors from '@/constants/Colors';
 import UpgradeCard from '@/components/UpgradeCard';
 import { hiddenGamesCopy, trialUpgradeCopy } from '@/utils/upgradeCardCopy';
+import { useFirstGamePending } from '@/hooks/useFirstGamePending';
 
 function HudSectionHeader({ label }: { label: string }) {
   return (
@@ -30,12 +31,25 @@ function HudSectionHeader({ label }: { label: string }) {
   );
 }
 
-function EmptyState({ label }: { label: string }) {
+function EmptyState({ label, onSamplePress }: { label: string; onSamplePress?: () => void }) {
   return (
     <View style={styles.emptyState}>
-      <View style={styles.emptyIconRing}>
-        <Ionicons name={label === 'Active' ? 'play-circle-outline' : 'checkmark-circle-outline'} size={28} color="rgba(176,114,187,0.35)" />
-      </View>
+      {onSamplePress ? (
+        <TouchableOpacity
+          style={styles.samplePill}
+          onPress={onSamplePress}
+          accessibilityRole="button"
+          accessibilityLabel="See a sample game"
+          activeOpacity={0.7}
+        >
+          <Ionicons name="play-outline" size={16} color={Colors.dark.tint} />
+          <Text style={styles.samplePillText}>See a sample game</Text>
+        </TouchableOpacity>
+      ) : (
+        <View style={styles.emptyIconRing}>
+          <Ionicons name={label === 'Active' ? 'play-circle-outline' : 'checkmark-circle-outline'} size={28} color="rgba(176,114,187,0.35)" />
+        </View>
+      )}
       <Text style={styles.emptyStateText}>No {label.toLowerCase()} games</Text>
     </View>
   );
@@ -54,6 +68,7 @@ export default function HomeScreen() {
   const { games, setActiveGame, deleteGame, createGame } = useGame();
   const { isPro, isTrialing, trialDaysRemaining } = useAuth();
   const router = useRouter();
+  const firstGamePending = useFirstGamePending();
 
   const [gameToDelete, setGameToDelete] = useState<{ id: string; name: string } | null>(null);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
@@ -142,6 +157,10 @@ export default function HomeScreen() {
     }
   }, [createGame, router]);
 
+  const openSample = useCallback(() => {
+    router.push('/sample-game?from=home' as any);
+  }, [router]);
+
   const renderItem = useCallback(({ item }: ListRenderItemInfo<ListItem>) => {
     switch (item.type) {
       case 'header':
@@ -149,7 +168,12 @@ export default function HomeScreen() {
       case 'monthHeader':
         return <HistoryMonthHeader label={item.label} />;
       case 'empty':
-        return <EmptyState label={item.label} />;
+        return (
+          <EmptyState
+            label={item.label}
+            onSamplePress={item.label === 'Active' && firstGamePending ? openSample : undefined}
+          />
+        );
       case 'game':
         return (
           <GameCard
@@ -173,7 +197,7 @@ export default function HomeScreen() {
           />
         );
     }
-  }, [handleGamePress, confirmDeleteGame, reduceMotionEnabled]);
+  }, [handleGamePress, confirmDeleteGame, reduceMotionEnabled, firstGamePending, openSample]);
 
   const keyExtractor = useCallback((item: ListItem) => item.key, []);
 
@@ -300,6 +324,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
+  },
+  samplePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#B072BB',
+    marginBottom: 12,
+  },
+  samplePillText: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#B072BB',
+    backgroundColor: 'transparent',
   },
   emptyStateText: {
     fontSize: 14,
