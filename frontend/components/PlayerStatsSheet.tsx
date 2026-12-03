@@ -20,7 +20,8 @@ import { CONTENT_MAX_WIDTH, contentWidth } from '@/constants/Layout';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { formatStreakLabel } from '@/utils/recordFormat';
-import { proStatMessage, statAccess, StatId } from '@/utils/statGate';
+import type { PaywallTrigger } from '@/utils/paywallTrigger';
+import { statAccess, StatId } from '@/utils/statGate';
 import { outcomeOf, PlayerGameRow, PlayerStats, Streak } from '@/utils/tableStats';
 import {
   formatDayRange,
@@ -42,7 +43,7 @@ interface PlayerStatsSheetProps {
   isPro: boolean;
   isTrialing: boolean;
   /** Called with the paywall message when a locked row, or the locked chart, is tapped. */
-  onLockedPress?: (message: string) => void;
+  onLockedPress?: (trigger: PaywallTrigger) => void;
   /** Opens the link-past-games picker for this player. The row shows only when passed. */
   onLinkPastGames?: () => void;
   /** Forwarded to the Modal; RN fires it on iOS only, once the slide-out has finished. */
@@ -116,11 +117,11 @@ export default function PlayerStatsSheet({
   const width = contentWidth(windowWidth);
   const wide = windowWidth > CONTENT_MAX_WIDTH;
   const access = (id: StatId) => statAccess(id, isPro, isTrialing);
-  const lockedRow = (label: string, messageLabel: string = label) => (
+  const lockedRow = (id: StatId, label: string, messageLabel: string = label) => (
     <LockedStatCard
       key={label}
       label={label}
-      onPress={() => onLockedPress?.(proStatMessage(messageLabel))}
+      onPress={() => onLockedPress?.({ kind: 'stat', id, label: messageLabel })}
     />
   );
 
@@ -168,7 +169,7 @@ export default function PlayerStatsSheet({
                     rows={stats.rows}
                     width={Math.max(0, width - H_PAD * 2 - SHEET_BORDER * 2)}
                     access={access('sheet.chart')}
-                    onLockedPress={() => onLockedPress?.(proStatMessage('NET OVER TIME'))}
+                    onLockedPress={() => onLockedPress?.({ kind: 'stat', id: 'sheet.chart', label: 'NET OVER TIME' })}
                   />
 
                   {/* sheet.summary is free by design, so the tiles always render. */}
@@ -205,9 +206,9 @@ export default function PlayerStatsSheet({
                   <Section label="Nights" tagged={access('sheet.averages') === 'tagged'}>
                     {access('sheet.averages') === 'locked' ? (
                       <>
-                        {lockedRow('BIGGEST NIGHT')}
-                        {lockedRow('WORST NIGHT')}
-                        {lockedRow('AVG BUY-IN')}
+                        {lockedRow('sheet.averages', 'BIGGEST NIGHT')}
+                        {lockedRow('sheet.averages', 'WORST NIGHT')}
+                        {lockedRow('sheet.averages', 'AVG BUY-IN')}
                       </>
                     ) : (
                       <>
@@ -251,8 +252,8 @@ export default function PlayerStatsSheet({
                   <Section label="Streaks" tagged={access('sheet.streaks') === 'tagged'}>
                     {access('sheet.streaks') === 'locked' ? (
                       <>
-                        {lockedRow('HOT STREAK')}
-                        {lockedRow('COLD STREAK')}
+                        {lockedRow('sheet.streaks', 'HOT STREAK')}
+                        {lockedRow('sheet.streaks', 'COLD STREAK')}
                       </>
                     ) : (
                       <>
@@ -275,6 +276,7 @@ export default function PlayerStatsSheet({
                   <Section label="Game history" tagged={access('sheet.history') === 'tagged'}>
                     {access('sheet.history') === 'locked' ? (
                       lockedRow(
+                        'sheet.history',
                         `${stats.rows.length} ${stats.rows.length === 1 ? 'GAME' : 'GAMES'}`,
                         'GAME HISTORY',
                       )

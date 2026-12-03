@@ -41,8 +41,6 @@ interface PaywallModalProps {
   onClose: () => void;
   /** What sent the user here; undefined is a general upsell. */
   trigger?: PaywallTrigger;
-  /** Ignored. Removed once every caller passes `trigger`. */
-  triggerMessage?: string;
 }
 
 type Offerings = Record<PlanKey, PurchasesPackage | null>;

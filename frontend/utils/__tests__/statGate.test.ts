@@ -1,7 +1,6 @@
 import {
   FREE_STATS,
   isStatLocked,
-  proStatMessage,
   statAccess,
   StatId,
 } from '@/utils/statGate';
@@ -44,12 +43,5 @@ describe('isStatLocked', () => {
     expect(isStatLocked('hotStreak', false)).toBe(true);
     expect(isStatLocked('hotStreak', true)).toBe(false);
     expect(isStatLocked('biggestNight', false)).toBe(false);
-  });
-});
-
-describe('proStatMessage', () => {
-  it('uses sentence case', () => {
-    expect(proStatMessage('HOT STREAK')).toBe('Hot streak is a Pro stat. Upgrade to see it.');
-    expect(proStatMessage('AVG BUY-IN')).toBe('Avg buy-in is a Pro stat. Upgrade to see it.');
   });
 });

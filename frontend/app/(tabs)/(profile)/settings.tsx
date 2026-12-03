@@ -43,7 +43,8 @@ import { signOutBody } from '@/utils/signOutCopy';
 import { SyncService } from '@/services/syncService';
 import { getSavedPlayers } from '@/services/savedPlayersService';
 import { shareCsvFile } from '@/services/csvShareService';
-import { EXPORT_PAYWALL_MESSAGE, exportOutcomeAlert, performExport } from '@/utils/csvExport';
+import { exportOutcomeAlert, performExport } from '@/utils/csvExport';
+import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { applyCurrencySelection, canChangeCurrency } from '@/utils/currencyChangeGate';
@@ -166,7 +167,7 @@ export default function SettingsScreen() {
   const [showTolerancePicker, setShowTolerancePicker] = useState(false);
 
   const [showPaywall, setShowPaywall] = useState(false);
-  const [paywallMessage, setPaywallMessage] = useState<string | undefined>(undefined);
+  const [paywallTrigger, setPaywallTrigger] = useState<PaywallTrigger | undefined>(undefined);
   const exportingRef = useRef(false);
 
   const handleExportGames = async () => {
@@ -187,7 +188,7 @@ export default function SettingsScreen() {
         log: console.error,
       });
       if (outcome === 'paywall') {
-        setPaywallMessage(EXPORT_PAYWALL_MESSAGE);
+        setPaywallTrigger({ kind: 'export' });
         setShowPaywall(true);
         return;
       }
@@ -581,7 +582,7 @@ export default function SettingsScreen() {
               /* Upgrade to Pro — opens RevenueCat paywall */
               <TouchableOpacity
                 style={styles.menuItem}
-                onPress={() => { setPaywallMessage(undefined); setShowPaywall(true); }}
+                onPress={() => { setPaywallTrigger(undefined); setShowPaywall(true); }}
                 activeOpacity={0.7}
               >
                 <View style={styles.menuItemLeft}>
@@ -1034,8 +1035,11 @@ export default function SettingsScreen() {
 
       <PaywallModal
         visible={showPaywall}
-        onClose={() => setShowPaywall(false)}
-        triggerMessage={paywallMessage}
+        onClose={() => {
+          setShowPaywall(false);
+          setPaywallTrigger(undefined);
+        }}
+        trigger={paywallTrigger}
       />
     </View>
   );

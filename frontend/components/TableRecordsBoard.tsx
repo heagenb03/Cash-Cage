@@ -4,7 +4,8 @@ import StatCard from '@/components/StatCard';
 import LockedStatCard from '@/components/LockedStatCard';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { proStatMessage, statAccess } from '@/utils/statGate';
+import type { PaywallTrigger } from '@/utils/paywallTrigger';
+import { statAccess } from '@/utils/statGate';
 import { formatDayRange, formatMonthYear, formatShortDate } from '@/utils/formatUtils';
 import { RECORD_LABELS, formatRecordValue, recordValueColor } from '@/utils/recordFormat';
 import type { TableRecord } from '@/utils/tableStats';
@@ -12,7 +13,7 @@ import type { TableRecord } from '@/utils/tableStats';
 interface Props {
   records: TableRecord[];
   onPressPlayer: (id: string) => void;
-  onLockedPress?: (message: string) => void;
+  onLockedPress?: (trigger: PaywallTrigger) => void;
 }
 
 function recordDetail(r: TableRecord): string | undefined {
@@ -59,7 +60,7 @@ export default function TableRecordsBoard({ records, onPressPlayer, onLockedPres
               name={r.name}
               onPressName={() => onPressPlayer(r.savedPlayerId)}
               nameAccessibilityLabel={`${r.name}, ${label} record`}
-              onPress={() => onLockedPress?.(proStatMessage(label))}
+              onPress={() => onLockedPress?.({ kind: 'stat', id: r.id, label })}
             />
           );
         }

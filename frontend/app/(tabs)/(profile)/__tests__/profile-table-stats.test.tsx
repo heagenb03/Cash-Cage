@@ -1111,9 +1111,7 @@ it('loading reserves the chart space', async () => {
     expect(mockPush).not.toHaveBeenCalled();
     const p = mockPaywallProps[mockPaywallProps.length - 1];
     expect(p.visible).toBe(true);
-    expect(p.triggerMessage).toBe(
-      'Free accounts can open their 10 most recent games. Upgrade to open every game.',
-    );
+    expect(p.trigger).toEqual({ kind: 'history' });
   });
 });
 
@@ -1157,17 +1155,17 @@ describe('locked-stat wiring', () => {
     return r;
   }
 
-  it('a locked tap in the sheet closes it and opens the paywall with the message', async () => {
+  it('a locked tap in the sheet closes it and opens the paywall with the trigger', async () => {
     mockAuth.isPro = false;
     mockAuth.isTrialing = false;
     await openAlexSheet();
     expect(lastPaywall().visible).toBe(false);
     await act(async () => {
-      lastSheet().onLockedPress('m');
+      lastSheet().onLockedPress({ kind: 'stat', id: 'sheet.streaks', label: 'HOT STREAK' });
     });
     expect(lastSheet().visible).toBe(false);
     expect(lastPaywall().visible).toBe(true);
-    expect(lastPaywall().triggerMessage).toBe('m');
+    expect(lastPaywall().trigger).toEqual({ kind: 'stat', id: 'sheet.streaks', label: 'HOT STREAK' });
   });
 
   it('passes isTrialing through to the sheet', async () => {
@@ -1177,17 +1175,21 @@ describe('locked-stat wiring', () => {
     expect(lastSheet().isTrialing).toBe(true);
   });
 
-  it('a locked tap on the records board opens the paywall with the message', async () => {
+  it('a locked tap on the records board opens the paywall with the trigger', async () => {
     mockAuth.isPro = false;
     mockAuth.isTrialing = false;
     mockGame.games = [alexGame('g1', 1), alexGame('g2', 2)];
     const r = await render();
     expect(lastPaywall().visible).toBe(false);
     await act(async () => {
-      r.root.findAllByType(TableRecordsBoard)[0].props.onLockedPress('m2');
+      r.root.findAllByType(TableRecordsBoard)[0].props.onLockedPress({
+        kind: 'stat',
+        id: 'hotStreak',
+        label: 'HOT STREAK',
+      });
     });
     expect(lastPaywall().visible).toBe(true);
-    expect(lastPaywall().triggerMessage).toBe('m2');
+    expect(lastPaywall().trigger).toEqual({ kind: 'stat', id: 'hotStreak', label: 'HOT STREAK' });
   });
 
   it('while the tier is unknown, locked taps open no paywall', async () => {
@@ -1196,13 +1198,17 @@ describe('locked-stat wiring', () => {
     mockAuth.tierKnown = false;
     const r = await openAlexSheet();
     await act(async () => {
-      lastSheet().onLockedPress('m');
+      lastSheet().onLockedPress({ kind: 'stat', id: 'sheet.streaks', label: 'HOT STREAK' });
     });
     expect(lastSheet().visible).toBe(true);
     await act(async () => {
-      r.root.findAllByType(TableRecordsBoard)[0].props.onLockedPress('m2');
+      r.root.findAllByType(TableRecordsBoard)[0].props.onLockedPress({
+        kind: 'stat',
+        id: 'hotStreak',
+        label: 'HOT STREAK',
+      });
     });
     expect(lastPaywall().visible).toBe(false);
-    expect(lastPaywall().triggerMessage).toBeUndefined();
+    expect(lastPaywall().trigger).toBeUndefined();
   });
 });

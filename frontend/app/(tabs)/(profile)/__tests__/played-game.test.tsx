@@ -44,7 +44,7 @@ jest.mock('@/components/PaywallModal', () => {
     default: (props: any) =>
       R.createElement('paywall-stub', {
         visible: props.visible,
-        message: props.triggerMessage,
+        trigger: props.trigger,
         onClose: props.onClose,
       }),
   };
@@ -150,7 +150,7 @@ describe('PlayedGameScreen', () => {
         r.root.findAllByType('button-stub' as any)[0].props.onPress();
       });
       expect(paywall().props.visible).toBe(true);
-      expect(paywall().props.message).toBe(LOCK);
+      expect(paywall().props.trigger).toEqual({ kind: 'history' });
       act(() => {
         paywall().props.onClose();
       });

@@ -55,12 +55,11 @@ import { canAddMorePlayers } from '@/utils/tierLimits';
 import { buildAddPlayerPickerListData, AddPlayerPickerItem } from '@/utils/addPlayerPickerListData';
 import { buildActiveGameListData, ActiveGameListItem } from '@/utils/activeGameListData';
 import {
-  PLAYERS_PAYWALL_MESSAGE,
   playerCapBanner,
   playerCapHint,
   savedCapModalNotice,
-  savedCapPaywallMessage,
 } from '@/utils/capCopy';
+import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import Colors from '@/constants/Colors';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -385,7 +384,7 @@ function ActiveGameScreenBody() {
   const [showRenameModal, setShowRenameModal] = useState(false);
   const [renamedPlayerName, setRenamedPlayerName] = useState('');
   const [showPaywall, setShowPaywall] = useState(false);
-  const [paywallMessage, setPaywallMessage] = useState(PLAYERS_PAYWALL_MESSAGE);
+  const [paywallTrigger, setPaywallTrigger] = useState<PaywallTrigger | undefined>(undefined);
   const [savePlayerToggle, setSavePlayerToggle] = useState(true);
   // User explicitly chose "Add as new" on a typed name that exactly matches a
   // saved player — suppresses the auto-bind so no saved identity/payment is
@@ -648,7 +647,7 @@ function ActiveGameScreenBody() {
       if (isPro) {
         Alert.alert('Player Limit', playerCapHint(count, true));
       } else {
-        setPaywallMessage(PLAYERS_PAYWALL_MESSAGE);
+        setPaywallTrigger({ kind: 'playerCap' });
         setShowPaywall(true);
       }
     } else {
@@ -920,7 +919,7 @@ function ActiveGameScreenBody() {
       if (isPro) {
         Alert.alert('Player Limit', playerCapHint(activeGame.players.length, true));
       } else {
-        setPaywallMessage(PLAYERS_PAYWALL_MESSAGE);
+        setPaywallTrigger({ kind: 'playerCap' });
         setShowPaywall(true);
       }
       return;
@@ -1528,7 +1527,7 @@ function ActiveGameScreenBody() {
                 onPress={() => {
                   setShowAddPlayer(false);
                   setPendingBankerDesignation(false);
-                  setPaywallMessage(savedCapPaywallMessage(savedPlayers.length, isPro));
+                  setPaywallTrigger({ kind: 'savedCap' });
                   setShowPaywall(true);
                 }}
               >
@@ -2293,8 +2292,11 @@ function ActiveGameScreenBody() {
       {/* Paywall Modal — shown when free user tries to add an 11th player */}
       <PaywallModal
         visible={showPaywall}
-        onClose={() => setShowPaywall(false)}
-        triggerMessage={paywallMessage}
+        onClose={() => {
+          setShowPaywall(false);
+          setPaywallTrigger(undefined);
+        }}
+        trigger={paywallTrigger}
       />
 
       {/* Cash Unit Picker Modal */}

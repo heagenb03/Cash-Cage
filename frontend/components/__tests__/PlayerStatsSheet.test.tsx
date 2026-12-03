@@ -53,7 +53,6 @@ import { PlayerStats, playerStats } from '@/utils/tableStats';
 import { Text as ThemedText } from '@/components/Themed';
 import StatTile from '@/components/StatTile';
 import ProTag from '@/components/ProTag';
-import { proStatMessage } from '@/utils/statGate';
 import Colors from '@/constants/Colors';
 import { formatShortDate } from '@/utils/formatUtils';
 
@@ -545,15 +544,27 @@ describe('Pro split', () => {
       expect(lockedLabels(r)).toContain('WORST NIGHT');
     });
 
-    it('sends the paywall message for each locked surface', async () => {
+    it('sends a typed trigger for each locked surface', async () => {
       const onLockedPress = jest.fn();
       const r = await mountWith({ ...free, onLockedPress });
       lockedCard(r, 'HOT STREAK').props.onPress();
-      expect(onLockedPress).toHaveBeenLastCalledWith('Hot streak is a Pro stat. Upgrade to see it.');
+      expect(onLockedPress).toHaveBeenLastCalledWith({
+        kind: 'stat',
+        id: 'sheet.streaks',
+        label: 'HOT STREAK',
+      });
       lockedCard(r, '9 GAMES').props.onPress();
-      expect(onLockedPress).toHaveBeenLastCalledWith(proStatMessage('GAME HISTORY'));
+      expect(onLockedPress).toHaveBeenLastCalledWith({
+        kind: 'stat',
+        id: 'sheet.history',
+        label: 'GAME HISTORY',
+      });
       chart(r).props.onLockedPress();
-      expect(onLockedPress).toHaveBeenLastCalledWith(proStatMessage('NET OVER TIME'));
+      expect(onLockedPress).toHaveBeenLastCalledWith({
+        kind: 'stat',
+        id: 'sheet.chart',
+        label: 'NET OVER TIME',
+      });
     });
 
     it('does not throw when onLockedPress is absent', async () => {

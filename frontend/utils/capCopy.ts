@@ -10,9 +10,6 @@ import { FREE_SAVED_CAP, PRO_SAVED_CAP, savedCapFor } from '@/services/savedPlay
  * state a cap the visible count contradicts.
  */
 
-/** Shown when a free user is blocked from adding a player. */
-export const PLAYERS_PAYWALL_MESSAGE = `Upgrade to Pro for up to ${PRO_PLAYER_CAP} players per game.`;
-
 /**
  * Body of the native Alert.alert('Player Limit', …) calls in active.tsx — openAddPlayer's
  * cap gate and commitAddPlayer's cap gate — where the fuller sentence reads better and

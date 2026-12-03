@@ -108,9 +108,6 @@ export async function performExport(deps: ExportDeps): Promise<ExportOutcome> {
   }
 }
 
-export const EXPORT_PAYWALL_MESSAGE =
-  'Exporting your games to a spreadsheet is a Pro feature. Upgrade to export every game.';
-
 /** Alert copy for an export outcome; null when no alert is needed. */
 export function exportOutcomeAlert(
   outcome: ExportOutcome,

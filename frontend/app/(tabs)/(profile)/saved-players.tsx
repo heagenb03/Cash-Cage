@@ -38,6 +38,7 @@ import { getPaymentMethodMeta } from '@/constants/PaymentMethods';
 import { formatHandleForDisplay } from '@/utils/paymentLinks';
 import { resolvePayment, paymentWriteBackPatch } from '@/utils/paymentMethods';
 import { savedCapCounter, savedCapPaywallMessage } from '@/utils/capCopy';
+import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import { buildSavedPlayersListData, SavedPlayersListItem } from '@/utils/savedPlayersListData';
 import Colors from '@/constants/Colors';
 
@@ -121,8 +122,6 @@ export async function offerLinkForNewPlayer(
   if (saved) offerAfterSave(saved, { allowChoose: true });
 }
 
-const  BULK_PAYWALL_MESSAGE = 'Upgrade to Pro to bulk-manage your saved players.';
-
 export default function SavedPlayersScreen() {
   const { user, isPro } = useAuth();
   const uid = user?.uid ?? null;
@@ -177,7 +176,7 @@ export default function SavedPlayersScreen() {
   const creatingRef = useRef(false);
 
   const [showPaywall, setShowPaywall] = useState(false);
-  const [paywallMessage, setPaywallMessage] = useState(BULK_PAYWALL_MESSAGE);
+  const [paywallTrigger, setPaywallTrigger] = useState<PaywallTrigger | undefined>(undefined);
   // Bulk delete is the only action select mode offers. A free user stranded over
   // the cap after a downgrade needs it to get back under — gating it behind the
   // paywall that the over-cap state itself triggers is a dead end.
@@ -185,7 +184,7 @@ export default function SavedPlayersScreen() {
     (action: () => void) => {
       if (isPro || players.length > cap) action();
       else {
-        setPaywallMessage(BULK_PAYWALL_MESSAGE);
+        setPaywallTrigger({ kind: 'bulk' });
         setShowPaywall(true);
       }
     },
@@ -281,7 +280,7 @@ export default function SavedPlayersScreen() {
     } else if (isPro) {
       Alert.alert('Saved Players Full', savedCapPaywallMessage(players.length, isPro));
     } else {
-      setPaywallMessage(savedCapPaywallMessage(players.length, isPro));
+      setPaywallTrigger({ kind: 'savedCap' });
       setShowPaywall(true);
     }
   }, [players.length, isPro, openAdd]);
@@ -489,7 +488,7 @@ export default function SavedPlayersScreen() {
       {!isPro && !canAddMoreSavedPlayers(players.length, isPro) ? (
         <TouchableOpacity
           onPress={() => {
-            setPaywallMessage(savedCapPaywallMessage(players.length, isPro));
+            setPaywallTrigger({ kind: 'savedCap' });
             setShowPaywall(true);
           }}
         >
@@ -582,8 +581,11 @@ export default function SavedPlayersScreen() {
 
       <PaywallModal
         visible={showPaywall}
-        onClose={() => setShowPaywall(false)}
-        triggerMessage={paywallMessage}
+        onClose={() => {
+          setShowPaywall(false);
+          setPaywallTrigger(undefined);
+        }}
+        trigger={paywallTrigger}
       />
 
       <AppModal

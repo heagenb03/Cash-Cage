@@ -17,9 +17,10 @@ jest.mock('@/contexts/CurrencyContext', () => ({
 import TableRecordsBoard from '@/components/TableRecordsBoard';
 import { Text } from '@/components/Themed';
 import { formatDayRange, formatShortDate } from '@/utils/formatUtils';
+import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import type { TableRecord } from '@/utils/tableStats';
 
-function render(records: TableRecord[], onPressPlayer = jest.fn(), onLockedPress?: (m: string) => void) {
+function render(records: TableRecord[], onPressPlayer = jest.fn(), onLockedPress?: (t: PaywallTrigger) => void) {
   let r!: TestRenderer.ReactTestRenderer;
   act(() => {
     r = TestRenderer.create(<TableRecordsBoard records={records} onPressPlayer={onPressPlayer} onLockedPress={onLockedPress} />);
@@ -111,7 +112,7 @@ describe('TableRecordsBoard', () => {
       const root = render([streak], onPlayer, onLocked);
       const card = root.findAllByType(Pressable).find((p: any) => p.props.accessibilityLabel === 'Hot streak, Pro stat')!;
       act(() => card.props.onPress());
-      expect(onLocked).toHaveBeenCalledWith('Hot streak is a Pro stat. Upgrade to see it.');
+      expect(onLocked).toHaveBeenCalledWith({ kind: 'stat', id: 'hotStreak', label: 'HOT STREAK' });
       const name = root.findAllByType(Pressable).find((p: any) => p.props.accessibilityLabel === 'Ana, HOT STREAK record')!;
       act(() => name.props.onPress());
       expect(onPlayer).toHaveBeenCalledWith('s2');

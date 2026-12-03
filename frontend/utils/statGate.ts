@@ -39,8 +39,3 @@ export function sentenceCase(label: string): string {
   const lower = label.toLowerCase();
   return `${lower.charAt(0).toUpperCase()}${lower.slice(1)}`;
 }
-
-/** Paywall copy, e.g. "HOT STREAK" -> "Hot streak is a Pro stat. Upgrade to see it." */
-export function proStatMessage(label: string): string {
-  return `${sentenceCase(label)} is a Pro stat. Upgrade to see it.`;
-}

@@ -46,7 +46,7 @@ export default function PlayedGameScreen() {
         <PaywallModal
           visible={showPaywall}
           onClose={() => setShowPaywall(false)}
-          triggerMessage={message}
+          trigger={{ kind: 'history' }}
         />
       </View>
     );

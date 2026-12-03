@@ -8,6 +8,7 @@ import GameCard from '@/components/GameCard';
 import Button from '@/components/Button';
 import ModalButton from '@/components/ModalButton';
 import PaywallModal from '@/components/PaywallModal';
+import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { Game } from '@/types/game';
@@ -57,6 +58,7 @@ export default function HomeScreen() {
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
   const reduceMotionEnabled = useReduceMotion();
   const [showPaywall, setShowPaywall] = useState(false);
+  const [paywallTrigger, setPaywallTrigger] = useState<PaywallTrigger | undefined>(undefined);
   const [trialBannerDismissed, setTrialBannerDismissed] = useState(false);
 
   const showTrialBanner = isTrialing && trialDaysRemaining <= 2 && !trialBannerDismissed;
@@ -162,7 +164,10 @@ export default function HomeScreen() {
         return (
           <TouchableOpacity
             style={styles.upgradeHistoryCard}
-            onPress={() => setShowPaywall(true)}
+            onPress={() => {
+              setPaywallTrigger({ kind: 'history' });
+              setShowPaywall(true);
+            }}
             activeOpacity={0.8}
           >
             <Ionicons name="star" size={16} color="#B072BB" style={styles.upgradeHistoryIcon} />
@@ -225,8 +230,11 @@ export default function HomeScreen() {
       {/* Paywall Modal */}
       <PaywallModal
         visible={showPaywall}
-        onClose={() => setShowPaywall(false)}
-        triggerMessage="Upgrade to Pro to see your full game history."
+        onClose={() => {
+          setShowPaywall(false);
+          setPaywallTrigger(undefined);
+        }}
+        trigger={paywallTrigger}
       />
 
       {/* Delete Confirmation Modal */}

@@ -152,4 +152,31 @@ describe('saved-players link offer', () => {
     const body = src.slice(src.indexOf('const doCreate'), src.indexOf('const handleAdd = '));
     expect(body).toContain('offerLinkForNewPlayer(uid, name, offerAfterSave)');
   });
+
+  // The screen cannot render here, so the free-only cap triggers are pinned in the source.
+  describe('saved-cap paywall is free-only', () => {
+    const src = () => fs.readFileSync(path.join(__dirname, '..', 'saved-players.tsx'), 'utf8');
+
+    it('handleAddPress sends a Pro user over the cap to the Alert, never the paywall', () => {
+      const s = src();
+      const body = s.slice(s.indexOf('const handleAddPress'), s.indexOf('// Create a distinct-named'));
+      const proBranch = body.indexOf('else if (isPro)');
+      expect(proBranch).toBeGreaterThan(-1);
+      expect(body.indexOf('Alert.alert')).toBeGreaterThan(proBranch);
+      expect(body.indexOf("setPaywallTrigger({ kind: 'savedCap' })")).toBeGreaterThan(body.indexOf('Alert.alert'));
+    });
+
+    it('the full-counter paywall tap only renders for non-Pro users', () => {
+      const s = src();
+      const at = s.indexOf("setPaywallTrigger({ kind: 'savedCap' })", s.indexOf('!isPro && !canAddMoreSavedPlayers'));
+      expect(at).toBeGreaterThan(-1);
+      expect(s.slice(at - 200, at)).toContain('onPress');
+    });
+
+    it('requirePro opens the bulk trigger only for a non-Pro user within the cap', () => {
+      const s = src();
+      expect(s).toContain("if (isPro || players.length > cap) action();");
+      expect(s).toContain("setPaywallTrigger({ kind: 'bulk' })");
+    });
+  });
 });

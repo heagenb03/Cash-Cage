@@ -10,7 +10,6 @@ jest.mock('@/services/firebaseService', () => ({
 }));
 
 import {
-  PLAYERS_PAYWALL_MESSAGE,
   PLAYER_CAP_BANNER_MAX_CHARS,
   SAVED_CAP_NOTICE_MAX_CHARS,
   playerCapBanner,
@@ -19,13 +18,6 @@ import {
   savedCapModalNotice,
   savedCapPaywallMessage,
 } from '../capCopy';
-
-describe('PLAYERS_PAYWALL_MESSAGE', () => {
-  it('names the real Pro cap and never claims unlimited', () => {
-    expect(PLAYERS_PAYWALL_MESSAGE).toContain('50');
-    expect(PLAYERS_PAYWALL_MESSAGE.toLowerCase()).not.toContain('unlimited');
-  });
-});
 
 describe('playerCapHint', () => {
   it('states the free limit when exactly at it', () => {

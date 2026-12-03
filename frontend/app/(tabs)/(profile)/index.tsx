@@ -41,7 +41,8 @@ import {
   visibleRecords,
   type SectionsExpanded,
 } from '@/utils/accountSections';
-import { FREE_HISTORY_LIMIT, visibleHistoryIds } from '@/utils/tierLimits';
+import type { PaywallTrigger } from '@/utils/paywallTrigger';
+import { visibleHistoryIds } from '@/utils/tierLimits';
 
 const DASH = '—';
 
@@ -50,7 +51,9 @@ const DASH = '—';
 // ---------------------------------------------------------------------------
 
 // What the stats sheet hands off once it has closed: the link picker or the paywall.
-type SheetHandoff = { kind: 'link'; player: SavedPlayer } | { kind: 'paywall'; message: string };
+type SheetHandoff =
+  | { kind: 'link'; player: SavedPlayer }
+  | { kind: 'paywall'; trigger: PaywallTrigger };
 
 export default function AccountScreen() {
   const router = useRouter();
@@ -147,7 +150,7 @@ export default function AccountScreen() {
   );
 
   const [showPaywall, setShowPaywall] = useState(false);
-  const [paywallMessage, setPaywallMessage] = useState<string | undefined>(undefined);
+  const [paywallTrigger, setPaywallTrigger] = useState<PaywallTrigger | undefined>(undefined);
 
   // Gate seam: the screen owns the rows, so a later gate can slice them here.
   const chartRows = useMemo(() => potRows(games, currency), [games, currency]);
@@ -157,9 +160,7 @@ export default function AccountScreen() {
       router.push({ pathname: '/played-game', params: { gameId } } as any);
       return;
     }
-    setPaywallMessage(
-      `Free accounts can open their ${FREE_HISTORY_LIMIT} most recent games. Upgrade to open every game.`,
-    );
+    setPaywallTrigger({ kind: 'history' });
     setShowPaywall(true);
   };
 
@@ -203,7 +204,7 @@ export default function AccountScreen() {
       if (t.kind === 'link') {
         openPickerRef.current(t.player);
       } else {
-        setPaywallMessage(t.message);
+        setPaywallTrigger(t.trigger);
         setShowPaywall(true);
       }
     });
@@ -304,9 +305,9 @@ export default function AccountScreen() {
             <TableRecordsBoard
               records={records.shown}
               onPressPlayer={openStatsSheet}
-              onLockedPress={(m) => {
+              onLockedPress={(trigger) => {
                 if (!tierKnown) return; // tier unknown: a paid Pro may look locked for a moment
-                setPaywallMessage(m);
+                setPaywallTrigger(trigger);
                 setShowPaywall(true);
               }}
             />
@@ -351,9 +352,9 @@ export default function AccountScreen() {
         isPro={isPro}
         isTrialing={isTrialing}
         onLinkPastGames={handleLinkPastGames}
-        onLockedPress={(m) => {
+        onLockedPress={(trigger) => {
           if (!tierKnown) return; // tier unknown: no paywall until it is known
-          handoffRef.current?.request({ kind: 'paywall', message: m }, () => setSelectedId(null));
+          handoffRef.current?.request({ kind: 'paywall', trigger }, () => setSelectedId(null));
         }}
         onDismiss={() => handoffRef.current?.onDismiss()}
       />
@@ -363,9 +364,9 @@ export default function AccountScreen() {
         visible={showPaywall}
         onClose={() => {
           setShowPaywall(false);
-          setPaywallMessage(undefined);
+          setPaywallTrigger(undefined);
         }}
-        triggerMessage={paywallMessage}
+        trigger={paywallTrigger}
       />
     </View>
   );
