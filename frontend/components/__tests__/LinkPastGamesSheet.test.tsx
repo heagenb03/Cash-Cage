@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text, TouchableOpacity } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity } from 'react-native';
 import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -9,9 +9,10 @@ jest.mock('react-native-web/dist/exports/Modal', () => ({
   __esModule: true,
   default: ({ children }: any) => children,
 }));
+let mockWindowWidth = 400;
 jest.mock('react-native-web/dist/exports/useWindowDimensions', () => ({
   __esModule: true,
-  default: () => ({ width: 400, height: 800, scale: 1, fontScale: 1 }),
+  default: () => ({ width: mockWindowWidth, height: 800, scale: 1, fontScale: 1 }),
 }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('react-native-reanimated', () => ({
@@ -259,5 +260,29 @@ describe('LinkPastGamesSheet', () => {
     expect(checked(t, 'link-group-check-sam')).toBe(false);
     expect(checked(t, 'link-group-check-mike')).toBe(true);
     expect(byId(t, 'link-entry-check-g1|p_g1')).toBeUndefined();
+  });
+});
+
+describe('wide-screen column', () => {
+  afterEach(() => {
+    mockWindowWidth = 400;
+  });
+
+  const sheetStyle = (t: ReactTestRenderer): any =>
+    StyleSheet.flatten(
+      t.root.findAll((n: any) => StyleSheet.flatten(n.props?.style)?.borderTopLeftRadius != null)[0].props.style,
+    );
+
+  it('at 1024 the sheet is a centered 640pt column', () => {
+    mockWindowWidth = 1024;
+    const style = sheetStyle(render());
+    expect(style.width).toBe(640);
+    expect(style.alignSelf).toBe('center');
+  });
+
+  it('at 400 the sheet has no width or alignSelf', () => {
+    const style = sheetStyle(render());
+    expect(style.width).toBeUndefined();
+    expect(style.alignSelf).toBeUndefined();
   });
 });

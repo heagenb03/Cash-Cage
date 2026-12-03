@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Text, View } from '@/components/Themed';
 import ModalButton from '@/components/ModalButton';
+import { CONTENT_MAX_WIDTH, contentWidth } from '@/constants/Layout';
 import Colors from '@/constants/Colors';
 import { CurrencyCode, SUPPORTED_CURRENCIES } from '@/constants/Currencies';
 import { createCurrencyFormatters } from '@/utils/currencyFormat';
@@ -103,7 +104,8 @@ export default function LinkPastGamesSheet({
   busy,
   onConfirm,
 }: LinkPastGamesSheetProps) {
-  const { height } = useWindowDimensions();
+  const { width: windowWidth, height } = useWindowDimensions();
+  const wide = windowWidth > CONTENT_MAX_WIDTH;
   const [ticked, setTicked] = useState<Set<string>>(() => initialTicked(groups, targetName));
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
 
@@ -162,7 +164,7 @@ export default function LinkPastGamesSheet({
             onPress={onClose}
             accessibilityLabel="Close link past games"
           />
-          <View style={styles.sheet}>
+          <View style={[styles.sheet, wide && { width: contentWidth(windowWidth), alignSelf: 'center' }]}>
             <View style={styles.sheetAccent} />
             <View style={styles.header}>
               <Text style={styles.title}>{`Link ${targetName}'s past games to their profile`}</Text>
