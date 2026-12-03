@@ -599,8 +599,14 @@ describe('account layout', () => {
   it('free still shows the upgrade card', async () => {
     mockAuth.isPro = false;
     mockAuth.isTrialing = false;
+    mockGame.games = [alexGame('g1', 1)];
     const r = await render();
-    expect(texts(r.toJSON())).toContain('CASH CAGE PRO');
+    const t = texts(r.toJSON());
+    expect(t).toContain('CASH CAGE PRO');
+    expect(t).toContain('Every stat from your 1 game');
+    expect(t).toContain('Higher limits, records, streaks and CSV export');
+    expect(t).not.toContain('Upgrade Now');
+    expect(t).not.toContain('Unlimited history · 50 players per game · 200 saved');
   });
 
   it('trialing still shows the trial card', async () => {
@@ -608,7 +614,29 @@ describe('account layout', () => {
     mockAuth.isTrialing = true;
     mockAuth.trialDaysRemaining = 3;
     const r = await render();
-    expect(texts(r.toJSON())).toContain('PRO TRIAL');
+    const t = texts(r.toJSON());
+    expect(t).toContain('PRO TRIAL');
+    expect(t).toContain('3 days left');
+    expect(t).toContain('Keep every stat and the higher limits');
+    expect(t).not.toContain('Upgrade to keep Pro');
+  });
+
+  it('card tap opens the general paywall', async () => {
+    mockAuth.isPro = false;
+    mockAuth.isTrialing = false;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    const { TouchableOpacity } = require('react-native');
+    const card = r.root
+      .findAllByType(TouchableOpacity)
+      .find((n: any) => String(n.props.accessibilityLabel ?? '').startsWith('Cash Cage Pro, '))!;
+    expect(card).toBeDefined();
+    await act(async () => {
+      card.props.onPress();
+    });
+    const p = mockPaywallProps[mockPaywallProps.length - 1];
+    expect(p.visible).toBe(true);
+    expect(p.trigger).toBeUndefined();
   });
 });
 

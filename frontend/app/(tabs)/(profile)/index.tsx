@@ -1,16 +1,15 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Platform, StyleSheet, ScrollView, TouchableOpacity, useWindowDimensions } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Platform, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
-import Button from '@/components/Button';
+import UpgradeCard from '@/components/UpgradeCard';
 import { StatTileGrid } from '@/components/StatTile';
 import { CONTENT_MAX_WIDTH, contentWidth } from '@/constants/Layout';
 import PaywallModal from '@/components/PaywallModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrency } from '@/contexts/CurrencyContext';
-import { getTrialLabel } from '@/utils/trialUtils';
+import { freeUpgradeCopy, trialUpgradeCopy } from '@/utils/upgradeCardCopy';
 import { useGame } from '@/contexts/GameContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { profileGamesReady } from '@/utils/profileReady';
@@ -138,7 +137,12 @@ export default function AccountScreen() {
   const ready = readyNow || (uid !== undefined && readyUidRef.current === uid);
 
   const host = useMemo(() => hostStats(games, currency), [games, currency]);
-  const hasAccountGames = useMemo(() => countedGames(games, currency).length > 0, [games, currency]);
+  const countedCount = useMemo(() => countedGames(games, currency).length, [games, currency]);
+  const hasAccountGames = countedCount > 0;
+  const upgradeCopy = useMemo(
+    () => (isTrialing ? trialUpgradeCopy(trialDaysRemaining) : freeUpgradeCopy(countedCount)),
+    [isTrialing, trialDaysRemaining, countedCount],
+  );
   const skipped = useMemo(() => skippedByCurrency(games, currency), [games, currency]);
   const view = useMemo(
     () => tableView(games, savedPlayers, currency),
@@ -236,39 +240,16 @@ export default function AccountScreen() {
           onSettingsPress={() => router.push('/(tabs)/(profile)/settings' as any)}
         />
 
-        {/* Membership card — free */}
-        {isFree && (
-          <View style={styles.membershipCardUpgrade}>
-            <View style={styles.membershipHeader}>
-              <Ionicons name="star" size={20} color="#B072BB" style={styles.membershipIcon} />
-              <Text style={styles.membershipTitle}>CASH CAGE PRO</Text>
-            </View>
-            <Text style={styles.membershipFeatures}>
-              Unlimited history · 50 players per game · 200 saved
-            </Text>
-            <Button
-              title="Upgrade Now"
-              variant="primary"
-              fullWidth={true}
-              onPress={() => setShowPaywall(true)}
-              accessibilityLabel="Upgrade to Cash Cage Pro"
-              accessibilityHint="Opens the subscription paywall"
-            />
-          </View>
-        )}
-
-        {/* Membership card — active trial */}
-        {isTrialing && (
-          <View style={styles.membershipCardTrial}>
-            <View style={styles.membershipHeader}>
-              <Ionicons name="star" size={16} color="#B072BB" />
-              <Text style={styles.membershipBadgeText}>PRO TRIAL</Text>
-            </View>
-            <Text style={styles.membershipCountdown}>{getTrialLabel(trialDaysRemaining)}</Text>
-            <TouchableOpacity onPress={() => setShowPaywall(true)} activeOpacity={0.7}>
-              <Text style={styles.membershipLink}>Upgrade to keep Pro</Text>
-            </TouchableOpacity>
-          </View>
+        {/* Upgrade card: free and trial */}
+        {(isFree || isTrialing) && (
+          <UpgradeCard
+            copy={upgradeCopy}
+            onPress={() => {
+              setPaywallTrigger(undefined);
+              setShowPaywall(true);
+            }}
+            style={{ marginBottom: 20 }}
+          />
         )}
 
         {ready && chartRows.length > 0 ? (
@@ -387,70 +368,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     padding: 20,
     paddingBottom: 40,
-  },
-
-  // Membership cards (unified radius 12, #1A1A1A, purple border)
-  membershipCardUpgrade: {
-    backgroundColor: '#1A1A1A',
-    borderRadius: 12,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: 'rgba(176,114,187,0.4)',
-    marginBottom: 20,
-  },
-  membershipCardTrial: {
-    backgroundColor: '#1A1A1A',
-    borderRadius: 12,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(176,114,187,0.3)',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 20,
-  },
-  membershipHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 10,
-    backgroundColor: 'transparent',
-  },
-  membershipIcon: {
-    marginRight: 8,
-  },
-  membershipTitle: {
-    fontSize: 16,
-    fontWeight: 'bold',
-    color: '#B072BB',
-    letterSpacing: 2,
-    backgroundColor: 'transparent',
-  },
-  membershipBadgeText: {
-    fontSize: 12,
-    fontWeight: 'bold',
-    color: '#B072BB',
-    letterSpacing: 2,
-    backgroundColor: 'transparent',
-  },
-  membershipFeatures: {
-    fontSize: 12,
-    color: 'rgba(255,255,255,0.5)',
-    textAlign: 'center',
-    marginBottom: 16,
-    lineHeight: 18,
-    backgroundColor: 'transparent',
-  },
-  membershipCountdown: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: 'rgba(255,255,255,0.6)',
-    backgroundColor: 'transparent',
-  },
-  membershipLink: {
-    fontSize: 12,
-    color: '#B072BB',
-    textDecorationLine: 'underline',
-    backgroundColor: 'transparent',
   },
 
   chartWrap: { marginBottom: 20, backgroundColor: 'transparent' },
