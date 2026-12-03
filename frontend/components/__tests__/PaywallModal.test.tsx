@@ -18,9 +18,10 @@ jest.mock('@/services/firebaseService', () => ({
 }));
 jest.mock('@/services/revenueCatService', () => ({
   getOfferings: jest.fn(() => new Promise(() => {})),
-  purchasePackage: jest.fn(),
+  purchasePackage: jest.fn(() => Promise.resolve(null)),
   restorePurchases: jest.fn(),
 }));
+import { getOfferings, purchasePackage } from '@/services/revenueCatService';
 jest.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { uid: 'u1' },
@@ -57,4 +58,25 @@ it('keeps the last shown label and headline while closing', () => {
   });
   expect(texts(r.root)).toContain('Export your games');
   expect(texts(r.root)).not.toContain('Cash Cage Pro');
+});
+
+it('selects a plan that has a package when annual is missing, and Get Pro purchases it', async () => {
+  const monthly = {
+    packageType: 'MONTHLY',
+    product: { identifier: 'pro_monthly', priceString: '$1.99', price: 1.99, currencyCode: 'USD', pricePerMonthString: '$1.99' },
+  };
+  (getOfferings as jest.Mock).mockResolvedValueOnce({ current: { availablePackages: [monthly] } });
+  let r!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    r = TestRenderer.create(<PaywallModal visible onClose={() => {}} />);
+  });
+  const radios = r.root.findAll((n: any) => n.props.accessibilityRole === 'radio' && typeof n.props.onPress === 'function' && typeof n.type !== 'string');
+  expect(radios.length).toBeGreaterThan(0);
+  expect(r.root.findAll((n: any) => n.props.testID === 'plan-annual').length).toBe(0);
+  expect(radios[0].props.accessibilityState.checked).toBe(true);
+  const cta = r.root.findAll((n: any) => (n.props.testID === 'get-pro') && typeof n.props.onPress === 'function')[0];
+  await act(async () => {
+    cta.props.onPress();
+  });
+  expect(purchasePackage).toHaveBeenCalledWith(monthly);
 });

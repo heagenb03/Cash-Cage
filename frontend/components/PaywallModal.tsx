@@ -150,7 +150,13 @@ export default function PaywallModal({ visible, onClose, trigger }: PaywallModal
     };
   }, [visible, attempt]);
 
-  const selectedPackage = offerings[selectedPeriod];
+  // The chosen plan may have no package (e.g. only monthly offered): fall back so a
+  // plan with a package is always selected once offerings are ready.
+  const effectiveSelected: PlanKey =
+    offeringsState === 'ready' && !offerings[selectedPeriod]
+      ? (['annual', 'monthly', 'lifetime'] as PlanKey[]).find((k) => offerings[k]) ?? selectedPeriod
+      : selectedPeriod;
+  const selectedPackage = offerings[effectiveSelected];
 
   const handlePurchase = useCallback(async () => {
     if (!selectedPackage) {
@@ -224,7 +230,7 @@ export default function PaywallModal({ visible, onClose, trigger }: PaywallModal
               plans={plans}
               limits={LIMITS}
               offeringsState={offeringsState}
-              selected={selectedPeriod}
+              selected={effectiveSelected}
               onSelect={setSelectedPeriod}
               onPurchase={handlePurchase}
               onRetry={() => setAttempt((n) => n + 1)}

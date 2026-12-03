@@ -417,8 +417,8 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     backgroundColor: 'transparent',
   },
-  colFree: { width: 72, alignItems: 'center', justifyContent: 'center' },
-  colPro: { width: 56, alignItems: 'center', justifyContent: 'center' },
+  colFree: { width: 72, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  colPro: { width: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -504,6 +504,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
+    backgroundColor: 'transparent',
   },
   radioSelected: { borderColor: Colors.dark.purp },
   radioDot: {
