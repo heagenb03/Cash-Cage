@@ -18,7 +18,7 @@ export default {
     text: '#EBEBEB',
     background: darkBg,
     tint: tintColorDark,
-    tabIconDefault: '#666',
+    tabIconDefault: '#858585',
     tabIconSelected: purpPrimary,
     card: cardBg,
     border: '#2A2A2A',

@@ -45,3 +45,20 @@ describe('grey text tokens', () => {
     expect(Colors.dark.textSecondary).toBe('rgba(255,255,255,0.7)');
   });
 });
+
+/** WCAG contrast of two opaque hex colours. */
+function hexRatio(fgHex: string, bgHex: string): number {
+  const l1 = luminance(hexChannels(fgHex));
+  const l2 = luminance(hexChannels(bgHex));
+  return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+}
+
+describe('tab bar', () => {
+  test('inactive tab grey is pinned', () => {
+    expect(Colors.dark.tabIconDefault).toBe('#858585');
+  });
+
+  test('inactive tab grey is >= 4.5:1 on the #0A0A0A tab bar', () => {
+    expect(hexRatio(Colors.dark.tabIconDefault, '#0A0A0A')).toBeGreaterThanOrEqual(4.5);
+  });
+});
