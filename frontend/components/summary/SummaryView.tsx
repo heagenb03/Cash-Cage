@@ -20,7 +20,7 @@ import { PreferredPayment } from '@/types/game';
 import { SummaryListItem } from '@/utils/summaryListData';
 import BalanceCard from './BalanceCard';
 import BankerPayoutRow from './BankerPayoutRow';
-import SettlementCard from './SettlementCard';
+import SettlementCard, { SampleSettlementPay } from './SettlementCard';
 import SummaryEmptyState from './SummaryEmptyState';
 import SummaryHudHeader from './SummaryHudHeader';
 import { summaryStyles as styles } from './summaryStyles';
@@ -32,6 +32,8 @@ export interface SummaryItemDeps {
   formatAmountCompact: (value: number) => string;
   paymentByName: Map<string, PreferredPayment>;
   reduceMotion: boolean;
+  /** Sample game only: settlement cards start expanded and Pay calls this. */
+  onSamplePay?: SampleSettlementPay;
 }
 
 export interface SummaryViewProps extends SummaryItemDeps {
@@ -53,7 +55,7 @@ export interface SummaryViewProps extends SummaryItemDeps {
  */
 export function renderSummaryItem(
   item: SummaryListItem,
-  { formatAmount, formatAmountCompact, paymentByName, reduceMotion }: SummaryItemDeps,
+  { formatAmount, formatAmountCompact, paymentByName, reduceMotion, onSamplePay }: SummaryItemDeps,
 ) {
   switch (item.type) {
     case 'empty':
@@ -82,6 +84,7 @@ export function renderSummaryItem(
           recipientPayment={paymentByName.get(item.grouped.recipient)}
           reduceMotion={reduceMotion}
           formatAmount={formatAmount}
+          onSamplePay={onSamplePay}
         />
       );
     case 'sectionHeader':
@@ -111,6 +114,7 @@ export default function SummaryView({
   formatAmountCompact,
   paymentByName,
   reduceMotion,
+  onSamplePay,
   ListHeaderComponent,
 }: SummaryViewProps) {
   const keyExtractor = useCallback((item: SummaryListItem) => item.key, []);
@@ -120,8 +124,8 @@ export default function SummaryView({
   // the old currency — silently, with no error.
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<SummaryListItem>) =>
-      renderSummaryItem(item, { formatAmount, formatAmountCompact, paymentByName, reduceMotion }),
-    [paymentByName, reduceMotion, formatAmount, formatAmountCompact],
+      renderSummaryItem(item, { formatAmount, formatAmountCompact, paymentByName, reduceMotion, onSamplePay }),
+    [paymentByName, reduceMotion, onSamplePay, formatAmount, formatAmountCompact],
   );
 
   return (

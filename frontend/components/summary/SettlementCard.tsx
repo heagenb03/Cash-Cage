@@ -19,7 +19,7 @@ import { runOnJS } from 'react-native-reanimated';
 import * as Clipboard from 'expo-clipboard';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
-import { PreferredPayment } from '@/types/game';
+import { PaymentMethod, PreferredPayment } from '@/types/game';
 import { getPaymentMethodMeta } from '@/constants/PaymentMethods';
 import { buildPaymentUri, formatHandleForDisplay } from '@/utils/paymentLinks';
 import { GroupedSettlement, sortPaymentsByAmount } from '@/utils/settlementUtils';
@@ -31,18 +31,28 @@ export interface SettlementCardProps {
   reduceMotion: boolean;
   recipientPayment?: PreferredPayment;
   formatAmount: (value: number) => string;
+  /**
+   * Sample mode (the read-only sample game). The card starts expanded, Pay calls this
+   * instead of opening a payment app, and the handle badge is plain text (no copy).
+   * Unset = the normal card.
+   */
+  onSamplePay?: SampleSettlementPay;
 }
+
+export type SampleSettlementPay = (recipient: string, amount: number, method: PaymentMethod) => void;
 
 export default function SettlementCard({
   groupedSettlement,
   reduceMotion,
   recipientPayment,
   formatAmount,
+  onSamplePay,
 }: SettlementCardProps) {
-  const [isExpanded, setIsExpanded] = useState(false);
+  const isSample = !!onSamplePay;
+  const [isExpanded, setIsExpanded] = useState(isSample);
   const [copied, setCopied] = useState(false);
   const scaleAnim = useRef(new Animated.Value(1)).current;
-  const opacityAnim = useRef(new Animated.Value(0)).current;
+  const opacityAnim = useRef(new Animated.Value(isSample ? 1 : 0)).current;
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const hasHandle = !!recipientPayment?.handle?.trim();
@@ -133,14 +143,18 @@ export default function SettlementCard({
       });
     // A tap on the badge must copy, not toggle: the card tap only activates
     // once the badge tap has failed (i.e. the touch wasn't on the badge).
-    return hasHandle ? tap.requireExternalGestureToFail(badgeTapGesture) : tap;
-  }, [animateScaleDown, animateScaleUp, handleToggle, hasHandle, badgeTapGesture]);
+    return hasHandle && !isSample ? tap.requireExternalGestureToFail(badgeTapGesture) : tap;
+  }, [animateScaleDown, animateScaleUp, handleToggle, hasHandle, isSample, badgeTapGesture]);
 
   const handlePay = useCallback((amount: number) => {
     if (!recipientPayment) return;
+    if (onSamplePay) {
+      onSamplePay(groupedSettlement.recipient, amount, recipientPayment.method);
+      return;
+    }
     const uri = buildPaymentUri(recipientPayment.method, recipientPayment.handle, amount, '');
     if (uri) Linking.openURL(uri).catch(() => {});
-  }, [recipientPayment]);
+  }, [recipientPayment, onSamplePay, groupedSettlement.recipient]);
 
   return (
     <Animated.View
@@ -163,7 +177,12 @@ export default function SettlementCard({
               >
                 <Text style={styles.recipientName}>{groupedSettlement.recipient}</Text>
               </View>
-              {recipientPayment && hasHandle && (
+              {recipientPayment && hasHandle && isSample && (
+                <Text style={styles.payeeBadge} numberOfLines={1}>
+                  {`${methodLabel} · ${displayHandle}`}
+                </Text>
+              )}
+              {recipientPayment && hasHandle && !isSample && (
                 <GestureDetector gesture={badgeTapGesture}>
                   <View
                     accessible={true}

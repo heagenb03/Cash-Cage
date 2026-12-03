@@ -13,17 +13,27 @@
  * gestures themselves are device-QA items.
  */
 import React from 'react';
+import { Linking } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
 
+// The card tap is the one built with maxDistance; its onFinalize is kept so a test can tap the card.
+const mockCardTap: { finalize: ((e: unknown, success: boolean) => void) | null } = { finalize: null };
 jest.mock('react-native-gesture-handler', () => {
   const build = () => {
     const g: Record<string, any> = {};
+    let isCard = false;
     [
-      'maxDuration', 'maxDistance', 'hitSlop', 'enabled',
-      'onBegin', 'onEnd', 'onFinalize', 'requireExternalGestureToFail',
+      'maxDuration', 'hitSlop', 'enabled',
+      'onBegin', 'onEnd', 'requireExternalGestureToFail',
     ].forEach((m) => { g[m] = () => g; });
+    g.maxDistance = () => { isCard = true; return g; };
+    g.onFinalize = (fn: (e: unknown, success: boolean) => void) => {
+      if (isCard) mockCardTap.finalize = fn;
+      return g;
+    };
     return g;
   };
   return {
@@ -41,6 +51,7 @@ import SettlementCard from '@/components/summary/SettlementCard';
 import SummaryEmptyState from '@/components/summary/SummaryEmptyState';
 import SummaryHudHeader from '@/components/summary/SummaryHudHeader';
 import { GroupedSettlement } from '@/utils/settlementUtils';
+import { buildPaymentUri } from '@/utils/paymentLinks';
 import { PlayerBalance, PreferredPayment } from '@/types/game';
 
 /** Every rendered string, in document order. */
@@ -214,6 +225,68 @@ describe('SettlementCard', () => {
       <SettlementCard groupedSettlement={group()} reduceMotion={false} formatAmount={usd} />
     );
     expect(a11yLabels(json)).toContain('Ada receives $70.00. Expand payment details.');
+  });
+});
+
+describe('SettlementCard sample mode', () => {
+  const venmo: PreferredPayment = { method: 'venmo', handle: 'ada-l' };
+  const sampleGroup = group({ recipient: 'Alex', totalAmount: 100, payments: [{ from: 'Sam', amount: 100 }] });
+
+  const mount = (props: Partial<React.ComponentProps<typeof SettlementCard>>) => {
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = TestRenderer.create(
+        <SettlementCard
+          groupedSettlement={sampleGroup}
+          reduceMotion={false}
+          recipientPayment={venmo}
+          formatAmount={usd}
+          {...props}
+        />
+      );
+    });
+    return tree;
+  };
+  const pressPay = (tree: ReactTestRenderer) => {
+    const pay = tree.root.findAll((n) => typeof n.props.onPress === 'function' && texts(n).includes('Pay'))[0];
+    act(() => { pay.props.onPress(); });
+  };
+
+  beforeEach(() => {
+    jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    (Clipboard.setStringAsync as jest.Mock).mockClear();
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it('sample card starts expanded with Pay buttons', () => {
+    const t = texts(mount({ onSamplePay: jest.fn() }).toJSON());
+    expect(t).toContain('Sam');
+    expect(t).toContain('Pay');
+  });
+
+  it('sample Pay calls onSamplePay, not Linking', () => {
+    const onSamplePay = jest.fn();
+    const tree = mount({ onSamplePay });
+    pressPay(tree);
+    expect(onSamplePay).toHaveBeenCalledWith('Alex', 100, 'venmo');
+    expect(Linking.openURL).not.toHaveBeenCalled();
+  });
+
+  it('sample handle badge is not tappable and copies nothing', () => {
+    const json = mount({ onSamplePay: jest.fn() }).toJSON();
+    expect(texts(json).join(' ')).toContain('ada-l');
+    expect(a11yLabels(json).some((l) => l.startsWith('Copy '))).toBe(false);
+    expect(Clipboard.setStringAsync).not.toHaveBeenCalled();
+  });
+
+  it('default card unchanged: collapsed, Pay opens the payment app', () => {
+    const tree = mount({});
+    expect(texts(tree.toJSON())).not.toContain('Pay');
+    expect(a11yLabels(tree.toJSON()).some((l) => l.startsWith('Copy '))).toBe(true);
+    act(() => { mockCardTap.finalize!({}, true); });
+    expect(texts(tree.toJSON())).toContain('Pay');
+    pressPay(tree);
+    expect(Linking.openURL).toHaveBeenCalledWith(buildPaymentUri('venmo', 'ada-l', 100, ''));
   });
 });
 
