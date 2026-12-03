@@ -3,7 +3,7 @@ import { Text, View } from '@/components/Themed';
 import { useGame } from '@/contexts/GameContext';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import GameCard from '@/components/GameCard';
 import Button from '@/components/Button';
 import ModalButton from '@/components/ModalButton';
@@ -20,6 +20,8 @@ import Colors from '@/constants/Colors';
 import UpgradeCard from '@/components/UpgradeCard';
 import { hiddenGamesCopy, trialUpgradeCopy } from '@/utils/upgradeCardCopy';
 import { useFirstGamePending } from '@/hooks/useFirstGamePending';
+import { leftoverLabel, oldLeftoverGames } from '@/utils/leftoverGames';
+import { dismissLeftover, isLeftoverDismissed } from '@/services/leftoverDismissal';
 
 function HudSectionHeader({ label }: { label: string }) {
   return (
@@ -61,12 +63,13 @@ type ListItem =
   | { type: 'header'; label: string; key: string }
   | { type: 'monthHeader'; label: string; key: string }
   | { type: 'empty'; label: string; key: string }
+  | { type: 'leftover'; count: number; key: string }
   | { type: 'game'; game: Game; isCompleted: boolean; entryIndex: number; key: string }
   | { type: 'upgrade'; hiddenCount: number; key: string };
 
 export default function HomeScreen() {
   const { games, setActiveGame, deleteGame, createGame } = useGame();
-  const { isPro, isTrialing, trialDaysRemaining } = useAuth();
+  const { isPro, isTrialing, trialDaysRemaining, user } = useAuth();
   const router = useRouter();
   const firstGamePending = useFirstGamePending();
 
@@ -76,6 +79,32 @@ export default function HomeScreen() {
   const [showPaywall, setShowPaywall] = useState(false);
   const [paywallTrigger, setPaywallTrigger] = useState<PaywallTrigger | undefined>(undefined);
   const [trialBannerDismissed, setTrialBannerDismissed] = useState(false);
+
+  // Leftover-games line. null = dismissal not read yet for this uid, so the line stays hidden
+  // (a dismissed user never sees it flash on a cold start). Reset during render on uid change.
+  const uid = user?.uid ?? null;
+  const [leftoverUid, setLeftoverUid] = useState(uid);
+  const [leftoverDismissed, setLeftoverDismissed] = useState<boolean | null>(null);
+  if (leftoverUid !== uid) {
+    setLeftoverUid(uid);
+    setLeftoverDismissed(null);
+  }
+  // The list is captured when the modal opens and kept while it slides out, so names never blank.
+  const [leftoverModal, setLeftoverModal] = useState<{ visible: boolean; games: { id: string; name: string }[] }>({
+    visible: false,
+    games: [],
+  });
+
+  useEffect(() => {
+    if (!uid) return;
+    let cancelled = false;
+    isLeftoverDismissed(uid).then((dismissed) => {
+      if (!cancelled) setLeftoverDismissed(dismissed);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [uid]);
 
   const showTrialBanner = isTrialing && trialDaysRemaining <= 2 && !trialBannerDismissed;
 
@@ -88,9 +117,14 @@ export default function HomeScreen() {
 
     const items: ListItem[] = [];
     let entryIndex = 0;
+    const leftoverCount =
+      firstGamePending && leftoverDismissed === false ? oldLeftoverGames(games, new Date()).length : 0;
 
     // Active section
     items.push({ type: 'header', label: 'Active', key: 'header-active' });
+    if (leftoverCount > 0) {
+      items.push({ type: 'leftover', count: leftoverCount, key: 'leftover' });
+    }
     if (activeGames.length === 0) {
       items.push({ type: 'empty', label: 'Active', key: 'empty-active' });
     } else {
@@ -118,7 +152,7 @@ export default function HomeScreen() {
     }
 
     return items;
-  }, [games, isPro]);
+  }, [games, isPro, firstGamePending, leftoverDismissed]);
 
   const handleGamePress = useCallback(async (gameId: string, isCompleted: boolean) => {
     await setActiveGame(gameId);
@@ -157,6 +191,34 @@ export default function HomeScreen() {
     }
   }, [createGame, router]);
 
+  const openLeftoverConfirm = useCallback(() => {
+    setLeftoverModal({
+      visible: true,
+      games: oldLeftoverGames(games, new Date()).map((g) => ({ id: g.id, name: g.name })),
+    });
+  }, [games]);
+
+  const closeLeftoverConfirm = useCallback(() => {
+    setLeftoverModal((m) => ({ ...m, visible: false }));
+  }, []);
+
+  const handleClearLeftover = useCallback(async () => {
+    try {
+      for (const g of leftoverModal.games) {
+        await deleteGame(g.id);
+      }
+      closeLeftoverConfirm();
+    } catch (error) {
+      Alert.alert('Error', 'Failed to delete games. Please try again.');
+      console.error('Error deleting leftover games:', error);
+    }
+  }, [leftoverModal.games, deleteGame, closeLeftoverConfirm]);
+
+  const handleDismissLeftover = useCallback(() => {
+    setLeftoverDismissed(true);
+    if (uid) void dismissLeftover(uid);
+  }, [uid]);
+
   const openSample = useCallback(() => {
     router.push('/sample-game?from=home' as any);
   }, [router]);
@@ -173,6 +235,29 @@ export default function HomeScreen() {
             label={item.label}
             onSamplePress={item.label === 'Active' && firstGamePending ? openSample : undefined}
           />
+        );
+      case 'leftover':
+        return (
+          <View style={styles.leftoverRow}>
+            <Text style={styles.leftoverText}>From trying it out?</Text>
+            <TouchableOpacity
+              onPress={openLeftoverConfirm}
+              accessibilityRole="button"
+              accessibilityLabel={leftoverLabel(item.count)}
+              hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+            >
+              <Text style={styles.leftoverLink}>{leftoverLabel(item.count)}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.leftoverClose}
+              onPress={handleDismissLeftover}
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss"
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            >
+              <Ionicons name="close" size={18} color={Colors.dark.textMuted} />
+            </TouchableOpacity>
+          </View>
         );
       case 'game':
         return (
@@ -197,7 +282,7 @@ export default function HomeScreen() {
           />
         );
     }
-  }, [handleGamePress, confirmDeleteGame, reduceMotionEnabled, firstGamePending, openSample]);
+  }, [handleGamePress, confirmDeleteGame, reduceMotionEnabled, firstGamePending, openSample, openLeftoverConfirm, handleDismissLeftover]);
 
   const keyExtractor = useCallback((item: ListItem) => item.key, []);
 
@@ -244,6 +329,33 @@ export default function HomeScreen() {
         }}
         trigger={paywallTrigger}
       />
+
+      {/* Leftover games confirm */}
+      <AppModal
+        visible={leftoverModal.visible}
+        onClose={closeLeftoverConfirm}
+        dismissOnBackdrop={false}
+        contentStyle={appModalStyles.centeredContent}
+      >
+        <Ionicons name="warning" size={48} color="#C04657" style={styles.warningIcon} />
+        <Text style={appModalStyles.title}>
+          {leftoverModal.games.length === 1
+            ? 'Delete 1 old game?'
+            : `Delete ${leftoverModal.games.length} old games?`}
+        </Text>
+        <View style={styles.leftoverNames}>
+          {leftoverModal.games.map((g) => (
+            <Text key={g.id} style={styles.leftoverName} numberOfLines={1}>
+              {g.name}
+            </Text>
+          ))}
+        </View>
+        <Text style={styles.deleteWarningText}>This can't be undone.</Text>
+        <View style={styles.modalButtons}>
+          <ModalButton variant="cancel" title="Cancel" onPress={closeLeftoverConfirm} />
+          <ModalButton variant="destructive" title="Delete" onPress={handleClearLeftover} />
+        </View>
+      </AppModal>
 
       {/* Delete Confirmation Modal */}
       <AppModal
@@ -309,6 +421,42 @@ const styles = StyleSheet.create({
     color: '#B072BB',
     textTransform: 'uppercase',
     letterSpacing: 3,
+  },
+  // Leftover line
+  leftoverRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 12,
+    backgroundColor: 'transparent',
+  },
+  leftoverText: {
+    fontSize: 13,
+    color: Colors.dark.textMuted,
+    backgroundColor: 'transparent',
+  },
+  leftoverLink: {
+    fontSize: 13,
+    fontWeight: 'bold',
+    color: '#B072BB',
+    backgroundColor: 'transparent',
+  },
+  leftoverClose: {
+    marginLeft: 'auto',
+    backgroundColor: 'transparent',
+  },
+  leftoverNames: {
+    alignSelf: 'stretch',
+    marginBottom: 12,
+    backgroundColor: 'transparent',
+  },
+  leftoverName: {
+    fontSize: 15,
+    fontWeight: 'bold',
+    color: Colors.dark.textPrimary,
+    textAlign: 'center',
+    lineHeight: 22,
+    backgroundColor: 'transparent',
   },
   // Empty state
   emptyState: {

@@ -25,7 +25,7 @@ beforeEach(async () => {
 describe('accountKeysFor', () => {
   it('builds <base>:<uid> for every base', () => {
     const keys = accountKeysFor('u1');
-    expect(keys).toHaveLength(10);
+    expect(keys).toHaveLength(11);
     expect(keys).toEqual(ACCOUNT_KEY_BASES.map((b) => `${b}:u1`));
     expect(keys).toEqual(
       expect.arrayContaining([
@@ -34,6 +34,7 @@ describe('accountKeysFor', () => {
         'saved_player_tombstones:u1',
         '@cashcage:lastOfferedShare:u1',
         'cc.currency:u1',
+        'cc.leftoverDismissed:u1',
       ]),
     );
   });
@@ -104,6 +105,7 @@ describe('every per-uid key base in the services is listed', () => {
     'services/tierCache.ts',
     'services/savedPlayersService.ts',
     'utils/clipboardHandoff.ts',
+    'services/leftoverDismissal.ts',
   ];
 
   function basesIn(src: string): string[] {
@@ -171,6 +173,7 @@ describe('every per-uid key base in the services is listed', () => {
         'saved_player_names',
         'saved_player_tombstones',
         '@cashcage:lastOfferedShare',
+        'cc.leftoverDismissed',
       ]),
     );
   });
