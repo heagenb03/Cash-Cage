@@ -3,7 +3,7 @@ import { Text, View } from '@/components/Themed';
 import { useGame } from '@/contexts/GameContext';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import GameCard from '@/components/GameCard';
 import Button from '@/components/Button';
 import ModalButton from '@/components/ModalButton';
@@ -20,7 +20,7 @@ import Colors from '@/constants/Colors';
 import UpgradeCard from '@/components/UpgradeCard';
 import { hiddenGamesCopy, trialUpgradeCopy } from '@/utils/upgradeCardCopy';
 import { useFirstGamePending } from '@/hooks/useFirstGamePending';
-import { leftoverLabel, oldLeftoverGames } from '@/utils/leftoverGames';
+import { idsStillLeftover, leftoverLabel, oldLeftoverGames } from '@/utils/leftoverGames';
 import { dismissLeftover, isLeftoverDismissed } from '@/services/leftoverDismissal';
 
 function HudSectionHeader({ label }: { label: string }) {
@@ -202,17 +202,27 @@ export default function HomeScreen() {
     setLeftoverModal((m) => ({ ...m, visible: false }));
   }, []);
 
+  const clearingLeftover = useRef(false);
   const handleClearLeftover = useCallback(async () => {
+    if (clearingLeftover.current) return;
+    clearingLeftover.current = true;
     try {
-      for (const g of leftoverModal.games) {
-        await deleteGame(g.id);
+      // The captured list is for display only. Re-check against live games so a game that gained
+      // a cash-out (or closed the first-game gate) while the modal was open is never deleted.
+      const ids = firstGamePending
+        ? idsStillLeftover(leftoverModal.games.map((g) => g.id), games, new Date())
+        : [];
+      for (const id of ids) {
+        await deleteGame(id);
       }
       closeLeftoverConfirm();
     } catch (error) {
       Alert.alert('Error', 'Failed to delete games. Please try again.');
       console.error('Error deleting leftover games:', error);
+    } finally {
+      clearingLeftover.current = false;
     }
-  }, [leftoverModal.games, deleteGame, closeLeftoverConfirm]);
+  }, [leftoverModal.games, games, firstGamePending, deleteGame, closeLeftoverConfirm]);
 
   const handleDismissLeftover = useCallback(() => {
     setLeftoverDismissed(true);

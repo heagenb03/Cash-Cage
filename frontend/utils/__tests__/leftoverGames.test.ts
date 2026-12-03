@@ -1,4 +1,4 @@
-import { LEFTOVER_AGE_MS, lastActivity, leftoverLabel, oldLeftoverGames } from '@/utils/leftoverGames';
+import { LEFTOVER_AGE_MS, idsStillLeftover, lastActivity, leftoverLabel, oldLeftoverGames } from '@/utils/leftoverGames';
 import type { Game, Transaction } from '@/types/game';
 
 const NOW = new Date('2026-12-03T12:00:00Z');
@@ -79,5 +79,30 @@ describe('leftoverLabel', () => {
   it('pluralises', () => {
     expect(leftoverLabel(1)).toBe('Clear 1 old game');
     expect(leftoverLabel(2)).toBe('Clear 2 old games');
+  });
+});
+
+describe('idsStillLeftover', () => {
+  it('keeps only captured ids that are still leftovers now', () => {
+    const games = [game('a', 72), game('b', 72), game('c', 72)];
+    expect(idsStillLeftover(['a', 'b', 'c'], games, NOW)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('drops a game that gained a cash-out since capture', () => {
+    const games = [game('a', 72), game('b', 72, { transactions: [tx('cashout', 1)] })];
+    expect(idsStillLeftover(['a', 'b'], games, NOW)).toEqual(['a']);
+  });
+
+  it('drops a game touched recently, completed, or already gone', () => {
+    const games = [game('a', 72, { transactions: [tx('buyin', 2)] }), game('b', 72, { status: 'completed' })];
+    expect(idsStillLeftover(['a', 'b', 'gone'], games, NOW)).toEqual([]);
+  });
+
+  it('never adds a leftover that was not captured', () => {
+    expect(idsStillLeftover(['a'], [game('a', 72), game('b', 72)], NOW)).toEqual(['a']);
+  });
+
+  it('returns nothing for nothing captured', () => {
+    expect(idsStillLeftover([], [game('a', 72)], NOW)).toEqual([]);
   });
 });

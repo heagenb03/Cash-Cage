@@ -99,12 +99,13 @@ export default function SampleGameScreen() {
 
   const starting = useRef(false);
   const handleStart = useCallback(async () => {
+    if (starting.current) return;
+    starting.current = true;
     if (!fromHome) {
+      // Back to the game it was opened from; the guard stops a double tap popping two screens.
       router.back();
       return;
     }
-    if (starting.current) return;
-    starting.current = true;
     try {
       await createGame('Untitled Game');
       // Pop the sample first so Home is the screen under the new game: back from

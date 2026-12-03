@@ -30,3 +30,12 @@ export function oldLeftoverGames(games: readonly Game[], now: Date): Game[] {
 export function leftoverLabel(count: number): string {
   return count === 1 ? 'Clear 1 old game' : `Clear ${count} old games`;
 }
+
+/**
+ * Delete-time re-check: of the ids captured when the confirm opened, those that
+ * are still leftovers now (a cash-out or fresh activity since then drops one).
+ */
+export function idsStillLeftover(capturedIds: readonly string[], games: readonly Game[], now: Date): string[] {
+  const current = new Set(oldLeftoverGames(games, now).map((g) => g.id));
+  return capturedIds.filter((id) => current.has(id));
+}
