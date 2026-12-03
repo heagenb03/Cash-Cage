@@ -21,7 +21,8 @@ jest.mock('@/services/revenueCatService', () => ({
   purchasePackage: jest.fn(() => Promise.resolve(null)),
   restorePurchases: jest.fn(),
 }));
-import { getOfferings, purchasePackage } from '@/services/revenueCatService';
+import { getOfferings, purchasePackage, restorePurchases } from '@/services/revenueCatService';
+import { setProSince, setProTrigger } from '@/services/firebaseService';
 jest.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { uid: 'u1' },
@@ -30,10 +31,16 @@ jest.mock('@/contexts/AuthContext', () => ({
     trialExpired: true,
   }),
 }));
-jest.mock('@/contexts/GameContext', () => ({ useGame: () => ({ games: [] }) }));
+let mockGames: any[] = [];
+jest.mock('@/contexts/GameContext', () => ({ useGame: () => ({ games: mockGames }) }));
 jest.mock('@/contexts/CurrencyContext', () => ({ useCurrency: () => ({ currency: 'USD' }) }));
 
 import PaywallModal from '@/components/PaywallModal';
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockGames = [];
+});
 
 function texts(root: ReactTestInstance): string[] {
   const out: string[] = [];
@@ -79,4 +86,116 @@ it('selects a plan that has a package when annual is missing, and Get Pro purcha
     cta.props.onPress();
   });
   expect(purchasePackage).toHaveBeenCalledWith(monthly);
+});
+
+const PKG = {
+  monthly: {
+    packageType: 'MONTHLY',
+    product: { identifier: 'pro_monthly', priceString: '$1.99', price: 1.99, currencyCode: 'USD', pricePerMonthString: '$1.99' },
+  },
+  annual: {
+    packageType: 'ANNUAL',
+    product: { identifier: 'pro_annual', priceString: '$14.99', price: 14.99, currencyCode: 'USD', pricePerMonthString: '$1.25' },
+  },
+};
+
+async function openReady(trigger?: any, onClose: () => void = () => {}) {
+  (getOfferings as jest.Mock).mockResolvedValueOnce({
+    current: { availablePackages: [PKG.monthly, PKG.annual] },
+  });
+  let r!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    r = TestRenderer.create(<PaywallModal visible onClose={onClose} trigger={trigger} />);
+  });
+  return r;
+}
+
+const press = (r: TestRenderer.ReactTestRenderer, testID: string) =>
+  r.root.findAll((n: any) => n.props.testID === testID && typeof n.props.onPress === 'function')[0];
+
+describe('proTrigger write', () => {
+  it('writes the trigger id on a successful purchase', async () => {
+    (purchasePackage as jest.Mock).mockResolvedValueOnce({ entitlements: { active: { pro: {} } } });
+    const r = await openReady({ kind: 'export' });
+    await act(async () => {
+      press(r, 'get-pro').props.onPress();
+    });
+    expect(setProTrigger).toHaveBeenCalledTimes(1);
+    expect(setProTrigger).toHaveBeenCalledWith('u1', 'export');
+  });
+
+  it("writes 'general' when no trigger is passed", async () => {
+    (purchasePackage as jest.Mock).mockResolvedValueOnce({ entitlements: { active: { pro: {} } } });
+    const r = await openReady();
+    await act(async () => {
+      press(r, 'get-pro').props.onPress();
+    });
+    expect(setProTrigger).toHaveBeenCalledTimes(1);
+    expect(setProTrigger).toHaveBeenCalledWith('u1', 'general');
+  });
+
+  it('does not write it on restore, but still stamps proSince', async () => {
+    (restorePurchases as jest.Mock).mockResolvedValueOnce({ entitlements: { active: { pro: {} } } });
+    const r = await openReady({ kind: 'export' });
+    await act(async () => {
+      r.root
+        .findAll((n: any) => n.props.accessibilityLabel === 'Restore purchases' && typeof n.props.onPress === 'function')[0]
+        .props.onPress();
+    });
+    expect(restorePurchases).toHaveBeenCalledTimes(1);
+    expect(setProSince).toHaveBeenCalledWith('u1');
+    expect(setProTrigger).not.toHaveBeenCalled();
+  });
+
+  it('does not write it when the purchase is cancelled or fails', async () => {
+    const r = await openReady({ kind: 'export' });
+    await act(async () => {
+      press(r, 'get-pro').props.onPress(); // default mock resolves null = cancelled
+    });
+    (purchasePackage as jest.Mock).mockRejectedValueOnce(new Error('boom'));
+    await act(async () => {
+      press(r, 'get-pro').props.onPress();
+    });
+    expect(purchasePackage).toHaveBeenCalledTimes(2);
+    expect(setProTrigger).not.toHaveBeenCalled();
+    expect(setProSince).not.toHaveBeenCalled();
+  });
+});
+
+it('resets the selected plan to Annual when reopened', async () => {
+  const checked = (r: TestRenderer.ReactTestRenderer, id: string) =>
+    r.root.findAll((n: any) => n.props.testID === id && n.props.accessibilityState)[0].props.accessibilityState.checked;
+  (getOfferings as jest.Mock).mockResolvedValue({ current: { availablePackages: [PKG.monthly, PKG.annual] } });
+  let r!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    r = TestRenderer.create(<PaywallModal visible onClose={() => {}} />);
+  });
+  expect(checked(r, 'plan-annual')).toBe(true);
+  await act(async () => {
+    press(r, 'plan-monthly').props.onPress();
+  });
+  expect(checked(r, 'plan-monthly')).toBe(true);
+  expect(checked(r, 'plan-annual')).toBe(false);
+  await act(async () => {
+    r.update(<PaywallModal visible={false} onClose={() => {}} />);
+  });
+  await act(async () => {
+    r.update(<PaywallModal visible onClose={() => {}} />);
+  });
+  expect(checked(r, 'plan-annual')).toBe(true);
+  expect(checked(r, 'plan-monthly')).toBe(false);
+  (getOfferings as jest.Mock).mockReset();
+  (getOfferings as jest.Mock).mockImplementation(() => new Promise(() => {}));
+});
+
+it('counts completed games only in the general headline', () => {
+  const g = (id: string, status: string) => ({
+    id, status, currency: 'USD', players: [], transactions: [], createdAt: new Date(),
+  });
+  mockGames = [g('a', 'completed'), g('b', 'completed'), g('c', 'active')];
+  let r!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    r = TestRenderer.create(<PaywallModal visible onClose={() => {}} />);
+  });
+  expect(texts(r.root)).toContain('Every stat from your 2 games');
 });
