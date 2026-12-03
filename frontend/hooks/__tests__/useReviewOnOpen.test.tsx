@@ -155,6 +155,16 @@ describe('useReviewOnOpen', () => {
     expect(mockAsk).toHaveBeenCalledTimes(1);
   });
 
+  it('re-arms on background → inactive → active', async () => {
+    await mount(base);
+    await advance(3000);
+    await emit('background');
+    await emit('inactive');
+    await emit('active');
+    await advance(3000);
+    expect(mockAsk).toHaveBeenCalledTimes(2);
+  });
+
   it('cancels the timer when the app leaves active', async () => {
     await mount(base);
     await advance(1000);

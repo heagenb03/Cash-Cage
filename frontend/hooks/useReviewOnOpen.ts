@@ -33,14 +33,16 @@ export function useReviewOnOpen(params: {
   const createdRef = useRef(accountCreatedAt);
   gamesRef.current = games;
   createdRef.current = accountCreatedAt;
-  const prevStateRef = useRef(appStateSource.currentState);
+  const wasBackgroundedRef = useRef(appStateSource.currentState === 'background');
 
   useEffect(() => {
     const sub = appStateSource.addEventListener('change', (next) => {
-      const prev = prevStateRef.current;
-      prevStateRef.current = next;
       setAppActive(next === 'active');
-      if (next === 'active' && prev === 'background') setArmed(true);
+      if (next === 'background') wasBackgroundedRef.current = true;
+      if (next === 'active' && wasBackgroundedRef.current) {
+        wasBackgroundedRef.current = false;
+        setArmed(true);
+      }
     });
     return () => sub.remove();
   }, [appStateSource]);

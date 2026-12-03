@@ -1,8 +1,7 @@
 import { StyleSheet, FlatList, Alert, ListRenderItemInfo, TouchableOpacity } from 'react-native';
 import { Text, View } from '@/components/Themed';
 import { useGame } from '@/contexts/GameContext';
-import { useRouter } from 'expo-router';
-import { useIsFocused } from '@react-navigation/native';
+import { useRouter, useIsFocused } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import GameCard from '@/components/GameCard';
