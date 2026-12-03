@@ -33,8 +33,10 @@ export default function UpgradeCard({
   style,
   testID,
 }: UpgradeCardProps) {
+  // In the dismiss variant the column sits inside a column-laid-out button, so
+  // flex: 1 would act on height and collapse it; only the chevron row needs it.
   const body = (
-    <View style={styles.textColumn}>
+    <View style={onDismiss ? styles.textColumnPlain : styles.textColumn}>
       <Text style={styles.label}>{copy.label}</Text>
       <Text style={styles.headline}>{copy.headline}</Text>
       <Text style={styles.sub}>{copy.sub}</Text>
@@ -95,6 +97,7 @@ const styles = StyleSheet.create({
   },
   mainButton: { flex: 1 },
   textColumn: { flex: 1, backgroundColor: 'transparent' },
+  textColumnPlain: { backgroundColor: 'transparent' },
   label: {
     fontSize: 10,
     fontWeight: 'bold',

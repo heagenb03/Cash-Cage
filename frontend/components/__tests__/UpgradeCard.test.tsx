@@ -7,7 +7,7 @@ import TestRenderer, { act, ReactTestInstance } from 'react-test-renderer';
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 
 import UpgradeCard from '@/components/UpgradeCard';
-import { Text } from '@/components/Themed';
+import { Text, View } from '@/components/Themed';
 import { freeUpgradeCopy } from '@/utils/upgradeCardCopy';
 
 function render(el: React.ReactElement) {
@@ -102,5 +102,26 @@ describe('UpgradeCard', () => {
       borderWidth: 1,
       marginBottom: 20,
     });
+  });
+
+  it('text column flexes only in the chevron row, never inside the dismiss button (flex there collapses its height)', () => {
+    const column = (root: ReactTestInstance) => {
+      let n: any = root.findAllByType(Text)[0];
+      while (n && n.type !== View) n = n.parent;
+      return n;
+    };
+    const chevron = render(<UpgradeCard copy={copy} onPress={() => {}} />);
+    expect((StyleSheet.flatten(column(chevron).props.style) as any).flex).toBe(1);
+    const dismiss = render(
+      <UpgradeCard
+        copy={copy}
+        onPress={() => {}}
+        onDismiss={() => {}}
+        dismissLabel="Dismiss"
+      />,
+    );
+    expect(
+      (StyleSheet.flatten(column(dismiss).props.style) as any).flex,
+    ).toBeUndefined();
   });
 });
