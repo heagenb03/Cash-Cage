@@ -192,9 +192,6 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
   // Done unwinds to Home from the Home flow, and back to Account from /played-game.
   const doneHint = allowReopen ? 'Returns to the home screen' : 'Returns to your account';
 
-  const settlementsLoaded =
-    !isLoadingSettlements && settlementResult !== null;
-
   useEffect(() => {
     if (!summary) {
       setSettlementResult(null);

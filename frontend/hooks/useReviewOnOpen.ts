@@ -16,16 +16,18 @@ export interface AppStateLike {
 
 /**
  * Asks for an App Store review on the next app OPEN after a completed game.
- * An open is a cold start or a background -> active transition; navigating back to Home and
- * inactive -> active (Control Center, Face ID, system alerts) never arm it.
+ * An open is a cold start or a background -> active transition that lands on a focused Home.
+ * Leaving Home uses the open up, so Done -> Home in the same session never prompts; navigating
+ * back to Home and inactive -> active (Control Center, Face ID, system alerts) never arm it.
  */
 export function useReviewOnOpen(params: {
   focused: boolean;
   games: Game[];
   accountCreatedAt: Date | null;
+  gamesLoaded: boolean;
   appStateSource?: AppStateLike;
 }): void {
-  const { focused, games, accountCreatedAt, appStateSource = AppState } = params;
+  const { focused, games, accountCreatedAt, gamesLoaded, appStateSource = AppState } = params;
 
   const [armed, setArmed] = useState(true); // cold start is an open
   const [appActive, setAppActive] = useState(appStateSource.currentState === 'active');
@@ -34,6 +36,15 @@ export function useReviewOnOpen(params: {
   gamesRef.current = games;
   createdRef.current = accountCreatedAt;
   const wasBackgroundedRef = useRef(appStateSource.currentState === 'background');
+  const focusedRef = useRef(focused);
+  focusedRef.current = focused;
+
+  // Leaving Home (e.g. into a game) uses up the open.
+  const prevFocusedRef = useRef(focused);
+  useEffect(() => {
+    if (prevFocusedRef.current && !focused) setArmed(false);
+    prevFocusedRef.current = focused;
+  }, [focused]);
 
   useEffect(() => {
     const sub = appStateSource.addEventListener('change', (next) => {
@@ -41,13 +52,13 @@ export function useReviewOnOpen(params: {
       if (next === 'background') wasBackgroundedRef.current = true;
       if (next === 'active' && wasBackgroundedRef.current) {
         wasBackgroundedRef.current = false;
-        setArmed(true);
+        if (focusedRef.current) setArmed(true);
       }
     });
     return () => sub.remove();
   }, [appStateSource]);
 
-  const ready = accountCreatedAt !== null;
+  const ready = accountCreatedAt !== null && gamesLoaded;
 
   useEffect(() => {
     if (!armed || !focused || !appActive || !ready) return;

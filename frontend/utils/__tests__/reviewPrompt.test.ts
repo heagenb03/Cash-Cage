@@ -3,6 +3,7 @@ import { Share } from 'react-native';
 import type { Game } from '@/types/game';
 import {
   REVIEW_KEYS,
+  REVIEW_PENDING_MAX_AGE_MS,
   countCompletedGames,
   hasRecentActiveGame,
   markReviewPending,
@@ -16,6 +17,7 @@ const NOW = Date.UTC(2026, 11, 3);
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const MIN = 60_000;
+const PENDING_NOW = String(NOW - 1 * DAY);
 
 function makeDeps(
   initial: Record<string, string> = {},
@@ -115,7 +117,7 @@ describe('maybeAskForReview', () => {
   const input = { completedGames: 2, accountCreatedAt: new Date(NOW - 10 * DAY) };
 
   it('share: asks, writes the date as String(NOW), clears pending', async () => {
-    const { deps, store, requestReview } = makeDeps({ [REVIEW_KEYS.pending]: '1' });
+    const { deps, store, requestReview } = makeDeps({ [REVIEW_KEYS.pending]: PENDING_NOW });
     await expect(maybeAskForReview('share', input, deps)).resolves.toBe(true);
     expect(requestReview).toHaveBeenCalledTimes(1);
     expect(store[REVIEW_KEYS.lastPrompt]).toBe(String(NOW));
@@ -132,20 +134,39 @@ describe('maybeAskForReview', () => {
     expect(requestReview).not.toHaveBeenCalled();
     expect(Object.keys(store)).toHaveLength(0);
   });
-  it('open: asks when pending is "1"', async () => {
-    const { deps, requestReview } = makeDeps({ [REVIEW_KEYS.pending]: '1' });
+  it('open: asks when pending is recent, and clears it', async () => {
+    const { deps, store, requestReview } = makeDeps({ [REVIEW_KEYS.pending]: PENDING_NOW });
+    await expect(maybeAskForReview('open', input, deps)).resolves.toBe(true);
+    expect(requestReview).toHaveBeenCalledTimes(1);
+    expect(REVIEW_KEYS.pending in store).toBe(false);
+  });
+  it('open: asks when pending is 6 days old', async () => {
+    const { deps, requestReview } = makeDeps({ [REVIEW_KEYS.pending]: String(NOW - 6 * DAY) });
     await expect(maybeAskForReview('open', input, deps)).resolves.toBe(true);
     expect(requestReview).toHaveBeenCalledTimes(1);
   });
+  it('open: does not ask when pending is 8 days old, and keeps it', async () => {
+    const stale = String(NOW - 8 * DAY);
+    const { deps, store, requestReview } = makeDeps({ [REVIEW_KEYS.pending]: stale });
+    expect(8 * DAY).toBeGreaterThan(REVIEW_PENDING_MAX_AGE_MS);
+    await expect(maybeAskForReview('open', input, deps)).resolves.toBe(false);
+    expect(requestReview).not.toHaveBeenCalled();
+    expect(store[REVIEW_KEYS.pending]).toBe(stale);
+  });
+  it('open: does not ask when pending is unparseable', async () => {
+    const { deps, requestReview } = makeDeps({ [REVIEW_KEYS.pending]: 'abc' });
+    await expect(maybeAskForReview('open', input, deps)).resolves.toBe(false);
+    expect(requestReview).not.toHaveBeenCalled();
+  });
   it('does nothing when the app is not active, and keeps pending', async () => {
     const { deps, store, requestReview } = makeDeps(
-      { [REVIEW_KEYS.pending]: '1' },
+      { [REVIEW_KEYS.pending]: PENDING_NOW },
       { appState: () => 'background' },
     );
     await expect(maybeAskForReview('open', input, deps)).resolves.toBe(false);
     expect(requestReview).not.toHaveBeenCalled();
     expect(REVIEW_KEYS.lastPrompt in store).toBe(false);
-    expect(store[REVIEW_KEYS.pending]).toBe('1');
+    expect(store[REVIEW_KEYS.pending]).toBe(PENDING_NOW);
   });
   it('does nothing on android', async () => {
     const { deps, requestReview } = makeDeps({}, { platformOS: 'android' });
@@ -188,10 +209,10 @@ describe('maybeAskForReview', () => {
   });
 });
 
-it('markReviewPending sets review_pending to "1"', async () => {
+it('markReviewPending writes the clock value', async () => {
   const { deps, store } = makeDeps();
-  await markReviewPending(deps.storage);
-  expect(store[REVIEW_KEYS.pending]).toBe('1');
+  await markReviewPending(deps.storage, () => 12345);
+  expect(store[REVIEW_KEYS.pending]).toBe('12345');
 });
 
 describe('reviewAfterShare', () => {

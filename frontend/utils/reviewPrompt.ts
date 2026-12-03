@@ -3,7 +3,7 @@
  *
  * Rules:
  * 1. The last-prompt date is written only when we actually ask.
- * 2. The pending flag ties the 'open' trigger to a completed game.
+ * 2. The pending value (completion time, ms) ties the 'open' trigger to a recent completed game.
  * 3. iOS only.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -19,6 +19,8 @@ export const REVIEW_KEYS = {
 
 export const REVIEW_SHARE_DELAY_MS = 1000;
 export const REVIEW_OPEN_DELAY_MS = 3000;
+/** A completed game keeps the 'open' prompt eligible for this long. */
+export const REVIEW_PENDING_MAX_AGE_MS = 7 * 86_400_000;
 
 const DAY_MS = 86_400_000;
 const MIN_COMPLETED_GAMES = 2;
@@ -48,7 +50,10 @@ export function countCompletedGames(games: Game[]): number {
   return games.filter((g) => g.status === 'completed').length;
 }
 
-/** True when an active game had activity (creation or a transaction) in the last 12 hours. */
+/**
+ * True when an active game had activity (creation or a transaction) in the last 12 hours.
+ * Assumes createdAt is a valid date (NaN would silently ignore transactions); the deserialisers guarantee a Date.
+ */
 export function hasRecentActiveGame(games: Game[], now: number): boolean {
   return games.some((g) => {
     if (g.status !== 'active') return false;
@@ -91,9 +96,10 @@ function defaultDeps(): ReviewDeps {
 
 export async function markReviewPending(
   storage: ReviewStorage = AsyncStorage,
+  now: () => number = Date.now,
 ): Promise<void> {
   try {
-    await storage.setItem(REVIEW_KEYS.pending, '1');
+    await storage.setItem(REVIEW_KEYS.pending, String(now()));
   } catch {
     // best-effort
   }
@@ -107,13 +113,16 @@ export async function maybeAskForReview(
   const d: ReviewDeps = { ...defaultDeps(), ...deps };
   try {
     if (d.platformOS !== 'ios') return false;
+    const now = d.now();
     if (trigger === 'open') {
-      const pending = await d.storage.getItem(REVIEW_KEYS.pending);
-      if (pending !== '1') return false;
+      const pendingStr = await d.storage.getItem(REVIEW_KEYS.pending);
+      const pendingAt = pendingStr === null ? NaN : Number(pendingStr);
+      if (!Number.isFinite(pendingAt) || now - pendingAt > REVIEW_PENDING_MAX_AGE_MS) {
+        return false;
+      }
     }
     const lastStr = await d.storage.getItem(REVIEW_KEYS.lastPrompt);
     const parsed = lastStr === null ? NaN : parseInt(lastStr, 10);
-    const now = d.now();
     const ok = shouldAskForReview({
       completedGames: input.completedGames,
       accountCreatedAt: input.accountCreatedAt,

@@ -45,7 +45,12 @@ function makeSource(initial = 'active') {
   return source;
 }
 
-type Props = { focused: boolean; games: Game[]; accountCreatedAt: Date | null };
+type Props = {
+  focused: boolean;
+  games: Game[];
+  accountCreatedAt: Date | null;
+  gamesLoaded: boolean;
+};
 let source = makeSource();
 function Probe(p: Props) {
   useReviewOnOpen({ ...p, appStateSource: source });
@@ -75,7 +80,7 @@ async function emit(s: string) {
   });
 }
 
-const base: Props = { focused: true, games: completed2, accountCreatedAt: created };
+const base: Props = { focused: true, games: completed2, accountCreatedAt: created, gamesLoaded: true };
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -125,10 +130,37 @@ describe('useReviewOnOpen', () => {
     expect(mockAsk).toHaveBeenCalledTimes(1);
   });
 
-  it('an armed open survives a blur and fires on refocus', async () => {
+  it('blurring Home uses up the open; refocus does not prompt', async () => {
     const r = await mount(base);
     await advance(1000);
     await rerender(r, { ...base, focused: false });
+    await rerender(r, base);
+    await advance(5000);
+    expect(mockAsk).not.toHaveBeenCalled();
+  });
+
+  it('a resume while blurred (on a game) does not arm; Done -> Home does not prompt', async () => {
+    const r = await mount(base);
+    await rerender(r, { ...base, focused: false });
+    await emit('background');
+    await emit('active');
+    await rerender(r, base);
+    await advance(5000);
+    expect(mockAsk).not.toHaveBeenCalled();
+  });
+
+  it('a resume on a focused Home still arms the open', async () => {
+    await mount(base);
+    await advance(3000);
+    mockAsk.mockClear();
+    await emit('background');
+    await emit('active');
+    await advance(3000);
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for games to load', async () => {
+    const r = await mount({ ...base, gamesLoaded: false });
     await advance(5000);
     expect(mockAsk).not.toHaveBeenCalled();
     await rerender(r, base);

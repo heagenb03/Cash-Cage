@@ -69,12 +69,12 @@ type ListItem =
   | { type: 'upgrade'; hiddenCount: number; key: string };
 
 export default function HomeScreen() {
-  const { games, setActiveGame, deleteGame, createGame } = useGame();
+  const { games, loading, setActiveGame, deleteGame, createGame } = useGame();
   const { isPro, isTrialing, trialDaysRemaining, user, accountCreatedAt } = useAuth();
   const router = useRouter();
   const firstGamePending = useFirstGamePending();
   const focused = useIsFocused();
-  useReviewOnOpen({ focused, games, accountCreatedAt });
+  useReviewOnOpen({ focused, games, accountCreatedAt, gamesLoaded: !loading });
 
   const [gameToDelete, setGameToDelete] = useState<{ id: string; name: string } | null>(null);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
