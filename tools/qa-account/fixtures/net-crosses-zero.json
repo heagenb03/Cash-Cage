@@ -1,0 +1,165 @@
+{
+  "savedPlayers": [
+    {
+      "name": "Rise"
+    },
+    {
+      "name": "Fall"
+    },
+    {
+      "name": "Steady"
+    }
+  ],
+  "games": [
+    {
+      "name": "Swing Night 1",
+      "date": "-60d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Rise",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 20
+        },
+        {
+          "name": "Fall",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 80
+        },
+        {
+          "name": "Steady",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 50
+        }
+      ]
+    },
+    {
+      "name": "Swing Night 2",
+      "date": "-50d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Rise",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 30
+        },
+        {
+          "name": "Fall",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 70
+        },
+        {
+          "name": "Steady",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 50
+        }
+      ]
+    },
+    {
+      "name": "Swing Night 3",
+      "date": "-40d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Rise",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 90
+        },
+        {
+          "name": "Fall",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 10
+        },
+        {
+          "name": "Steady",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 50
+        }
+      ]
+    },
+    {
+      "name": "Swing Night 4",
+      "date": "-30d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Rise",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 80
+        },
+        {
+          "name": "Fall",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 20
+        },
+        {
+          "name": "Steady",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 50
+        }
+      ]
+    },
+    {
+      "name": "Swing Night 5",
+      "date": "-20d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Rise",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 40
+        },
+        {
+          "name": "Fall",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 60
+        },
+        {
+          "name": "Steady",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 50
+        }
+      ]
+    },
+    {
+      "name": "Swing Night 6",
+      "date": "-10d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Rise",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 70
+        },
+        {
+          "name": "Fall",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 30
+        },
+        {
+          "name": "Steady",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 50
+        }
+      ]
+    }
+  ]
+}

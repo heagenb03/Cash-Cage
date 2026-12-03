@@ -1,0 +1,40 @@
+{
+  "savedPlayers": [
+    {
+      "name": "Avery"
+    },
+    {
+      "name": "Blake"
+    },
+    {
+      "name": "Casey"
+    }
+  ],
+  "games": [
+    {
+      "name": "Long Ago Game",
+      "date": "-700d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Avery",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 80
+        },
+        {
+          "name": "Blake",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 20
+        },
+        {
+          "name": "Casey",
+          "saved": true,
+          "buyin": 50,
+          "cashout": 50
+        }
+      ]
+    }
+  ]
+}

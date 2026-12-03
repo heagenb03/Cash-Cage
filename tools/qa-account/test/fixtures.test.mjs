@@ -34,14 +34,14 @@ for (const bad of ['garbage', '', '-1.5d', '5x', '-d']) {
   });
 }
 
-test('the eight fixtures exist', () => {
+test('the ten fixtures exist', () => {
   assert.deepEqual(
     [...FIXTURE_NAMES].sort(),
-    ['active-game', 'history-15', 'jpy-large', 'mixed-currency', 'one-game', 'payments', 'two-games', 'unstamped'],
+    ['active-game', 'history-15', 'jpy-large', 'mixed-currency', 'net-crosses-zero', 'one-game', 'payments', 'sparse-host', 'two-games', 'unstamped'],
   );
 });
 
-for (const name of ['one-game', 'two-games', 'history-15', 'mixed-currency', 'active-game', 'payments', 'unstamped', 'jpy-large']) {
+for (const name of ['one-game', 'two-games', 'history-15', 'mixed-currency', 'active-game', 'payments', 'unstamped', 'jpy-large', 'net-crosses-zero', 'sparse-host']) {
   test(`${name}: completed games balance, saved links resolve, ids unique, keys whitelisted`, () => {
     const { games, savedPlayers } = buildFixture(name, now);
     const savedIds = new Set(savedPlayers.map((p) => p.id));
@@ -374,4 +374,50 @@ test('jpy-large: one saved player whose running net swings past +/-2000', () => 
     return hi > 2000 && lo < -2000;
   });
   assert.ok(hits.length >= 1);
+});
+
+// --- Pre-F wrap-up: net-crosses-zero and sparse-host ---
+
+/** Running net after each completed game, oldest first, for the player with this name. */
+const runningNet = (games, name) => {
+  const done = games.filter((g) => g.status === 'completed').sort((a, b) => a.date - b.date);
+  let net = 0;
+  const out = [];
+  for (const g of done) {
+    const p = g.players.find((x) => x.name === name);
+    if (!p) continue;
+    const mine = g.transactions.filter((t) => t.playerId === p.id);
+    net += sum(mine, 'cashout') - sum(mine, 'buyin');
+    out.push(net);
+  }
+  return out;
+};
+
+test('net-crosses-zero: Rise crosses up, Fall crosses down', () => {
+  const { games } = buildFixture('net-crosses-zero', now);
+  const rise = runningNet(games, 'Rise');
+  const fall = runningNet(games, 'Fall');
+  assert.ok(rise.length >= 4 && fall.length >= 4);
+  const firstNeg = rise.findIndex((v) => v < 0);
+  assert.ok(firstNeg >= 0 && rise.slice(firstNeg + 1).some((v) => v > 0), `Rise ${rise}`);
+  assert.ok(rise[rise.length - 1] > 0, `Rise ends ${rise}`);
+  const firstPos = fall.findIndex((v) => v > 0);
+  assert.ok(firstPos >= 0 && fall.slice(firstPos + 1).some((v) => v < 0), `Fall ${fall}`);
+  assert.ok(fall[fall.length - 1] < 0, `Fall ends ${fall}`);
+  for (const g of games) {
+    assert.equal(g.status, 'completed');
+    assert.equal(g.currency, 'USD');
+    assert.ok(g.date >= new Date(now.getTime() - 135 * DAY), g.name);
+  }
+});
+
+// sparse-host predates the QA account (created mid-Jul 2026), unlike history-15. That is fine:
+// it exists only so GAMES / MONTH reads <0.1 (1 game over ~24 months). HOSTING SINCE may look odd.
+test('sparse-host: one completed game 600 to 730 days back', () => {
+  const { games, savedPlayers } = buildFixture('sparse-host', now);
+  assert.equal(games.length, 1);
+  assert.equal(games[0].status, 'completed');
+  const age = (now - games[0].date) / DAY;
+  assert.ok(age >= 600 && age <= 730, `age ${age}`);
+  assert.equal(savedPlayers.length, 3);
 });
