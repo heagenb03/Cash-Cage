@@ -407,6 +407,18 @@ export async function setProTrigger(uid: string, trigger: string): Promise<void>
   }
 }
 
+/**
+ * Record that the user opened the sample game (fire-and-forget; a lost write is
+ * accepted). Errors are swallowed and warned.
+ */
+export async function markSampleOpened(uid: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'users', uid), { sampleOpenedAt: serverTimestamp() });
+  } catch (err) {
+    console.warn('[firestore] markSampleOpened failed', err);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Game Sync — Firestore CRUD for /users/{uid}/games/{gameId}
 // ---------------------------------------------------------------------------

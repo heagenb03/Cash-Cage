@@ -57,6 +57,8 @@ interface UserDocument {
   defaultTolerance?: number;
   /** Default buy-in for new games (native currency units). Undefined or 0 = off. */
   defaultBuyIn?: number;
+  /** Server timestamp set the first time the sample game is opened. */
+  sampleOpenedAt?: unknown;
 }
 
 interface AuthContextType {

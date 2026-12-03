@@ -59,6 +59,7 @@ import {
   incrementProfileStats,
   reverseProfileStats,
   setProTrigger,
+  markSampleOpened,
   saveGameToFirestore,
   sendVerificationEmail,
   signInWithGoogleCredential,
@@ -661,6 +662,34 @@ describe('setProTrigger', () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     (updateDoc as jest.Mock).mockRejectedValueOnce(new Error('permission-denied'));
     await expect(setProTrigger('u1', 'stat:hotStreak')).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+describe('markSampleOpened', () => {
+  const SENTINEL = { __serverTimestamp: true };
+  const USER_REF = { __ref: 'users/uid1' };
+
+  beforeEach(() => {
+    (doc as jest.Mock).mockReset();
+    (doc as jest.Mock).mockReturnValue(USER_REF);
+    (serverTimestamp as jest.Mock).mockReturnValue(SENTINEL);
+    (updateDoc as jest.Mock).mockReset();
+    (updateDoc as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  it('writes a server sampleOpenedAt to users/{uid}', async () => {
+    await markSampleOpened('uid1');
+    expect(doc).toHaveBeenCalledWith(db, 'users', 'uid1');
+    expect(updateDoc).toHaveBeenCalledTimes(1);
+    expect(updateDoc).toHaveBeenCalledWith(USER_REF, { sampleOpenedAt: SENTINEL });
+  });
+
+  it('resolves and warns when updateDoc rejects', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    (updateDoc as jest.Mock).mockRejectedValueOnce(new Error('permission-denied'));
+    await expect(markSampleOpened('uid1')).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });

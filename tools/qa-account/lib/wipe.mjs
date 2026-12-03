@@ -15,7 +15,8 @@ export async function runWipe(steps, { verify, log = () => {} }) {
 
 /**
  * The user-doc update a wipe makes: currency back to USD, the four game defaults cleared, and the
- * profile stat counters zeroed (biggestPot is a running max, so it is deleted, not zeroed).
+ * profile stat counters zeroed (biggestPot is a running max, so it is deleted, not zeroed). sampleOpenedAt is deleted so the
+ * sample-game QA item can be re-run; signupSource is deliberately kept.
  */
 export function wipeUserDocUpdate(FieldValue) {
   return {
@@ -28,5 +29,6 @@ export function wipeUserDocUpdate(FieldValue) {
     totalMoneyTracked: 0,
     totalPlayersHosted: 0,
     biggestPot: FieldValue.delete(),
+    sampleOpenedAt: FieldValue.delete(),
   };
 }

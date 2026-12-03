@@ -48,5 +48,6 @@ test('wipeUserDocUpdate resets prefs and zeroes the stat counters', async () => 
     totalMoneyTracked: 0,
     totalPlayersHosted: 0,
     biggestPot: 'DEL',
+    sampleOpenedAt: 'DEL',
   });
 });

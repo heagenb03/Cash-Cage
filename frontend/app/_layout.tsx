@@ -153,6 +153,7 @@ function AuthNavigator() {
               <Stack.Screen name="verify-email" />
               <Stack.Screen name="g/[shareId]" />
               <Stack.Screen name="how-it-works" options={{ presentation: 'modal' }} />
+              <Stack.Screen name="sample-game" />
             </Stack>
             <ClipboardShareHandoff />
           </View>
