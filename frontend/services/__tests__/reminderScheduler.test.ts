@@ -1,0 +1,144 @@
+import { DEFAULT_REMINDER_STATE, ReminderState } from '@/services/reminderPrefs';
+import {
+  NotifDeps,
+  cancelAllReminders,
+  defaultNotifDeps,
+  rebuildReminders,
+} from '@/services/reminderScheduler';
+import { nudgeBody, nudgeFireDate, reminderBody } from '@/utils/reminderSchedule';
+
+jest.mock('expo-notifications', () => ({}));
+
+const NOW = new Date(2026, 11, 3, 12, 0).getTime();
+const TIME = { weekday: 6, hour: 18, minute: 30 };
+
+function makeDeps(
+  over: Partial<NotifDeps> = {},
+): { deps: NotifDeps; calls: string[] } {
+  const calls: string[] = [];
+  const deps: NotifDeps = {
+    platformOS: 'ios',
+    getPermission: async () => 'granted',
+    requestPermission: async () => 'granted',
+    cancelAll: async () => {
+      calls.push('cancelAll');
+    },
+    scheduleWeekly: async () => {
+      calls.push('scheduleWeekly');
+    },
+    scheduleAt: async () => {
+      calls.push('scheduleAt');
+    },
+    ...over,
+  };
+  return { deps, calls };
+}
+
+const state = (over: Partial<ReminderState>): ReminderState => ({
+  ...DEFAULT_REMINDER_STATE,
+  ...over,
+});
+
+const input = (s: ReminderState, count = 3) => ({
+  uid: 'u1',
+  state: s,
+  savedPlayerCount: count,
+  now: NOW,
+});
+
+describe('rebuildReminders', () => {
+  it('cancels first', async () => {
+    const { deps, calls } = makeDeps();
+    await rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps);
+    expect(calls[0]).toBe('cancelAll');
+  });
+
+  it.each(['denied', 'undetermined'] as const)(
+    'schedules nothing when permission is %s',
+    async (p) => {
+      const { deps, calls } = makeDeps({ getPermission: async () => p });
+      await rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps);
+      expect(calls).toEqual(['cancelAll']);
+    },
+  );
+
+  it('schedules weekly when reminder on', async () => {
+    const weekly = jest.fn(async () => {});
+    const at = jest.fn(async () => {});
+    const s = state({ reminderOn: true, reminderTime: TIME, variant: 2 });
+    const { deps } = makeDeps({ scheduleWeekly: weekly, scheduleAt: at });
+    await rebuildReminders(input(s, 4), deps);
+    expect(weekly).toHaveBeenCalledWith(TIME, reminderBody(4, 2));
+    expect(at).not.toHaveBeenCalled();
+  });
+
+  it('schedules the nudge when reminder is off', async () => {
+    const last = new Date(2026, 11, 2, 22, 0).getTime();
+    const s = state({ nudgeOn: true, lastCompletionAt: last });
+    const expected = nudgeFireDate(last, false, null, NOW);
+    expect(expected).not.toBeNull();
+    const at = jest.fn(async () => {});
+    const { deps } = makeDeps({ scheduleAt: at });
+    await rebuildReminders(input(s), deps);
+    expect(at).toHaveBeenCalledWith(expected, nudgeBody());
+  });
+
+  it('schedules nothing when the nudge date is past', async () => {
+    const s = state({ nudgeOn: true, lastCompletionAt: new Date(2020, 0, 1).getTime() });
+    const { deps, calls } = makeDeps();
+    await rebuildReminders(input(s), deps);
+    expect(calls).toEqual(['cancelAll']);
+  });
+
+  it('schedules nothing when nudgeOn is false', async () => {
+    const s = state({ nudgeOn: false, lastCompletionAt: new Date(2026, 11, 2).getTime() });
+    const { deps, calls } = makeDeps();
+    await rebuildReminders(input(s), deps);
+    expect(calls).toEqual(['cancelAll']);
+  });
+
+  it('does only cancelAll on android', async () => {
+    const { deps, calls } = makeDeps({ platformOS: 'android' });
+    await rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps);
+    expect(calls).toEqual(['cancelAll']);
+  });
+
+  it('never throws and still cancels first when a dep fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { deps, calls } = makeDeps({
+      scheduleWeekly: async () => {
+        throw new Error('boom');
+      },
+    });
+    await expect(
+      rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps),
+    ).resolves.toBeUndefined();
+    expect(calls[0]).toBe('cancelAll');
+    warn.mockRestore();
+  });
+
+  it('never throws when cancelAll fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { deps } = makeDeps({
+      cancelAll: async () => {
+        throw new Error('boom');
+      },
+    });
+    await expect(rebuildReminders(input(state({})), deps)).resolves.toBeUndefined();
+    warn.mockRestore();
+  });
+});
+
+describe('cancelAllReminders / defaultNotifDeps', () => {
+  it('cancels via deps', async () => {
+    const { deps, calls } = makeDeps();
+    await cancelAllReminders(deps);
+    expect(calls).toEqual(['cancelAll']);
+  });
+
+  it('constructs under an inert expo-notifications mock', () => {
+    const d = defaultNotifDeps();
+    expect(typeof d.getPermission).toBe('function');
+    expect(typeof d.platformOS).toBe('string');
+  });
+});

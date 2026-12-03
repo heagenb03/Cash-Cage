@@ -44,7 +44,8 @@
       "expo-router",
       "expo-web-browser",
       "./plugins/withAutofillColorFix",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-notifications"
     ],
     "experiments": {
       "typedRoutes": true
