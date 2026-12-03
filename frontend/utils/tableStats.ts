@@ -125,6 +125,14 @@ export function hostStats(
   };
 }
 
+/**
+ * GAMES / MONTH tile text. hostStats rounds to one decimal and is null with no games, so 0 means
+ * at least one game but under 0.05 a month: show "<0.1" rather than a misleading "0.0".
+ */
+export function formatGamesPerMonth(n: number): string {
+  return n === 0 ? '<0.1' : n.toFixed(1);
+}
+
 export interface PlayerGameRow {
   gameId: string;
   gameName: string;

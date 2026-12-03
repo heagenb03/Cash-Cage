@@ -17,6 +17,7 @@ import { profileGamesReady } from '@/utils/profileReady';
 import { loadSavedPlayers, type SavedPlayer } from '@/services/savedPlayersService';
 import {
   countedGames,
+  formatGamesPerMonth,
   hostStats,
   potRows,
   skippedByCurrency,
@@ -172,7 +173,7 @@ export default function AccountScreen() {
     },
     {
       label: 'GAMES / MONTH',
-      value: ready && host.gamesPerMonth != null ? host.gamesPerMonth.toFixed(1) : DASH,
+      value: ready && host.gamesPerMonth != null ? formatGamesPerMonth(host.gamesPerMonth) : DASH,
     },
   ];
 

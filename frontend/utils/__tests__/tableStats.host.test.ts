@@ -2,6 +2,7 @@ import { Game, Player, Transaction } from '@/types/game';
 import {
   compareGames,
   countedGames,
+  formatGamesPerMonth,
   hostStats,
   resolveGameCurrency,
   round2,
@@ -99,6 +100,12 @@ describe('tableStats host', () => {
     it('clamps the month span to 1 when the first game is dated after now', () => {
       expect(hostStats([g('a', '2027-02-10T12:00:00', 4, 20)], 'USD', now).gamesPerMonth).toBe(1);
     });
+    it('one game 24 months back rounds to 0', () => {
+      expect(hostStats([g('a', '2025-01-10T12:00:00', 4, 20)], 'USD', now).gamesPerMonth).toBe(0);
+    });
+    it('one game 20 months back is 0.05, which rounds up to 0.1', () => {
+      expect(hostStats([g('a', '2025-05-10T12:00:00', 4, 20)], 'USD', now).gamesPerMonth).toBe(0.1);
+    });
     it('gives null buy-in and table averages when the counted games have no seats', () => {
       const s = hostStats([makeGame({ id: 'z', date: new Date('2026-12-01T12:00:00') })], 'USD', now);
       expect(s.avgBuyIn).toBeNull();
@@ -142,5 +149,16 @@ describe('tableStats host', () => {
       potGame('d', 1, { currency: 'USD' }),
     ];
     expect(skippedByCurrency(games, 'USD')).toEqual({ EUR: 2 });
+  });
+});
+
+describe('formatGamesPerMonth', () => {
+  it('reads <0.1 for a rate that rounded to 0', () => {
+    expect(formatGamesPerMonth(0)).toBe('<0.1');
+  });
+  it('keeps one decimal otherwise', () => {
+    expect(formatGamesPerMonth(0.1)).toBe('0.1');
+    expect(formatGamesPerMonth(1.3)).toBe('1.3');
+    expect(formatGamesPerMonth(3)).toBe('3.0');
   });
 });

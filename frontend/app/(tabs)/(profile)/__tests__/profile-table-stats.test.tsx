@@ -512,6 +512,26 @@ describe('account layout', () => {
     );
   });
 
+  it('one game two years back reads <0.1', async () => {
+    jest.useFakeTimers({
+      now: new Date(2026, 2, 15),
+      doNotFake: [
+        'nextTick', 'setImmediate', 'clearImmediate', 'setInterval', 'clearInterval',
+        'setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame',
+        'requestIdleCallback', 'cancelIdleCallback', 'performance', 'hrtime', 'queueMicrotask',
+      ],
+    });
+    try {
+      const old = new Date(2024, 3, 1);
+      mockGame.games = [{ ...alexGame('g1', 1), date: old, createdAt: old }];
+      const r = await render();
+      const t = texts(r.toJSON());
+      expect(t[t.indexOf('GAMES / MONTH') + 1]).toBe('<0.1');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('tile values come from the fixture games', async () => {
     // 4 games in Jan 2026, 2 seats each, pot 50 each: 8 seats, 200 bought in.
     // Clock pinned to Mar 2026 (Jan..Mar = 3 months): 4 games / 3 months = 1.3.
