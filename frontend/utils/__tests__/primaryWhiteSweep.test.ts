@@ -20,6 +20,8 @@ const ALLOWED: Record<string, string[]> = {
   'components/Button.tsx': ["color: '#FFFFFF',", "color: '#FFFFFF',"],
   // destructiveButtonText on the #C04657 red fill.
   'components/ModalButton.tsx': ["color: '#FFFFFF',"],
+  // Get Pro label on the purple fill, and the Save pill label on its purple fill.
+  'components/paywall/PaywallContent.tsx': ["color: '#FFFFFF',", "color: '#FFFFFF',"],
   // chipTextSelected: label on the selected chip's #49264F purple fill.
   'components/summary/PlayerFilterChips.tsx': ["color: '#FFFFFF',"],
 };
