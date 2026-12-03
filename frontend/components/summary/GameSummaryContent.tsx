@@ -1,7 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { StyleSheet, TouchableOpacity, Share, ActivityIndicator } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as StoreReview from 'expo-store-review';
 import { Text, View } from '@/components/Themed';
 import { useGame } from '@/contexts/GameContext';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -24,6 +22,7 @@ import { resolveTolerance } from '@/constants/Tolerances';
 import { PreferredPayment } from '@/types/game';
 import { resolvePayment } from '@/utils/paymentMethods';
 import { buildShareMessage } from '@/utils/shareMessage';
+import { reviewAfterShare, countCompletedGames } from '@/utils/reviewPrompt';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { publishSharedGame, mintShareId, shareExpiryFrom } from '@/services/sharedGameService';
 import { buildShareUrl } from '@/utils/shareLink';
@@ -145,8 +144,8 @@ export default function GameSummaryContent(props: GameSummaryContentProps) {
 }
 
 function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) {
-  const { updateGame } = useGame();
-  const { user } = useAuth();
+  const { updateGame, games } = useGame();
+  const { user, accountCreatedAt } = useAuth();
   const router = useRouter();
   const reduceMotion = useReduceMotion();
   const { formatAmount, formatAmountCompact, currency } = useCurrency();
@@ -195,49 +194,6 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
 
   const settlementsLoaded =
     !isLoadingSettlements && settlementResult !== null;
-
-  useEffect(() => {
-    // Only the Home flow (allowReopen) is the just-finished game; browsing an old game
-    // from Account must not spend the 90-day review slot.
-    if (!allowReopen) return;
-    if (!settlementsLoaded) return;
-    if (showFallbackBanner) return;
-
-    const maybeRequestReview = async () => {
-      try {
-        const canReview = await StoreReview.hasAction();
-        if (!canReview) return;
-
-        const [lastPromptStr, gamesCompletedStr, installDateStr] = await Promise.all([
-          AsyncStorage.getItem('review_last_prompt_date'),
-          AsyncStorage.getItem('review_games_completed'),
-          AsyncStorage.getItem('review_install_date'),
-        ]);
-
-        const now = Date.now();
-        const gamesCompleted = parseInt(gamesCompletedStr ?? '0', 10);
-        const installDate = parseInt(installDateStr ?? String(now), 10);
-        const lastPrompt = parseInt(lastPromptStr ?? '0', 10);
-        const daysSinceInstall = (now - installDate) / (1000 * 60 * 60 * 24);
-        const daysSinceLastPrompt = (now - lastPrompt) / (1000 * 60 * 60 * 24);
-
-        const qualified =
-          gamesCompleted >= 2 &&
-          daysSinceInstall >= 5 &&
-          daysSinceLastPrompt >= 90;
-
-        if (!qualified) return;
-
-        await AsyncStorage.setItem('review_last_prompt_date', String(now));
-        await StoreReview.requestReview();
-      } catch {
-        // review prompt is best-effort; ignore errors
-      }
-    };
-
-    const timer = setTimeout(maybeRequestReview, 5000);
-    return () => clearTimeout(timer);
-  }, [allowReopen, settlementsLoaded, showFallbackBanner]);
 
   useEffect(() => {
     if (!summary) {
@@ -621,7 +577,12 @@ setSettlementResult(cachedResult);
         bankerName,
         shareUrl,
       });
-      await Share.share({ message });
+      const result = await Share.share({ message });
+      reviewAfterShare(result.action, {
+        completedGames: countCompletedGames(games),
+        accountCreatedAt,
+        fallbackShown: showFallbackBanner,
+      });
     } catch (error) {
       console.error('Error sharing:', error);
     }

@@ -63,6 +63,7 @@ import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import Colors from '@/constants/Colors';
 import { useFirstGamePending } from '@/hooks/useFirstGamePending';
 import { showEmptyGameSampleCard } from '@/utils/firstGame';
+import { markReviewPending } from '@/utils/reviewPrompt';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -1224,11 +1225,8 @@ function ActiveGameScreenBody() {
       GameService.cacheSettlements(activeGame, result);
       await updateGame(activeGame);
 
-      // Fire-and-forget review games counter
-      AsyncStorage.getItem('review_games_completed').then(val => {
-        const count = parseInt(val ?? '0', 10);
-        AsyncStorage.setItem('review_games_completed', String(count + 1));
-      }).catch(() => {});
+      // Fire-and-forget: flag that a game just completed so Home may ask for a review
+      markReviewPending();
 
       // Fire-and-forget profile stat increment — only on first completion
       if (!alreadyCounted && user?.uid) {

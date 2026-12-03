@@ -15,8 +15,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  * resolves B's own last value and nobody else's.
  *
  * NOT covered here, deliberately: onboarding and review-prompt state
- * (`cc.intro_seen`, `cc.help_hint_seen`, `review_install_date`,
- * `review_games_completed`, `review_last_prompt_date`). Those describe the
+ * (`cc.intro_seen`, `cc.help_hint_seen`, `review_last_prompt_date`,
+ * `review_pending`). Those describe the
  * device/install, not the account, and stay device-global.
  */
 

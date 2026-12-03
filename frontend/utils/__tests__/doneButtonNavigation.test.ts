@@ -17,6 +17,13 @@ const SUMMARY = path.join(
   __dirname, '..', '..', 'components', 'summary', 'GameSummaryContent.tsx'
 );
 
+const ACTIVE = path.join(
+  __dirname, '..', '..', 'app', '(tabs)', '(home)', 'game', 'active.tsx'
+);
+const AUTH = path.join(__dirname, '..', '..', 'contexts', 'AuthContext.tsx');
+const activeSource = fs.readFileSync(ACTIVE, 'utf8');
+const authSource = fs.readFileSync(AUTH, 'utf8');
+
 function countOccurrences(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1;
 }
@@ -48,13 +55,24 @@ describe('game summary "Done" navigation', () => {
     expect(countOccurrences(source, 'accessibilityHint="Returns to the home screen"')).toBe(0);
   });
 
-  it('gates the App Store review prompt on allowReopen (not from Account browsing)', () => {
-    const effect = source.slice(source.indexOf('const maybeRequestReview'));
-    const head = source.slice(0, source.indexOf('const maybeRequestReview'));
-    expect(head.slice(head.lastIndexOf('useEffect(() => {'))).toMatch(
-      /if \(!allowReopen\) return;/
-    );
-    expect(effect).toMatch(/\[allowReopen, settlementsLoaded, showFallbackBanner\]/);
+  it('asks for a review only after a successful share, not on summary load', () => {
+    const src = source.replace(/\r\n/g, '\n');
+    expect(src).not.toContain('expo-store-review');
+    expect(src).not.toContain('maybeRequestReview');
+    const start = src.indexOf('const handleShare');
+    const end = src.indexOf('\n  };\n', start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    expect(src.slice(start, end)).toMatch(/reviewAfterShare\(result\.action/);
+  });
+
+  it('completion marks a review pending instead of counting on the device', () => {
+    expect(activeSource).toContain('markReviewPending()');
+    expect(activeSource).not.toContain('review_games_completed');
+  });
+
+  it('sign-in no longer writes an install date', () => {
+    expect(authSource).not.toContain('review_install_date');
   });
 
   it('leaves the unrelated navigation calls alone', () => {

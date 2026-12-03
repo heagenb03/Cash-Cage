@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { auth, db, firebaseSignOut, createUserDocument, isAccountGone } from '@/services/firebaseService';
 import { purgeAccountLocalData } from '@/services/accountKeys';
 import { clearSignupFromShare } from '@/services/pendingShare';
@@ -328,10 +327,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             await fetchRcEntitlements(firebaseUser.uid);
           })(),
         ]);
-        // Set install date once on first sign-in
-        AsyncStorage.getItem('review_install_date').then(val => {
-          if (!val) AsyncStorage.setItem('review_install_date', String(Date.now()));
-        }).catch(() => {});
       } else {
         // Tear down the listener and clear state on sign-out.
         userDocUnsubRef.current?.();
