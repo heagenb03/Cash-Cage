@@ -1,0 +1,104 @@
+import type { Game } from '@/types/game';
+import {
+  NEWEST_FEATURE_LINE,
+  NUDGE_DELAY_DAYS,
+  nudgeBody,
+  nudgeFireDate,
+  reminderBody,
+  suggestReminderTime,
+} from '../reminderSchedule';
+
+function game(createdAt: Date, status: 'active' | 'completed' = 'completed'): Game {
+  return { id: String(createdAt.getTime()), status, createdAt } as unknown as Game;
+}
+
+describe('suggestReminderTime', () => {
+  it('one game gives its weekday', () => {
+    expect(suggestReminderTime([game(new Date(2026, 10, 3, 20, 0))])).toEqual({
+      weekday: 3,
+      hour: 18,
+      minute: 0,
+    });
+  });
+
+  it('picks the most common weekday', () => {
+    const games = [
+      game(new Date(2026, 10, 6, 20, 0)),
+      game(new Date(2026, 10, 13, 20, 0)),
+      game(new Date(2026, 10, 10, 20, 0)),
+    ];
+    expect(suggestReminderTime(games).weekday).toBe(6);
+  });
+
+  it('breaks a tie with the most recent game', () => {
+    const games = [game(new Date(2026, 10, 2, 20, 0)), game(new Date(2026, 10, 5, 20, 0))];
+    expect(suggestReminderTime(games).weekday).toBe(5);
+  });
+
+  it('only counts the last 8 games', () => {
+    const games: Game[] = [];
+    for (let i = 0; i < 9; i++) games.push(game(new Date(2026, 8, 5 + 7 * i, 20, 0)));
+    for (let i = 0; i < 8; i++) games.push(game(new Date(2026, 10, 4 + 7 * i, 20, 0)));
+    expect(suggestReminderTime(games).weekday).toBe(4);
+  });
+
+  it('uses median start minus 2h, floored and clamped', () => {
+    const t = (h: number, m: number, d: number) => game(new Date(2026, 10, d, h, m));
+    expect(suggestReminderTime([t(19, 30, 6), t(20, 0, 13), t(20, 45, 20)]).hour).toBe(18);
+    expect(suggestReminderTime([t(9, 30, 6)]).hour).toBe(9);
+    expect(suggestReminderTime([t(23, 59, 6)]).hour).toBe(21);
+  });
+
+  it('ignores active games and invalid dates, defaulting to Friday 6 PM', () => {
+    const games = [game(new Date(2026, 10, 3, 20, 0), 'active'), game(new Date(NaN))];
+    expect(suggestReminderTime(games)).toEqual({ weekday: 6, hour: 18, minute: 0 });
+    expect(suggestReminderTime([])).toEqual({ weekday: 6, hour: 18, minute: 0 });
+  });
+
+  it('uses local time', () => {
+    const d = new Date(2026, 10, 7, 23, 30);
+    expect(suggestReminderTime([game(d)]).weekday).toBe(d.getDay() + 1);
+  });
+});
+
+describe('nudgeFireDate', () => {
+  const T = new Date(2026, 10, 3, 12, 0).getTime();
+  const now = T;
+
+  it('fires 21 days later at 18:00 local by default', () => {
+    const d = nudgeFireDate(T, false, null, now)!;
+    const e = new Date(2026, 10, 3 + NUDGE_DELAY_DAYS, 18, 0);
+    expect(d.getTime()).toBe(e.getTime());
+  });
+
+  it('uses the reminder time when set', () => {
+    const d = nudgeFireDate(T, false, { weekday: 6, hour: 17, minute: 15 }, now)!;
+    expect(d.getTime()).toBe(new Date(2026, 10, 24, 17, 15).getTime());
+  });
+
+  it('returns null when reminder is on, no completion, or already past', () => {
+    expect(nudgeFireDate(T, true, null, now)).toBeNull();
+    expect(nudgeFireDate(null, false, null, now)).toBeNull();
+    expect(nudgeFireDate(T, false, null, new Date(2026, 11, 30).getTime())).toBeNull();
+  });
+});
+
+describe('copy', () => {
+  it('reminderBody mentions the count when 2 or more', () => {
+    for (let v = 0; v < 3; v++) expect(reminderBody(6, v).body).toContain('6 regulars');
+  });
+
+  it('reminderBody has no digits for fewer than 2', () => {
+    for (let v = 0; v < 3; v++) expect(reminderBody(1, v).body).not.toMatch(/\d/);
+  });
+
+  it('variants differ and wrap', () => {
+    const bodies = [0, 1, 2].map((v) => reminderBody(6, v).body);
+    expect(new Set(bodies).size).toBe(3);
+    expect(reminderBody(6, 3).body).toBe(bodies[0]);
+  });
+
+  it('nudgeBody ends with the newest feature line', () => {
+    expect(nudgeBody().body.endsWith(NEWEST_FEATURE_LINE)).toBe(true);
+  });
+});
