@@ -34,13 +34,29 @@ export interface RefreshOptions {
   isCurrent?: () => boolean;
 }
 
-/** Reloads this account's reminder state and reschedules. Never throws. */
-export async function refreshReminders(
+// One chain for every reminder operation in the app, so direct callers of refreshReminders
+// (Settings, Home, the game screen) can never interleave with each other or with the hook's cancels.
+let chain: Promise<void> = Promise.resolve();
+function enqueue(task: () => Promise<void>): Promise<void> {
+  const run = chain.then(task).catch((e) => {
+    console.warn('[reminders] sync task failed', e);
+  });
+  chain = run;
+  return run;
+}
+
+/** Reloads this account's reminder state and reschedules. Serialized; never throws. */
+export function refreshReminders(
   uid: string,
   games: Game[],
   opts: RefreshOptions = {},
 ): Promise<void> {
+  return enqueue(() => refreshNow(uid, games, opts));
+}
+
+async function refreshNow(uid: string, games: Game[], opts: RefreshOptions): Promise<void> {
   try {
+    if (opts.isCurrent && !opts.isCurrent()) return;
     const loaded = await loadReminderState(uid);
     const fill = loaded.lastCompletionAt === null ? latestCompletionMs(games) : null;
     const state = {
@@ -48,6 +64,7 @@ export async function refreshReminders(
       lastCompletionAt: fill ?? loaded.lastCompletionAt,
       variant: loaded.variant + 1,
     };
+    if (opts.isCurrent && !opts.isCurrent()) return;
     await saveReminderState(uid, state);
     let savedPlayerCount = 0;
     try {
@@ -89,24 +106,16 @@ export function useReminderSync(params: {
   loadedRef.current = gamesLoaded;
   depsRef.current = deps;
 
-  const chainRef = useRef<Promise<void>>(Promise.resolve());
-  const enqueue = (task: () => Promise<void>) => {
-    chainRef.current = chainRef.current.then(task).catch((e) => {
-      console.warn('[reminders] sync task failed', e);
+  const enqueueRefresh = (forUid: string) => {
+    void refreshReminders(forUid, gamesRef.current, {
+      deps: depsRef.current,
+      isCurrent: () => uidRef.current === forUid,
     });
   };
 
-  const enqueueRefresh = (forUid: string) =>
-    enqueue(() =>
-      refreshReminders(forUid, gamesRef.current, {
-        deps: depsRef.current,
-        isCurrent: () => uidRef.current === forUid,
-      }),
-    );
-
   // Declared before the refresh effect so a uid change cancels first.
   useEffect(() => {
-    enqueue(() => cancelAllReminders(depsRef.current));
+    void enqueue(() => cancelAllReminders(depsRef.current));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid]);
 

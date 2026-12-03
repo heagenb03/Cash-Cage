@@ -16,7 +16,7 @@ jest.mock('@/services/savedPlayersService', () => ({
   getSavedPlayers: jest.fn(() => Promise.resolve([{}, {}, {}])),
 }));
 
-import { useReminderSync } from '@/hooks/useReminderSync';
+import { refreshReminders, useReminderSync } from '@/hooks/useReminderSync';
 import type { AppStateLike } from '@/hooks/useReviewOnOpen';
 import { loadReminderState, saveReminderState } from '@/services/reminderPrefs';
 import { cancelAllReminders, rebuildReminders } from '@/services/reminderScheduler';
@@ -101,8 +101,6 @@ describe('useReminderSync', () => {
     await flush();
     m.update({ uid: 'B', gamesLoaded: true, games: [], src });
     await flush();
-    const order: string[] = [];
-    mockCancel.mock.invocationCallOrder.forEach((o) => order.push(`c${o}`));
     const cancelLast = Math.max(...mockCancel.mock.invocationCallOrder);
     const bCall = mockRebuild.mock.calls.findIndex((c) => c[0].uid === 'B');
     expect(bCall).toBeGreaterThanOrEqual(0);
@@ -186,5 +184,62 @@ describe('useReminderSync', () => {
     const lastCancel = Math.max(...mockCancel.mock.invocationCallOrder);
     const bIdx = mockRebuild.mock.calls.findIndex((c) => c[0].uid === 'B');
     expect(mockRebuild.mock.invocationCallOrder[bIdx]).toBeGreaterThan(lastCancel);
+  });
+
+  it('does not refresh B from the previous account games while gamesLoaded is false', async () => {
+    const src = makeSource();
+    const aGames = [game('completed', new Date('2026-11-20T00:00:00Z'))];
+    const m = mount({ uid: 'A', gamesLoaded: true, games: aGames, src });
+    await flush();
+    mockRebuild.mockClear();
+    mockSave.mockClear();
+    // Consumer reports gamesLoaded=false until the context has loaded B's games.
+    m.update({ uid: 'B', gamesLoaded: false, games: aGames, src });
+    await flush();
+    expect(mockRebuild).not.toHaveBeenCalled();
+    expect(mockSave).not.toHaveBeenCalled();
+    m.update({ uid: 'B', gamesLoaded: true, games: [], src });
+    await flush();
+    expect(mockSave.mock.calls.every((c) => c[1].lastCompletionAt === null)).toBe(true);
+    expect(mockRebuild.mock.calls[0][0].uid).toBe('B');
+  });
+
+  it('serializes overlapping direct refreshReminders calls', async () => {
+    const events: string[] = [];
+    let release!: () => void;
+    mockRebuild.mockImplementationOnce(
+      () =>
+        new Promise<void>((res) => {
+          events.push('start1');
+          release = () => {
+            events.push('end1');
+            res();
+          };
+        }),
+    );
+    mockRebuild.mockImplementationOnce(async () => {
+      events.push('start2');
+    });
+    const p1 = refreshReminders('A', []);
+    const p2 = refreshReminders('A', []);
+    await flush();
+    expect(events).toEqual(['start1']);
+    release();
+    await act(async () => {
+      await Promise.all([p1, p2]);
+    });
+    expect(events).toEqual(['start1', 'end1', 'start2']);
+  });
+
+  it('a stale refresh neither saves nor rebuilds', async () => {
+    await refreshReminders('A', [], { isCurrent: () => false });
+    expect(mockLoad).not.toHaveBeenCalled();
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(mockRebuild).not.toHaveBeenCalled();
+    let calls = 0;
+    await refreshReminders('A', [], { isCurrent: () => ++calls < 2 });
+    expect(mockLoad).toHaveBeenCalled();
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(mockRebuild).not.toHaveBeenCalled();
   });
 });
