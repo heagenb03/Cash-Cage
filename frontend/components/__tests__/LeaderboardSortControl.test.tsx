@@ -237,9 +237,11 @@ describe('chevron-only trigger when it would cover the label (bug-644)', () => {
     });
     return r;
   }
-  const measure = (r: TestRenderer.ReactTestRenderer, width: number) => {
+  /** Fires the hidden copy's onLayout for one sort key's label. */
+  const measure = (r: TestRenderer.ReactTestRenderer, key: LeaderboardSortKey, width: number) => {
     const m = r.root.findAll(
-      (n: any) => n.props.testID === 'leaderboard-sort-measure-text' && typeof n.props.onLayout === 'function',
+      (n: any) =>
+        n.props.testID === `leaderboard-sort-measure-text-${key}` && typeof n.props.onLayout === 'function',
     )[0];
     act(() => {
       m.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height: 16 } } });
@@ -268,13 +270,13 @@ describe('chevron-only trigger when it would cover the label (bug-644)', () => {
 
   it('shows the full label when no space is known', () => {
     const r = renderSpace('lastPlayed');
-    measure(r, 73);
+    measure(r, 'lastPlayed', 73);
     expect(triggerTexts(r)).toContain('Last played');
   });
 
   it('drops to the chevron when the full trigger would not fit, and keeps label and menu', () => {
     const r = renderSpace('lastPlayed', 61);
-    measure(r, 73); // 73 + 15 chevron = 88 full width; 88 + 8 > 61
+    measure(r, 'lastPlayed', 73); // 73 + 15 chevron = 88 full width; 88 + 8 > 61
     expect(triggerTexts(r)).not.toContain('Last played');
     const trigger = byTestId(r, 'leaderboard-sort');
     expect(trigger.props.accessibilityLabel).toBe('Sort leaderboard, by Last played');
@@ -287,14 +289,32 @@ describe('chevron-only trigger when it would cover the label (bug-644)', () => {
     }
   });
 
-  it('a short sort name that fits brings the full form back', () => {
+  const measureAll = (r: TestRenderer.ReactTestRenderer) => {
+    measure(r, 'net', 25); // 25 + 15 + 8 = 48 <= 61: fits
+    measure(r, 'games', 40); // 63 > 61
+    measure(r, 'name', 60); // 83 > 61
+    measure(r, 'lastPlayed', 73); // 96 > 61
+  };
+
+  it('a short sort name that fits brings the full form back on the same render', () => {
     const r = renderSpace('lastPlayed', 61);
-    measure(r, 73);
+    measureAll(r);
+    expect(triggerTexts(r)).not.toContain('Last played');
     act(() => {
       r.update(<LeaderboardSortControl value="net" onChange={jest.fn()} space={61} />);
     });
-    measure(r, 25); // 25 + 15 + 8 = 48 <= 61
+    // No new onLayout: the width was already known, so the decision is immediate.
     expect(triggerTexts(r)).toContain('Net');
+  });
+
+  it('switching between two names that do not fit never shows the full form (no flash)', () => {
+    const r = renderSpace('lastPlayed', 61);
+    measureAll(r);
+    act(() => {
+      r.update(<LeaderboardSortControl value="name" onChange={jest.fn()} space={61} />);
+    });
+    expect(triggerTexts(r)).not.toContain('Name');
+    expect(byTestId(r, 'leaderboard-sort').props.accessibilityLabel).toBe('Sort leaderboard, by Name');
   });
 
   it('the measuring copy is hidden from screen readers and touches', () => {

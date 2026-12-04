@@ -101,10 +101,11 @@ export default function LeaderboardSortControl({ value, onChange, space }: Props
   const [modalRect, setModalRect] = useState<MeasuredRect | null>(null);
   const [cardHeight, setCardHeight] = useState(ESTIMATED_CARD_HEIGHT);
   const label = LEADERBOARD_SORT_LABEL[value];
-  // Width of the label text alone, from a hidden one-line copy; keyed by label so a
-  // sort change re-measures before deciding.
-  const [labelWidth, setLabelWidth] = useState<{ label: string; width: number } | null>(null);
-  const fullWidth = labelWidth?.label === label ? labelWidth.width + CHEVRON_W : null;
+  // Width of every sort label alone, from hidden one-line copies measured up front, so a
+  // sort change decides from a known width and never flashes the full form.
+  const [labelWidths, setLabelWidths] = useState<Partial<Record<LeaderboardSortKey, number>>>({});
+  const measuredLabel = labelWidths[value];
+  const fullWidth = measuredLabel == null ? null : measuredLabel + CHEVRON_W;
   const compact = sortTriggerCompact(space, fullWidth);
 
   const openMenu = useCallback(() => {
@@ -176,20 +177,21 @@ export default function LeaderboardSortControl({ value, onChange, space }: Props
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        <Text
-          testID="leaderboard-sort-measure-text"
-          style={styles.triggerLabel}
-          maxFontSizeMultiplier={1.3}
-          numberOfLines={1}
-          onLayout={(e) => {
-            const width = e.nativeEvent.layout.width;
-            setLabelWidth((prev) =>
-              prev?.label === label && prev.width === width ? prev : { label, width },
-            );
-          }}
-        >
-          {label}
-        </Text>
+        {LEADERBOARD_SORT_KEYS.map((key) => (
+          <Text
+            key={key}
+            testID={`leaderboard-sort-measure-text-${key}`}
+            style={[styles.triggerLabel, styles.measureText]}
+            maxFontSizeMultiplier={1.3}
+            numberOfLines={1}
+            onLayout={(e) => {
+              const width = e.nativeEvent.layout.width;
+              setLabelWidths((prev) => (prev[key] === width ? prev : { ...prev, [key]: width }));
+            }}
+          >
+            {LEADERBOARD_SORT_LABEL[key]}
+          </Text>
+        ))}
       </RNView>
       <Modal
         visible={open}
@@ -280,6 +282,12 @@ const styles = StyleSheet.create({
     width: 400,
     opacity: 0,
     alignItems: 'flex-end',
+  },
+  // The copies stack on top of each other; each is measured on its own.
+  measureText: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
   },
   card: {
     position: 'absolute',
