@@ -88,3 +88,65 @@ describe('buildActiveGameListData', () => {
     expect((direct.filter(i => i.type === 'activePlayer') as any[]).every(r => !r.isBanker)).toBe(true);
   });
 });
+
+describe('buildActiveGameListData sorting', () => {
+  const done = (id: string, name: string, completedAt: unknown): Player =>
+    ({ id, name, completedAt } as unknown as Player);
+  const bal = (playerId: string, netBalance: number): PlayerBalance =>
+    ({ playerId, playerName: playerId, totalBuyins: 0, totalCashouts: 0, netBalance } as PlayerBalance);
+  const keys = (items: ReturnType<typeof buildActiveGameListData>, type: string) =>
+    items.filter(i => i.type === type).map(i => i.key);
+
+  it('defaults keep add order for active and newest-first for completed', () => {
+    const items = buildActiveGameListData({
+      players: [
+        mkPlayer('a2', 'Zed'),
+        mkPlayer('a1', 'Amy'),
+        done('c1', 'One', new Date('2026-01-01')),
+        done('c2', 'Two', new Date('2026-01-03')),
+        done('c3', 'Three', new Date('2026-01-02')),
+      ],
+      balances: [],
+    });
+    expect(keys(items, 'activePlayer')).toEqual(['a2', 'a1']);
+    expect(keys(items, 'completedPlayer')).toEqual(['c2', 'c3', 'c1']);
+  });
+
+  it('name sorts active players case-insensitively', () => {
+    const items = buildActiveGameListData({
+      players: [mkPlayer('p1', 'bob'), mkPlayer('p2', 'Ada'), mkPlayer('p3', 'cyd')],
+      balances: [],
+      activeSort: 'name',
+    });
+    expect(keys(items, 'activePlayer')).toEqual(['p2', 'p1', 'p3']);
+  });
+
+  it('recently left puts invalid completedAt last', () => {
+    const items = buildActiveGameListData({
+      players: [
+        done('bad', 'Bad', new Date('nope')),
+        done('jan2', 'Jan2', new Date('2026-01-02')),
+        done('jan3', 'Jan3', '2026-01-03T00:00:00Z'),
+      ],
+      balances: [],
+    });
+    expect(keys(items, 'completedPlayer')).toEqual(['jan3', 'jan2', 'bad']);
+  });
+
+  it('net sorts completed highest first, ties by name', () => {
+    const d = new Date('2026-01-01');
+    const items = buildActiveGameListData({
+      players: [done('p1', 'Zed', d), done('p2', 'Amy', d), done('p3', 'Bo', d), done('p4', 'Cy', d)],
+      balances: [bal('p1', 5), bal('p2', 5), bal('p3', 20)],
+      completedSort: 'net',
+    });
+    expect(keys(items, 'completedPlayer')).toEqual(['p3', 'p2', 'p1', 'p4']);
+  });
+
+  it('does not mutate players', () => {
+    const players = [mkPlayer('p1', 'bob'), mkPlayer('p2', 'Ada')];
+    const before = [...players];
+    buildActiveGameListData({ players, balances: [], activeSort: 'name' });
+    expect(players).toEqual(before);
+  });
+});

@@ -4,7 +4,26 @@
  *
  * No react-native import — jest-expo/node has no RN renderer.
  */
+import type { SortOption } from '@/components/SortControl';
 import { Player, PlayerBalance } from '@/types/game';
+import { toMs } from '@/utils/reminderSchedule';
+
+export type ActiveSortKey = 'added' | 'name';
+export type CompletedSortKey = 'recentlyLeft' | 'name' | 'net';
+
+export const ACTIVE_SORT_OPTIONS: readonly SortOption<ActiveSortKey>[] = [
+  { key: 'added', label: 'Added' },
+  { key: 'name', label: 'Name' },
+];
+
+export const COMPLETED_SORT_OPTIONS: readonly SortOption<CompletedSortKey>[] = [
+  { key: 'recentlyLeft', label: 'Recently left' },
+  { key: 'name', label: 'Name' },
+  { key: 'net', label: 'Net' },
+];
+
+const byName = (a: Player, b: Player): number =>
+  a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
 
 export type ActiveGameListItem =
   | { type: 'sectionHeader'; key: string; label: 'players' | 'completed' }
@@ -17,6 +36,8 @@ export interface ActiveGameListParams {
   balances: readonly PlayerBalance[];
   settlementMode?: string;
   bankerPlayerId?: string;
+  activeSort?: ActiveSortKey;
+  completedSort?: CompletedSortKey;
 }
 
 /**
@@ -29,10 +50,33 @@ export function buildActiveGameListData({
   balances,
   settlementMode,
   bankerPlayerId,
+  activeSort = 'added',
+  completedSort = 'recentlyLeft',
 }: ActiveGameListParams): ActiveGameListItem[] {
   const balanceById = new Map(balances.map(b => [b.playerId, b]));
   const active = players.filter(p => !p.completedAt);
   const completed = players.filter(p => p.completedAt);
+
+  // Array.prototype.sort is stable, so ties keep `players` order. Sorts act on the
+  // filtered copies; `players` itself is never mutated.
+  if (activeSort === 'name') active.sort(byName);
+
+  if (completedSort === 'name') {
+    completed.sort(byName);
+  } else if (completedSort === 'net') {
+    const net = (p: Player) => balanceById.get(p.id)?.netBalance ?? 0;
+    completed.sort((a, b) => net(b) - net(a) || byName(a, b));
+  } else {
+    const left = (p: Player) => toMs(p.completedAt);
+    completed.sort((a, b) => {
+      const ma = left(a);
+      const mb = left(b);
+      if (ma === null && mb === null) return 0;
+      if (ma === null) return 1;
+      if (mb === null) return -1;
+      return mb - ma;
+    });
+  }
 
   const items: ActiveGameListItem[] = [
     { type: 'sectionHeader', key: 'header-players', label: 'players' },
