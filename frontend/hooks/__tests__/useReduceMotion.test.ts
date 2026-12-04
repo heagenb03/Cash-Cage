@@ -15,6 +15,11 @@ function load(reader: Reader) {
   return { mod, read, React, TestRenderer };
 }
 
+const priorActEnv = (global as any).IS_REACT_ACT_ENVIRONMENT;
+afterAll(() => {
+  (global as any).IS_REACT_ACT_ENVIRONMENT = priorActEnv;
+});
+
 afterEach(() => {
   jest.useRealTimers();
   jest.restoreAllMocks();

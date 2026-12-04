@@ -130,9 +130,8 @@ function Stage({ reduced, ending, onLayout }: StageProps) {
       if (width && height) {
         setSize((prev) => (prev && prev.width === width && prev.height === height ? prev : { width, height }));
       }
-      onLayout();
     },
-    [onLayout],
+    [],
   );
 
   const s = logoScale();
@@ -149,7 +148,7 @@ function Stage({ reduced, ending, onLayout }: StageProps) {
       onLayout={handleLayout}
     >
       {size && (
-      <Svg width={size.width} height={size.height}>
+        <Svg width={size.width} height={size.height} onLayout={onLayout}>
           <Defs>
             <ClipPath id="hole">
               <Path d={HOLE_PATH} />

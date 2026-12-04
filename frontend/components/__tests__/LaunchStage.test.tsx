@@ -100,16 +100,24 @@ describe('LaunchStage', () => {
     expect(mockHide).not.toHaveBeenCalled();
   });
 
-  it('bars: hides the native still once, on the first layout', () => {
+  it('bars: hides the native still once, only after the sized Svg has laid out', () => {
     mockPhase = 'bars';
     mockReduced = false;
     const r = render();
+    const layout = { nativeEvent: { layout: { width: 390, height: 844 } } };
     expect(mockHide).not.toHaveBeenCalled();
     act(() => {
-      root(r).props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      root(r).props.onLayout(layout);
+    });
+    // The root has laid out and the Svg now exists, but the diamond is not
+    // yet on screen: the still must stay up.
+    expect(r.root.findAllByType('Svg' as any)).toHaveLength(1);
+    expect(mockHide).not.toHaveBeenCalled();
+    act(() => {
+      r.root.findAllByType('Svg' as any)[0].props.onLayout(layout);
     });
     act(() => {
-      root(r).props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+      r.root.findAllByType('Svg' as any)[0].props.onLayout(layout);
     });
     expect(mockHide).toHaveBeenCalledTimes(1);
   });
