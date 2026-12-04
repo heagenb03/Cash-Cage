@@ -3,9 +3,13 @@ import {
   NEWEST_FEATURE_LINE,
   NUDGE_DELAY_DAYS,
   nudgeBody,
+  formatReminderSummary,
   nudgeFireDate,
+  normalizeReminderTimes,
   reminderBody,
+  setReminderHour,
   suggestReminderTime,
+  toggleReminderDay,
 } from '../reminderSchedule';
 
 function game(createdAt: Date, status: 'active' | 'completed' = 'completed'): Game {
@@ -107,5 +111,34 @@ describe('copy', () => {
 
   it('nudgeBody ends with the newest feature line', () => {
     expect(nudgeBody().body.endsWith(NEWEST_FEATURE_LINE)).toBe(true);
+  });
+});
+
+describe('reminder day helpers', () => {
+  const fri = { weekday: 6, hour: 18, minute: 0 };
+  const sat = { weekday: 7, hour: 18, minute: 0 };
+  it('normalizes', () => {
+    expect(normalizeReminderTimes([sat, { weekday: 9, hour: 1, minute: 0 }, fri, { ...fri, hour: 3 }, 'x']))
+      .toEqual([fri, sat]);
+    expect(normalizeReminderTimes(null)).toEqual([]);
+  });
+  it('toggleReminderDay adds at the shared hour and keeps order', () => {
+    expect(toggleReminderDay([sat], 6, 9)).toEqual([fri, sat]);
+    expect(toggleReminderDay([], 6, 9)).toEqual([{ weekday: 6, hour: 9, minute: 0 }]);
+  });
+  it('toggleReminderDay refuses to remove the last day', () => {
+    const one = [fri];
+    expect(toggleReminderDay(one, 6, 9)).toBe(one);
+    expect(toggleReminderDay([fri, sat], 6, 9)).toEqual([sat]);
+  });
+  it('setReminderHour moves every entry', () => {
+    expect(setReminderHour([fri, sat], 20)).toEqual([{ ...fri, hour: 20 }, { ...sat, hour: 20 }]);
+  });
+  it('formats the summary', () => {
+    expect(formatReminderSummary([fri])).toBe('Fridays at 6:00 PM');
+    expect(formatReminderSummary([fri, sat])).toBe('Fri, Sat · 6:00 PM');
+    expect(formatReminderSummary([1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, hour: 18, minute: 0 }))))
+      .toBe('Every day · 6:00 PM');
+    expect(formatReminderSummary([])).toBe('');
   });
 });

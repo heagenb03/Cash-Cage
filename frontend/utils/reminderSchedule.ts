@@ -52,6 +52,65 @@ export const WEEKDAY_NAMES = [
   'Saturday',
 ] as const;
 
+/** 24h hour as `6:00 PM`. */
+export function formatReminderHour(hour: number): string {
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h12}:00 ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
+function isValidTime(t: unknown): t is ReminderTime {
+  if (typeof t !== 'object' || t === null) return false;
+  const { weekday, hour, minute } = t as Record<string, unknown>;
+  return (
+    Number.isInteger(weekday) && (weekday as number) >= 1 && (weekday as number) <= 7 &&
+    Number.isInteger(hour) && (hour as number) >= 0 && (hour as number) <= 23 &&
+    Number.isInteger(minute) && (minute as number) >= 0 && (minute as number) <= 59
+  );
+}
+
+/** Drops invalid entries, keeps the first per weekday, sorts by weekday; non-array gives []. */
+export function normalizeReminderTimes(v: unknown): ReminderTime[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<number>();
+  const out: ReminderTime[] = [];
+  for (const t of v) {
+    if (!isValidTime(t) || seen.has(t.weekday)) continue;
+    seen.add(t.weekday);
+    out.push({ weekday: t.weekday, hour: t.hour, minute: t.minute });
+  }
+  return out.sort((a, b) => a.weekday - b.weekday);
+}
+
+/** Adds the weekday at the shared hour, or removes it. The last day cannot be removed. */
+export function toggleReminderDay(
+  times: ReminderTime[],
+  weekday: number,
+  fallbackHour: number,
+): ReminderTime[] {
+  if (times.some((t) => t.weekday === weekday)) {
+    return times.length <= 1 ? times : times.filter((t) => t.weekday !== weekday);
+  }
+  const hour = times[0]?.hour ?? fallbackHour;
+  return [...times, { weekday, hour, minute: 0 }].sort((a, b) => a.weekday - b.weekday);
+}
+
+/** Moves every picked day to one shared hour. */
+export function setReminderHour(times: ReminderTime[], hour: number): ReminderTime[] {
+  return times.map((t) => ({ ...t, hour, minute: 0 }));
+}
+
+/** `Fridays at 6:00 PM`, `Fri, Sat · 6:00 PM`, `Every day · 6:00 PM`; '' when empty. */
+export function formatReminderSummary(times: ReminderTime[]): string {
+  if (times.length === 0) return '';
+  const hour = formatReminderHour(times[0].hour);
+  if (times.length === 1) return `${WEEKDAY_NAMES[(times[0].weekday - 1 + 7) % 7]}s at ${hour}`;
+  if (times.length === 7) return `Every day · ${hour}`;
+  const days = [...times]
+    .sort((a, b) => a.weekday - b.weekday)
+    .map((t) => WEEKDAY_NAMES[(t.weekday - 1 + 7) % 7].slice(0, 3));
+  return `${days.join(', ')} · ${hour}`;
+}
+
 /** Median; for an even count, the average of the two middle values. */
 function median(values: number[]): number {
   const s = [...values].sort((a, b) => a - b);
