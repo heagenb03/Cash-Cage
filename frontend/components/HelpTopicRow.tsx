@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
 import { HelpTopic, HelpContext, topicVisual } from '@/constants/helpTopics';
 import SwipeHelpVisual from '@/components/SwipeHelpVisual';
+import SettlementModesVisual from '@/components/SettlementModesVisual';
 import Colors from '@/constants/Colors';
 
 interface Props {
@@ -47,6 +48,7 @@ export default function HelpTopicRow({ topic, context = 'sheet' }: Props) {
             </Text>
           ))}
           {visual === 'swipe' && <SwipeHelpVisual />}
+          {visual === 'modes' && <SettlementModesVisual />}
         </View>
       )}
     </View>
