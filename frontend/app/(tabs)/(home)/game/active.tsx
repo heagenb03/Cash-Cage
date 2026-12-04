@@ -64,6 +64,7 @@ import Colors from '@/constants/Colors';
 import { useFirstGamePending } from '@/hooks/useFirstGamePending';
 import { showEmptyGameSampleCard } from '@/utils/firstGame';
 import { markReviewPending } from '@/utils/reviewPrompt';
+import { recordFirstCompletion } from '@/services/reminderCompletion';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -161,7 +162,7 @@ export default function ActiveGameScreen() {
 }
 
 function ActiveGameScreenBody() {
-  const { activeGame, updateGame, setActiveGame, createGame } = useGame();
+  const { activeGame, updateGame, setActiveGame, createGame, games } = useGame();
   const { user, isPro } = useAuth();
   // In-game offer only (Link / Not now), so the picker sheet is never opened from here.
   const { offerAfterSave } = useLinkPastGames(user?.uid ?? null);
@@ -1230,6 +1231,9 @@ function ActiveGameScreenBody() {
 
       // Fire-and-forget profile stat increment — only on first completion
       if (!alreadyCounted && user?.uid) {
+        // Reminders: record the first completion only; a re-completion has
+        // statsCounted set and never reaches this branch.
+        void recordFirstCompletion(user.uid, games);
         const totalPot = balances.reduce((sum, b) => sum + b.totalBuyins, 0);
         const playerCount = activeGame.players.length;
         if (Number.isFinite(totalPot) && totalPot > 0 && playerCount > 0) {
