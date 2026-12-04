@@ -130,6 +130,8 @@ export function useReminderAsk(params: {
           console.warn('[reminders] permission request failed', e);
           return;
         }
+        // The answer is decided: hide the sheet now, not after the chained save + reschedule.
+        setVisible(false);
         await finish(result, t);
       } finally {
         setVisible(false);
@@ -143,6 +145,7 @@ export function useReminderAsk(params: {
     if (busyRef.current) return;
     busyRef.current = true;
     try {
+      setVisible(false);
       await finish('notNow', suggestReminderTime(gamesRef.current));
     } finally {
       setVisible(false);

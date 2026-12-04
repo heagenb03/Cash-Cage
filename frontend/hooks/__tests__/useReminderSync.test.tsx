@@ -76,11 +76,13 @@ async function flush() {
   });
 }
 
+const mounted: TestRenderer.ReactTestRenderer[] = [];
 function mount(props: Props) {
   let r!: TestRenderer.ReactTestRenderer;
   act(() => {
     r = TestRenderer.create(<Harness {...props} />);
   });
+  mounted.push(r);
   return {
     update: (next: Props) =>
       act(() => {
@@ -88,6 +90,13 @@ function mount(props: Props) {
       }),
   };
 }
+
+// Unmounting resets the module's active uid to unknown, so tests stay independent.
+afterEach(() => {
+  act(() => {
+    mounted.splice(0).forEach((r) => r.unmount());
+  });
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -282,5 +291,45 @@ describe('useReminderSync', () => {
     mockSave.mockRejectedValueOnce(new Error('disk'));
     await expect(updateReminderState('A', [], (s) => s)).resolves.toBe(false);
     warn.mockRestore();
+  });
+
+  it('updateReminderState queued for A is skipped once the active uid flips to B', async () => {
+    const src = makeSource();
+    const m = mount({ uid: 'A', gamesLoaded: false, games: [], src });
+    await flush();
+    mockCancel.mockClear();
+    let release!: () => void;
+    mockLoad.mockImplementationOnce(
+      () => new Promise((res) => (release = () => res({ ...baseState }))),
+    );
+    const blocker = refreshReminders('A', []);
+    const queued = updateReminderState('A', [], (s) => ({ ...s, askPending: true }));
+    await flush();
+    m.update({ uid: 'B', gamesLoaded: false, games: [], src });
+    mockSave.mockClear();
+    mockRebuild.mockClear();
+    release();
+    let saved = true;
+    await act(async () => {
+      await blocker;
+      saved = await queued;
+    });
+    expect(saved).toBe(false);
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(mockRebuild).not.toHaveBeenCalled();
+  });
+
+  it('updateReminderState for the active uid still saves and rebuilds', async () => {
+    const src = makeSource();
+    mount({ uid: 'A', gamesLoaded: false, games: [], src });
+    await flush();
+    mockLoad.mockResolvedValue({ ...baseState });
+    let saved = false;
+    await act(async () => {
+      saved = await updateReminderState('A', [], (s) => ({ ...s, askPending: true }));
+    });
+    expect(saved).toBe(true);
+    expect(mockSave).toHaveBeenCalledWith('A', expect.objectContaining({ askPending: true }));
+    expect(mockRebuild).toHaveBeenCalledTimes(1);
   });
 });

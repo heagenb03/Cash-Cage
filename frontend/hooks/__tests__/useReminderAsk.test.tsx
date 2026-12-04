@@ -244,4 +244,28 @@ describe('useReminderAsk', () => {
     expect(latest.visible).toBe(false);
     warn.mockRestore();
   });
+
+  it.each(['accept', 'notNow'] as const)(
+    '%s hides the sheet before the chained update finishes',
+    async (which) => {
+      await mount(base());
+      await advance(500);
+      expect(latest.visible).toBe(true);
+      let release!: () => void;
+      mockUpdate.mockImplementationOnce(() => new Promise<boolean>((res) => (release = () => res(true))));
+      let done!: Promise<void>;
+      await act(async () => {
+        done = which === 'accept' ? latest.accept(T) : latest.notNow();
+        await Promise.resolve();
+      });
+      await act(async () => {
+        for (let i = 0; i < 10; i++) await Promise.resolve();
+      });
+      expect(latest.visible).toBe(false);
+      await act(async () => {
+        release();
+        await done;
+      });
+    },
+  );
 });

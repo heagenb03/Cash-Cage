@@ -38,6 +38,13 @@ export interface RefreshOptions {
   isCurrent?: () => boolean;
 }
 
+// The account the mounted ReminderSync hook is signed in as. undefined = no hook has reported
+// yet (tests, or before its first render): unknown, so every uid is allowed. null = signed out:
+// nothing may be saved or scheduled. The hook sets it synchronously in render, so a task queued
+// for the outgoing account is skipped even though it was enqueued before the switch.
+let activeUid: string | null | undefined;
+const isStaleUid = (uid: string): boolean => activeUid !== undefined && activeUid !== uid;
+
 // One chain for every reminder operation in the app, so direct callers of refreshReminders
 // (Settings, Home, the game screen) can never interleave with each other or with the hook's cancels.
 let chain: Promise<void> = Promise.resolve();
@@ -86,7 +93,7 @@ async function refreshNow(
 ): Promise<boolean> {
   let saved = false;
   try {
-    if (opts.isCurrent && !opts.isCurrent()) return false;
+    if (isStaleUid(uid) || (opts.isCurrent && !opts.isCurrent())) return false;
     const loaded = await loadReminderState(uid);
     const base = transform ? transform(loaded) : loaded;
     const fill = base.lastCompletionAt === null ? latestCompletionMs(games) : null;
@@ -95,7 +102,7 @@ async function refreshNow(
       lastCompletionAt: fill ?? base.lastCompletionAt,
       variant: base.variant + 1,
     };
-    if (opts.isCurrent && !opts.isCurrent()) return false;
+    if (isStaleUid(uid) || (opts.isCurrent && !opts.isCurrent())) return false;
     await saveReminderState(uid, state);
     saved = true;
     let savedPlayerCount = 0;
@@ -104,7 +111,7 @@ async function refreshNow(
     } catch {
       savedPlayerCount = 0;
     }
-    if (opts.isCurrent && !opts.isCurrent()) return saved;
+    if (isStaleUid(uid) || (opts.isCurrent && !opts.isCurrent())) return saved;
     await rebuildReminders(
       { uid, state, savedPlayerCount, now: opts.now ?? Date.now() },
       opts.deps,
@@ -135,6 +142,7 @@ export function useReminderSync(params: {
   const loadedRef = useRef(gamesLoaded);
   const depsRef = useRef(deps);
   uidRef.current = uid;
+  activeUid = uid;
   gamesRef.current = games;
   loadedRef.current = gamesLoaded;
   depsRef.current = deps;
@@ -145,6 +153,14 @@ export function useReminderSync(params: {
       isCurrent: () => uidRef.current === forUid,
     });
   };
+
+  // No hook mounted means the active account is unknown again.
+  useEffect(
+    () => () => {
+      activeUid = undefined;
+    },
+    [],
+  );
 
   // Declared before the refresh effect so a uid change cancels first.
   useEffect(() => {
