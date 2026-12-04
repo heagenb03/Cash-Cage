@@ -27,9 +27,11 @@ export function useReviewOnOpen(params: {
   gamesLoaded: boolean;
   /** True while the reminder ask owns this open; the open is consumed without asking. */
   blocked?: boolean;
+  /** True while another prompt has the open (sheet pending or visible); the open is consumed on sight. */
+  consumeOpen?: boolean;
   appStateSource?: AppStateLike;
 }): void {
-  const { focused, games, accountCreatedAt, gamesLoaded, blocked = false, appStateSource = AppState } = params;
+  const { focused, games, accountCreatedAt, gamesLoaded, blocked = false, consumeOpen = false, appStateSource = AppState } = params;
 
   const [armed, setArmed] = useState(true); // cold start is an open
   const [appActive, setAppActive] = useState(appStateSource.currentState === 'active');
@@ -61,6 +63,11 @@ export function useReviewOnOpen(params: {
     });
     return () => sub.remove();
   }, [appStateSource]);
+
+  // Seen while armed: the ask took this open, even if it is answered before the 3 s timer.
+  useEffect(() => {
+    if (armed && consumeOpen) setArmed(false);
+  }, [armed, consumeOpen]);
 
   const ready = accountCreatedAt !== null && gamesLoaded;
 

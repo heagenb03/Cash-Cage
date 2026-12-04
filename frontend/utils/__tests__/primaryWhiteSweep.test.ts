@@ -18,8 +18,6 @@ const ALLOWED: Record<string, string[]> = {
   ],
   // destructiveButtonText on the red fill, successButtonText on the green fill (identical lines).
   'components/Button.tsx': ["color: '#FFFFFF',", "color: '#FFFFFF',"],
-  // Selected day chip label on the purple accent fill.
-  'components/ReminderTimePicker.tsx': ["chipTextSelected: { color: '#FFFFFF' },"],
   // destructiveButtonText on the #C04657 red fill.
   'components/ModalButton.tsx': ["color: '#FFFFFF',"],
   // Get Pro label on the purple fill, and the Save pill label on its purple fill.

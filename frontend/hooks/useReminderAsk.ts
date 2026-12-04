@@ -28,6 +28,8 @@ export function useReminderAsk(params: {
 }): {
   visible: boolean;
   blocking: boolean;
+  /** True while the sheet is pending or visible; lets the review prompt consume this open. */
+  tookOpen: boolean;
   suggestion: ReminderTime;
   accept(t: ReminderTime): Promise<void>;
   notNow(): Promise<void>;
@@ -118,12 +120,14 @@ export function useReminderAsk(params: {
       busyRef.current = true;
       const forUid = uidRef.current;
       try {
-        let result: 'accepted' | 'iosDenied' = 'iosDenied';
+        let result: 'accepted' | 'iosDenied';
         try {
           const d = { ...defaultNotifDeps(), ...depsRef.current };
           result = (await d.requestPermission()) === 'granted' ? 'accepted' : 'iosDenied';
         } catch (e) {
+          // Not the user's "Don't Allow": save nothing so the offer can return on a later focus.
           console.warn('[reminders] permission request failed', e);
+          return;
         }
         await finish(result, t);
       } finally {
@@ -149,6 +153,7 @@ export function useReminderAsk(params: {
   return {
     visible,
     blocking: enabled && (checking || pending || visible),
+    tookOpen: enabled && (pending || visible),
     suggestion,
     accept,
     notNow,

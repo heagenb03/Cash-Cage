@@ -78,9 +78,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipSelected: { backgroundColor: Colors.dark.purp, borderColor: Colors.dark.purp },
+  chipSelected: { backgroundColor: Colors.dark.purpAccent, borderColor: Colors.dark.purp },
   chipText: { fontSize: 13, fontWeight: '600', color: Colors.dark.textPrimary },
-  chipTextSelected: { color: '#FFFFFF' },
+  chipTextSelected: { color: Colors.dark.textPrimary },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',

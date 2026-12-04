@@ -51,6 +51,7 @@ type Props = {
   accountCreatedAt: Date | null;
   gamesLoaded: boolean;
   blocked?: boolean;
+  consumeOpen?: boolean;
 };
 let source = makeSource();
 function Probe(p: Props) {
@@ -253,6 +254,18 @@ describe('useReviewOnOpen', () => {
     await advance(1000);
     await rerender(r, { ...base, blocked: false });
     await advance(2000);
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+  });
+
+  it('consumeOpen seen before the timer uses up the open even if released earlier', async () => {
+    const r = await mount({ ...base, blocked: true, consumeOpen: true });
+    await advance(1500);
+    await rerender(r, { ...base, blocked: false, consumeOpen: false });
+    await advance(5000);
+    expect(mockAsk).not.toHaveBeenCalled();
+    await emit('background');
+    await emit('active');
+    await advance(3000);
     expect(mockAsk).toHaveBeenCalledTimes(1);
   });
 });

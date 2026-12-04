@@ -211,4 +211,28 @@ describe('useReminderAsk', () => {
     expect(latest.visible).toBe(false);
     warn.mockRestore();
   });
+
+  it('tookOpen is true while pending or visible, false after the answer', async () => {
+    await mount(base());
+    await advance(300);
+    expect(latest.tookOpen).toBe(true);
+    await advance(200);
+    expect(latest.tookOpen).toBe(true);
+    await act(async () => {
+      await latest.notNow();
+    });
+    expect(latest.tookOpen).toBe(false);
+  });
+
+  it('a thrown permission request saves nothing and hides the sheet', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await mount(base(deps({ requestPermission: jest.fn(async () => { throw new Error('x'); }) })));
+    await advance(500);
+    await act(async () => {
+      await latest.accept(T);
+    });
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(latest.visible).toBe(false);
+    warn.mockRestore();
+  });
 });

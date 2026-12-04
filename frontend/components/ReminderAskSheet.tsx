@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
-import { Modal, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { AppModalCard } from '@/components/AppModal';
+import AppModal from '@/components/AppModal';
 import ModalButton from '@/components/ModalButton';
 import ReminderTimePicker from '@/components/ReminderTimePicker';
 import Colors from '@/constants/Colors';
 import type { ReminderTime } from '@/utils/reminderSchedule';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 interface Props {
   visible: boolean;
@@ -26,37 +25,27 @@ export default function ReminderAskSheet({ visible, suggestion, onAccept, onNotN
   }
 
   return (
-    <Modal
+    <AppModal
       visible={visible}
-      transparent
-      animationType="fade"
-      statusBarTranslucent
-      onRequestClose={onNotNow}
+      onClose={onNotNow}
+      title="Want a reminder before game night?"
+      dismissOnBackdrop={false}
+      footer={
+        <View style={styles.buttons}>
+          <ModalButton title="Not now" variant="cancel" onPress={onNotNow} />
+          <ModalButton title="Turn on reminders" variant="confirm" onPress={() => onAccept(time)} />
+        </View>
+      }
     >
-      <GestureHandlerRootView style={styles.root}>
-        <AppModalCard
-          onClose={onNotNow}
-          title="Want a reminder before game night?"
-          dismissOnBackdrop={false}
-          footer={
-            <View style={styles.buttons}>
-              <ModalButton title="Not now" variant="cancel" onPress={onNotNow} />
-              <ModalButton title="Turn on reminders" variant="confirm" onPress={() => onAccept(time)} />
-            </View>
-          }
-        >
-          <ReminderTimePicker value={time} onChange={setTime} />
-          <Text style={styles.note}>
-            We'll also check in once if it's been a few weeks since your last game.
-          </Text>
-        </AppModalCard>
-      </GestureHandlerRootView>
-    </Modal>
+      <ReminderTimePicker value={time} onChange={setTime} />
+      <Text style={styles.note}>
+        We'll also check in once if it's been a few weeks since your last game.
+      </Text>
+    </AppModal>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
   buttons: { flexDirection: 'row', gap: 12, marginTop: 20 },
   note: { marginTop: 16, fontSize: 14, color: Colors.dark.textPrimary, textAlign: 'center' },
 });

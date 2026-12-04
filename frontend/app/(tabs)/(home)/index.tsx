@@ -82,7 +82,14 @@ export default function HomeScreen() {
     games,
     gamesLoaded: !loading,
   });
-  useReviewOnOpen({ focused, games, accountCreatedAt, gamesLoaded: !loading, blocked: ask.blocking });
+  useReviewOnOpen({
+    focused,
+    games,
+    accountCreatedAt,
+    gamesLoaded: !loading,
+    blocked: ask.blocking,
+    consumeOpen: ask.tookOpen,
+  });
 
   const [gameToDelete, setGameToDelete] = useState<{ id: string; name: string } | null>(null);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
@@ -341,13 +348,15 @@ export default function HomeScreen() {
         />
       </View>
 
-      {/* Paywall Modal */}
+      {/* Reminder ask */}
       <ReminderAskSheet
         visible={ask.visible}
         suggestion={ask.suggestion}
         onAccept={(t) => void ask.accept(t)}
         onNotNow={() => void ask.notNow()}
       />
+
+      {/* Paywall Modal */}
       <PaywallModal
         visible={showPaywall}
         onClose={() => {
