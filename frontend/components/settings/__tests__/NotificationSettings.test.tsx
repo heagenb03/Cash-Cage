@@ -125,4 +125,44 @@ describe('NotificationSettings', () => {
     expect(update).toHaveBeenCalledTimes(1);
     expect(stored.reminderTime).toEqual({ weekday: 6, hour: 19, minute: 0 });
   });
+
+  it('rapid hour taps keep the optimistic time even when a reload reads stale storage', async () => {
+    stored = { ...stored, reminderOn: true, reminderTime: { weekday: 6, hour: 18, minute: 0 } };
+    const r = await render(makeDeps());
+    const row = r.root
+      .findAllByType(TouchableOpacity)
+      .find((t) => t.findAllByType(Text).some((x) => x.props.children === 'Day and time'))!;
+    act(() => row.props.onPress());
+    // Saves land late; storage still holds the old time until they do.
+    const releases: Array<() => void> = [];
+    update.mockImplementation(
+      (_u: string, _g: unknown, tf: (s: ReminderState) => ReminderState) =>
+        new Promise<boolean>((res) => {
+          releases.push(() => {
+            stored = tf(stored);
+            res(true);
+          });
+        }),
+    );
+    const later = () =>
+      r.root.findAll((n) => n.props.accessibilityLabel === 'Later hour' && !!n.props.onPress)[0];
+    await act(async () => {
+      later().props.onPress();
+    });
+    await act(async () => {
+      later().props.onPress();
+    });
+    expect(texts(r.root)).toContain('Fridays at 8:00 PM');
+    await act(async () => {
+      releases[0]();
+      await Promise.resolve();
+    });
+    expect(texts(r.root)).toContain('Fridays at 8:00 PM');
+    await act(async () => {
+      releases[1]();
+      await Promise.resolve();
+    });
+    expect(texts(r.root)).toContain('Fridays at 8:00 PM');
+    expect(stored.reminderTime).toEqual({ weekday: 6, hour: 20, minute: 0 });
+  });
 });

@@ -23,6 +23,35 @@ function startOf(game: Game): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Coerces a Date / ISO string / ms number to epoch ms; null when missing or invalid. */
+export function toMs(v: unknown): number | null {
+  if (v === null || v === undefined) return null;
+  const ms = v instanceof Date ? v.getTime() : new Date(v as string | number).getTime();
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/** Newest createdAt among completed games, in ms; null when there is none. */
+export function latestCompletionMs(games: Game[]): number | null {
+  let best: number | null = null;
+  for (const g of games) {
+    if (g.status !== 'completed') continue;
+    const ms = toMs(g.createdAt);
+    if (ms !== null && (best === null || ms > best)) best = ms;
+  }
+  return best;
+}
+
+/** Weekday names, index 0 = Sunday (so index = weekday - 1 for ReminderTime). */
+export const WEEKDAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+] as const;
+
 /** Median; for an even count, the average of the two middle values. */
 function median(values: number[]): number {
   const s = [...values].sort((a, b) => a - b);

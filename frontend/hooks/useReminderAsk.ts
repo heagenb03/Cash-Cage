@@ -8,9 +8,12 @@ import {
 } from '@/services/reminderPrefs';
 import { defaultNotifDeps, type NotifDeps } from '@/services/reminderScheduler';
 import type { Game } from '@/types/game';
+import { getLastReviewPromptAt } from '@/utils/reviewPrompt';
 import { suggestReminderTime, type ReminderTime } from '@/utils/reminderSchedule';
 
 export const REMINDER_ASK_DELAY_MS = 500;
+/** The ask waits for a later open when the review prompt was requested this recently. */
+export const REMINDER_AFTER_REVIEW_GAP_MS = 10 * 60_000;
 
 /**
  * The one-time "game night reminder" ask on Home (iOS only). Re-evaluates on every Home focus gain
@@ -62,7 +65,7 @@ export function useReminderAsk(params: {
   }
 
   useEffect(() => {
-    if (!enabled || !focused || !gamesLoaded || visibleRef.current) return;
+    if (!enabled || !focused || !gamesLoaded || visibleRef.current || busyRef.current) return;
     const forUid = uid as string;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -73,6 +76,13 @@ export function useReminderAsk(params: {
         const permission = await d.getPermission();
         if (cancelled) return;
         if (shouldShowAsk(state, permission)) {
+          // A review prompt just ran (share on the summary): leave askPending set for the next open.
+          const lastReview = await getLastReviewPromptAt();
+          if (cancelled) return;
+          if (lastReview !== null && Date.now() - lastReview < REMINDER_AFTER_REVIEW_GAP_MS) {
+            setPending(false);
+            return;
+          }
           setPending(true);
           timer = setTimeout(() => {
             timer = null;

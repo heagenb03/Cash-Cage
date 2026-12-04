@@ -8,6 +8,7 @@ jest.mock('@/services/reminderPrefs', () => ({
   loadReminderState: jest.fn(),
   saveReminderState: jest.fn(),
 }));
+jest.mock('@/utils/reviewPrompt', () => ({ getLastReviewPromptAt: jest.fn() }));
 jest.mock('@/hooks/useReminderSync', () => ({
   // Mirrors the real contract: load -> transform -> save, resolving false when storage fails.
   updateReminderState: jest.fn(async (uid: string, _games: unknown, transform: any) => {
@@ -31,6 +32,9 @@ import {
 } from '@/services/reminderPrefs';
 import type { NotifDeps } from '@/services/reminderScheduler';
 import type { Game } from '@/types/game';
+import { getLastReviewPromptAt } from '@/utils/reviewPrompt';
+
+const mockLastReview = getLastReviewPromptAt as jest.Mock;
 
 const mockLoad = loadReminderState as jest.Mock;
 const mockSave = saveReminderState as jest.Mock;
@@ -90,6 +94,7 @@ beforeEach(() => {
   mockLoad.mockReset().mockResolvedValue(pending);
   mockSave.mockReset().mockResolvedValue(undefined);
   mockUpdate.mockClear();
+  mockLastReview.mockReset().mockResolvedValue(null);
 });
 afterEach(() => jest.useRealTimers());
 
@@ -268,4 +273,45 @@ describe('useReminderAsk', () => {
       });
     },
   );
+
+  it('review prompt 2 min ago: no sheet, askPending untouched, not blocking', async () => {
+    mockLastReview.mockResolvedValue(Date.now() - 2 * 60_000);
+    await mount(base());
+    await advance(2000);
+    expect(latest.visible).toBe(false);
+    expect(latest.blocking).toBe(false);
+    expect(latest.tookOpen).toBe(false);
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('review prompt 11 min ago: the sheet shows', async () => {
+    mockLastReview.mockResolvedValue(Date.now() - 11 * 60_000);
+    await mount(base());
+    await advance(500);
+    expect(latest.visible).toBe(true);
+  });
+
+  it('an early-hidden sheet does not re-show on a focus change during the chained save', async () => {
+    const d = deps();
+    const r = await mount(base(d));
+    await advance(500);
+    expect(latest.visible).toBe(true);
+    let release!: () => void;
+    mockUpdate.mockImplementationOnce(() => new Promise<boolean>((res) => (release = () => res(true))));
+    let done!: Promise<void>;
+    await act(async () => {
+      done = latest.notNow();
+      await Promise.resolve();
+    });
+    expect(latest.visible).toBe(false);
+    await rerender(r, { ...base(d), focused: false });
+    await rerender(r, base(d));
+    await advance(2000);
+    expect(latest.visible).toBe(false);
+    await act(async () => {
+      release();
+      await done;
+    });
+  });
 });

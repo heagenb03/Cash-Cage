@@ -2,9 +2,9 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import Colors from '@/constants/Colors';
-import type { ReminderTime } from '@/utils/reminderSchedule';
+import { WEEKDAY_NAMES, type ReminderTime } from '@/utils/reminderSchedule';
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const DAYS = WEEKDAY_NAMES.map((n) => n.slice(0, 3));
 
 export function formatReminderHour(hour: number): string {
   const h12 = hour % 12 === 0 ? 12 : hour % 12;

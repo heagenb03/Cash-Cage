@@ -8,21 +8,15 @@ import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { updateReminderState } from '@/hooks/useReminderSync';
 import { loadReminderState, type ReminderState } from '@/services/reminderPrefs';
-import { defaultNotifDeps, type NotifDeps } from '@/services/reminderScheduler';
+import {
+  defaultNotifDeps,
+  type NotifDeps,
+  type ReminderPermission,
+} from '@/services/reminderScheduler';
 import type { Game } from '@/types/game';
-import { suggestReminderTime, type ReminderTime } from '@/utils/reminderSchedule';
+import { suggestReminderTime, WEEKDAY_NAMES, type ReminderTime } from '@/utils/reminderSchedule';
 
-type Permission = 'undetermined' | 'granted' | 'denied';
-
-const DAY_PLURALS = [
-  'Sundays',
-  'Mondays',
-  'Tuesdays',
-  'Wednesdays',
-  'Thursdays',
-  'Fridays',
-  'Saturdays',
-];
+const DAY_PLURALS = WEEKDAY_NAMES.map((n) => `${n}s`);
 
 export function formatReminderTime(t: ReminderTime): string {
   return `${DAY_PLURALS[(t.weekday - 1 + 7) % 7]} at ${formatReminderHour(t.hour)}`;
@@ -38,7 +32,7 @@ interface Props {
 export default function NotificationSettings({ uid, games, deps }: Props) {
   const merged = React.useMemo<NotifDeps>(() => ({ ...defaultNotifDeps(), ...deps }), [deps]);
   const [state, setState] = useState<ReminderState | null>(null);
-  const [perm, setPerm] = useState<Permission>('undetermined');
+  const [perm, setPerm] = useState<ReminderPermission>('undetermined');
   const [pickerOpen, setPickerOpen] = useState(false);
   const reloadId = useRef(0);
   const gamesRef = useRef(games);
@@ -95,9 +89,12 @@ export default function NotificationSettings({ uid, games, deps }: Props) {
     return false;
   };
 
-  const apply = async (transform: (s: ReminderState) => ReminderState) => {
+  const apply = async (
+    transform: (s: ReminderState) => ReminderState,
+    opts: { reloadAfter: boolean } = { reloadAfter: true },
+  ) => {
     await updateReminderState(uid, gamesRef.current, transform, { deps });
-    await reload();
+    if (opts.reloadAfter) await reload();
   };
 
   const onReminderSwitch = async (on: boolean) => {
@@ -116,7 +113,10 @@ export default function NotificationSettings({ uid, games, deps }: Props) {
 
   const onTimeChange = (t: ReminderTime) => {
     setState((prev) => (prev ? { ...prev, reminderTime: t } : prev));
-    void apply((s) => ({ ...s, reminderTime: t }));
+    // Keep the optimistic value: discard in-flight reloads and skip the post-save one, or a
+    // reload that reads storage before the next tap's chained save snaps the stepper back.
+    reloadId.current += 1;
+    void apply((s) => ({ ...s, reminderTime: t }), { reloadAfter: false });
   };
 
   const time = state?.reminderTime ?? suggestReminderTime(games);

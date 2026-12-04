@@ -8,16 +8,18 @@ import {
   type ReminderTime,
 } from '@/utils/reminderSchedule';
 
-type Permission = 'undetermined' | 'granted' | 'denied';
+export type ReminderPermission = 'undetermined' | 'granted' | 'denied';
 type Content = { title: string; body: string };
 
 export interface NotifDeps {
   platformOS: string;
-  getPermission(): Promise<Permission>;
+  getPermission(): Promise<ReminderPermission>;
   requestPermission(): Promise<'granted' | 'denied'>;
   cancelAll(): Promise<void>;
   scheduleWeekly(t: ReminderTime, c: Content): Promise<void>;
   scheduleAt(d: Date, c: Content): Promise<void>;
+  /** Dev-only: logs what is scheduled after a rebuild or cancel. Never throws. */
+  logScheduled?(): Promise<void>;
 }
 
 // Resolved lazily so constructing deps never touches the native module.
@@ -26,7 +28,7 @@ const notifications = (): typeof import('expo-notifications') => require('expo-n
 
 function mapPermission(
   res: import('expo-notifications').NotificationPermissionsStatus,
-): Permission {
+): ReminderPermission {
   const N = notifications();
   const iosStatus = res.ios?.status;
   if (
@@ -67,6 +69,27 @@ export function defaultNotifDeps(): NotifDeps {
         },
       });
     },
+    async logScheduled() {
+      if (!__DEV__) return;
+      try {
+        const items = await notifications().getAllScheduledNotificationsAsync();
+        const parts = items.map((it) => {
+          const t = it.trigger as unknown as Record<string, unknown> | null;
+          const when =
+            t && t.weekday !== undefined
+              ? `${t.weekday}/${t.hour}:${String(t.minute).padStart(2, '0')}`
+              : t && t.value !== undefined
+                ? new Date(t.value as number).toISOString()
+                : t && t.date !== undefined
+                  ? new Date(t.date as number).toISOString()
+                  : '?';
+          return `${it.identifier} ${String(t?.type ?? 'unknown')} ${when} "${it.content.title}"`;
+        });
+        console.log(`[reminders] scheduled: ${parts.length ? parts.join(' | ') : 'none'}`);
+      } catch {
+        // dev logging only
+      }
+    },
     async scheduleAt(d, c) {
       const N = notifications();
       await N.scheduleNotificationAsync({
@@ -80,6 +103,15 @@ export function defaultNotifDeps(): NotifDeps {
 export async function cancelAllReminders(deps: Partial<NotifDeps> = {}): Promise<void> {
   const d = { ...defaultNotifDeps(), ...deps };
   await d.cancelAll();
+  await logScheduledSafely(d);
+}
+
+async function logScheduledSafely(d: NotifDeps): Promise<void> {
+  try {
+    await d.logScheduled?.();
+  } catch {
+    // dev logging only
+  }
 }
 
 export async function rebuildReminders(
@@ -107,6 +139,8 @@ export async function rebuildReminders(
     }
   } catch (e) {
     console.warn('[reminders] rebuild failed', e);
+  } finally {
+    await logScheduledSafely(d);
   }
 }
 

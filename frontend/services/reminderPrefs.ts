@@ -1,4 +1,5 @@
 import { readPref, writePref } from '@/services/userPrefsService';
+import type { ReminderPermission } from '@/services/reminderScheduler';
 import type { ReminderTime } from '@/utils/reminderSchedule';
 
 /** Per-account key base; stored as `cc.reminders:<uid>`. */
@@ -126,7 +127,7 @@ export function applyOfferResult(
 
 export function shouldShowAsk(
   s: ReminderState,
-  permission: 'undetermined' | 'granted' | 'denied'
+  permission: ReminderPermission
 ): boolean {
   return s.askPending && !s.offerClosed && permission === 'undetermined';
 }

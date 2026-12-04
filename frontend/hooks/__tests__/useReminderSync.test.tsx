@@ -7,6 +7,7 @@ jest.mock('@/services/reminderScheduler', () => ({
   rebuildReminders: jest.fn(() => Promise.resolve()),
   cancelAllReminders: jest.fn(() => Promise.resolve()),
   configureNotificationHandler: jest.fn(),
+  defaultNotifDeps: () => ({ platformOS: 'ios' }),
 }));
 jest.mock('@/services/reminderPrefs', () => ({
   loadReminderState: jest.fn(),
@@ -129,6 +130,20 @@ describe('useReminderSync', () => {
     await flush();
     expect(mockCancel).toHaveBeenCalled();
     expect(mockRebuild).not.toHaveBeenCalled();
+  });
+
+  it('android: refresh loads and saves nothing, but a uid change still cancels', async () => {
+    const src = makeSource();
+    await refreshReminders('A', [], { deps: { platformOS: 'android' } });
+    expect(mockLoad).not.toHaveBeenCalled();
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(mockRebuild).not.toHaveBeenCalled();
+    const ok = await updateReminderState('A', [], (s) => s, { deps: { platformOS: 'android' } });
+    expect(ok).toBe(false);
+    expect(mockSave).not.toHaveBeenCalled();
+    mount({ uid: 'A', gamesLoaded: true, games: [], src });
+    await flush();
+    expect(mockCancel).toHaveBeenCalled();
   });
 
   it('waits for games before rebuilding', async () => {

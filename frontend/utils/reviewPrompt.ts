@@ -94,6 +94,19 @@ function defaultDeps(): ReviewDeps {
   };
 }
 
+/** Epoch ms of the last review prompt we requested, or null when none/unreadable. */
+export async function getLastReviewPromptAt(
+  storage: Pick<ReviewStorage, 'getItem'> = AsyncStorage,
+): Promise<number | null> {
+  try {
+    const str = await storage.getItem(REVIEW_KEYS.lastPrompt);
+    const parsed = str === null ? NaN : parseInt(str, 10);
+    return Number.isNaN(parsed) ? null : parsed;
+  } catch {
+    return null;
+  }
+}
+
 export async function markReviewPending(
   storage: ReviewStorage = AsyncStorage,
   now: () => number = Date.now,

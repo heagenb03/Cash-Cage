@@ -9,27 +9,13 @@ import {
 } from '@/services/reminderPrefs';
 import {
   cancelAllReminders,
+  defaultNotifDeps,
   rebuildReminders,
   type NotifDeps,
 } from '@/services/reminderScheduler';
 import { getSavedPlayers } from '@/services/savedPlayersService';
 import type { Game } from '@/types/game';
-
-function toMs(v: unknown): number | null {
-  if (v === null || v === undefined) return null;
-  const ms = v instanceof Date ? v.getTime() : new Date(v as string | number).getTime();
-  return Number.isFinite(ms) ? ms : null;
-}
-
-function latestCompletionMs(games: Game[]): number | null {
-  let best: number | null = null;
-  for (const g of games) {
-    if (g.status !== 'completed') continue;
-    const ms = toMs(g.createdAt);
-    if (ms !== null && (best === null || ms > best)) best = ms;
-  }
-  return best;
-}
+import { latestCompletionMs } from '@/utils/reminderSchedule';
 
 export interface RefreshOptions {
   deps?: Partial<NotifDeps>;
@@ -94,6 +80,8 @@ async function refreshNow(
   let saved = false;
   try {
     if (isStaleUid(uid) || (opts.isCurrent && !opts.isCurrent())) return false;
+    // Reminders are iOS only: skip the load/save churn elsewhere (the uid-change cancel stays).
+    if ({ ...defaultNotifDeps(), ...opts.deps }.platformOS !== 'ios') return false;
     const loaded = await loadReminderState(uid);
     const base = transform ? transform(loaded) : loaded;
     const fill = base.lastCompletionAt === null ? latestCompletionMs(games) : null;

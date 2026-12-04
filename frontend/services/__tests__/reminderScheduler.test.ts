@@ -142,3 +142,40 @@ describe('cancelAllReminders / defaultNotifDeps', () => {
     expect(typeof d.platformOS).toBe('string');
   });
 });
+
+describe('dev scheduled log', () => {
+  it('logs the scheduled items after a rebuild and after a cancel', async () => {
+    const logScheduled = jest.fn(async () => {});
+    const { deps } = makeDeps({ logScheduled });
+    await rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps);
+    expect(logScheduled).toHaveBeenCalledTimes(1);
+    await cancelAllReminders(deps);
+    expect(logScheduled).toHaveBeenCalledTimes(2);
+  });
+
+  it('a failing logger never breaks a rebuild', async () => {
+    const logScheduled = jest.fn(async () => {
+      throw new Error('log');
+    });
+    const { deps, calls } = makeDeps({ logScheduled });
+    await expect(
+      rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps),
+    ).resolves.toBeUndefined();
+    expect(calls).toContain('scheduleWeekly');
+  });
+
+  it('the default logger prints one compact line', async () => {
+    const N = require('expo-notifications');
+    N.getAllScheduledNotificationsAsync = jest.fn(async () => [
+      {
+        identifier: 'a1',
+        content: { title: 'Game night' },
+        trigger: { type: 'weekly', weekday: 6, hour: 18, minute: 0 },
+      },
+    ]);
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    await defaultNotifDeps().logScheduled!();
+    expect(log).toHaveBeenCalledWith('[reminders] scheduled: a1 weekly 6/18:00 "Game night"');
+    log.mockRestore();
+  });
+});
