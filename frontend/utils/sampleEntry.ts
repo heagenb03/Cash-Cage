@@ -20,6 +20,11 @@ export function marksSampleOpened(source: SampleSource): boolean {
   return source !== 'help';
 }
 
+/** The sample's "?": help is directly underneath only when opened from help, so go back to it. */
+export function sampleHelpAction(source: SampleSource): 'back' | 'open' {
+  return source === 'help' ? 'back' : 'open';
+}
+
 /** The help screen's sample row: close when the sample is already under it. */
 export function helpSampleRowAction(from: string | undefined): 'close' | 'open' {
   return from === 'sample' ? 'close' : 'open';

@@ -1,6 +1,7 @@
 import {
   helpSampleRowAction,
   marksSampleOpened,
+  sampleHelpAction,
   sampleSource,
   showsStartButton,
 } from '../sampleEntry';
@@ -30,4 +31,9 @@ it('help closes onto a sample under it, otherwise opens one', () => {
   expect(helpSampleRowAction('sample')).toBe('close');
   expect(helpSampleRowAction(undefined)).toBe('open');
   expect(helpSampleRowAction('settings')).toBe('open');
+});
+it('the sample "?" goes back only when help is underneath', () => {
+  expect(sampleHelpAction('help')).toBe('back');
+  expect(sampleHelpAction('home')).toBe('open');
+  expect(sampleHelpAction('game')).toBe('open');
 });

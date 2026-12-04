@@ -10,6 +10,8 @@
  * Reached from Home (`from=home`, a first-time user), from a game (`from=game`, the
  * help link) or from the help screen (`from=help`), which decides what "Start your own
  * game" does. From help there is no Start button and no sampleOpenedAt marker.
+ * Its "?" pushes the help screen, except from help, where help is already directly
+ * underneath and the button goes back to it instead of stacking a second one.
  *
  * Untested by jest on purpose: SummaryView renders a FlatList, which never returns
  * under jest-expo/node. The logic lives in tested pure modules; the wiring is a
@@ -37,7 +39,12 @@ import { useGame } from '@/contexts/GameContext';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { markSampleOpened } from '@/services/firebaseService';
 import type { PaymentMethod, PreferredPayment } from '@/types/game';
-import { marksSampleOpened, sampleSource, showsStartButton } from '@/utils/sampleEntry';
+import {
+  marksSampleOpened,
+  sampleHelpAction,
+  sampleSource,
+  showsStartButton,
+} from '@/utils/sampleEntry';
 import { shouldMarkSampleOpened } from '@/utils/sampleOpened';
 import { scaledSample } from '@/utils/sampleGame';
 import { groupSettlementsByRecipient } from '@/utils/settlementUtils';
@@ -169,7 +176,10 @@ export default function SampleGameScreen() {
             <Ionicons name="arrow-back" size={26} color="#B072BB" />
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => router.push('/how-it-works?from=sample' as any)}
+            onPress={() => {
+              if (sampleHelpAction(source) === 'back') router.back();
+              else router.push('/how-it-works?from=sample' as any);
+            }}
             style={[styles.iconButton, styles.iconRight]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityRole="button"

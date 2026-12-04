@@ -84,7 +84,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     paragraphs: [
       'Once a game is settled, tap Share to send the results to see who pays who, and how much in any group chat.',
       'If players saved a preferred payment method (like Venmo or PayPal), Cash Cage includes their handle in that message.',
-      "The message includes a link to the full results. Players open it in Cash Cage to see the balances and who pays who; they need the app and an account. It's read-only.",
+      "When you're online, the message includes a link to the full results. Players open it in Cash Cage to see the balances and who pays who; they need the app and an account. It's read-only.",
     ],
   },
   {

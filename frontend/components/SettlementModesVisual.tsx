@@ -23,6 +23,13 @@ const BANKER_H = 30;
 const BANKER_X = (VB_W - BANKER_W) / 2;
 const GAP = 4;
 const MAX_DRAW_W = 360;
+// The Banker panel carries two small labels above its arrows, so its viewBox
+// starts LABEL_PAD above y=0 and is that much taller; node coordinates stay put.
+const LABEL_PAD = 8;
+const BANKER_VB_H = VB_H + LABEL_PAD;
+const LABEL_Y = 4;
+const LABEL_SIZE = 10;
+const LABEL_FILL = 'rgba(255,255,255,0.6)';
 
 export interface DiagramSize {
   width: number;
@@ -30,13 +37,13 @@ export interface DiagramSize {
 }
 
 /** Drawing box for a row `available` wide: width capped, height follows the viewBox ratio. */
-export function diagramSize(available: number): DiagramSize {
+export function diagramSize(available: number, vbHeight: number = VB_H): DiagramSize {
   const width = Math.max(0, Math.min(available, MAX_DRAW_W));
-  return { width, height: (width * VB_H) / VB_W };
+  return { width, height: (width * vbHeight) / VB_W };
 }
 
 const ACCESSIBILITY_LABEL =
-  'Diagram: in Direct, losers pay winners directly. In Banker, everyone pays or is paid by the banker.';
+  "Diagram: in Direct, losers pay winners directly at the end. In Banker, buy-ins go to the banker during the game, and at the end the banker pays each player's cash-out.";
 
 interface NodeProps {
   x: number;
@@ -111,10 +118,14 @@ function Arrow({ x1, y1, x2, y2 }: ArrowProps) {
 function Panel({
   caption,
   size,
+  minY = 0,
+  vbHeight = VB_H,
   children,
 }: {
   caption: string;
   size: DiagramSize;
+  minY?: number;
+  vbHeight?: number;
   children: React.ReactNode;
 }) {
   return (
@@ -122,7 +133,7 @@ function Panel({
       <Text style={styles.caption}>{caption}</Text>
       {size.width > 0 && (
         <View style={[styles.diagram, size]}>
-          <Svg width={size.width} height={size.height} viewBox={`0 0 ${VB_W} ${VB_H}`}>
+          <Svg width={size.width} height={size.height} viewBox={`0 ${minY} ${VB_W} ${vbHeight}`}>
             {children}
           </Svg>
         </View>
@@ -138,6 +149,7 @@ const RIGHT_EDGE = RIGHT_X - GAP;
 export default function SettlementModesVisual() {
   const [available, setAvailable] = useState(0);
   const size = diagramSize(available);
+  const bankerSize = diagramSize(available, BANKER_VB_H);
   const onLayout = (e: LayoutChangeEvent) => setAvailable(e.nativeEvent.layout.width);
 
   return (
@@ -159,12 +171,30 @@ export default function SettlementModesVisual() {
 
       <View style={styles.divider} />
 
-      <Panel caption="Banker" size={size}>
+      <Panel caption="Banker" size={bankerSize} minY={-LABEL_PAD} vbHeight={BANKER_VB_H}>
         <Node x={LEFT_X} cy={ROW_TOP_Y} name="Riley" />
         <Node x={LEFT_X} cy={ROW_BOTTOM_Y} name="Casey" />
         <Node x={RIGHT_X} cy={ROW_TOP_Y} name="Alex" />
         <Node x={RIGHT_X} cy={ROW_BOTTOM_Y} name="Jordan" />
         <Node x={BANKER_X} cy={MID_Y} w={BANKER_W} h={BANKER_H} name="Banker" filled />
+        <SvgText
+          x={(LEFT_EDGE + BANKER_X - GAP) / 2}
+          y={LABEL_Y}
+          fontSize={LABEL_SIZE}
+          fill={LABEL_FILL}
+          textAnchor="middle"
+        >
+          Buy-ins
+        </SvgText>
+        <SvgText
+          x={(BANKER_X + BANKER_W + GAP + RIGHT_EDGE) / 2}
+          y={LABEL_Y}
+          fontSize={LABEL_SIZE}
+          fill={LABEL_FILL}
+          textAnchor="middle"
+        >
+          Cash-outs
+        </SvgText>
         <Arrow x1={LEFT_EDGE} y1={ROW_TOP_Y} x2={BANKER_X - GAP} y2={MID_Y - 6} />
         <Arrow x1={LEFT_EDGE} y1={ROW_BOTTOM_Y} x2={BANKER_X - GAP} y2={MID_Y + 6} />
         <Arrow x1={BANKER_X + BANKER_W + GAP} y1={MID_Y - 6} x2={RIGHT_EDGE} y2={ROW_TOP_Y} />
