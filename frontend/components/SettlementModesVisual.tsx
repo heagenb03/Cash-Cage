@@ -8,8 +8,12 @@ const PURP = Colors.dark.purp;
 const NAME = Colors.dark.textPrimary;
 
 // Both panels share one 300 x 88 coordinate space so players sit in the same
-// spots in each; the SVG scales to whatever width the row gives it.
+// spots in each; the SVG scales to whatever width the row gives it. The viewBox
+// adds VB_PAD on each side so node strokes centred on x=0 and x=300 are never
+// clipped by the scaled edge (bug-637); drawing coordinates stay 0..300.
 const VB_W = 300;
+const VB_PAD = 2;
+const VB_VIEW_W = VB_W + 2 * VB_PAD;
 const VB_H = 88;
 const NODE_W = 64;
 const NODE_H = 26;
@@ -39,7 +43,7 @@ export interface DiagramSize {
 /** Drawing box for a row `available` wide: width capped, height follows the viewBox ratio. */
 export function diagramSize(available: number, vbHeight: number = VB_H): DiagramSize {
   const width = Math.max(0, Math.min(available, MAX_DRAW_W));
-  return { width, height: (width * vbHeight) / VB_W };
+  return { width, height: (width * vbHeight) / VB_VIEW_W };
 }
 
 const ACCESSIBILITY_LABEL =
@@ -133,7 +137,7 @@ function Panel({
       <Text style={styles.caption}>{caption}</Text>
       {size.width > 0 && (
         <View style={[styles.diagram, size]}>
-          <Svg width={size.width} height={size.height} viewBox={`0 ${minY} ${VB_W} ${vbHeight}`}>
+          <Svg width={size.width} height={size.height} viewBox={`${-VB_PAD} ${minY} ${VB_VIEW_W} ${vbHeight}`}>
             {children}
           </Svg>
         </View>

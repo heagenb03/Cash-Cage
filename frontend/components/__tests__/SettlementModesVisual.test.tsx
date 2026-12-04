@@ -135,15 +135,15 @@ describe('arrow directions', () => {
 
 describe('diagramSize', () => {
   it('takes a per-panel viewBox height', () => {
-    expect(diagramSize(300, 96)).toEqual({ width: 300, height: 96 });
+    expect(diagramSize(304, 96)).toEqual({ width: 304, height: 96 });
   });
 
   it('below the cap uses the full width and the viewBox ratio', () => {
-    expect(diagramSize(303)).toEqual({ width: 303, height: (303 * 88) / 300 });
+    expect(diagramSize(303)).toEqual({ width: 303, height: (303 * 88) / 304 });
   });
 
   it('above the cap clamps width and height together (tablet)', () => {
-    expect(diagramSize(990)).toEqual({ width: 360, height: 105.6 });
+    expect(diagramSize(990)).toEqual({ width: 360, height: (360 * 88) / 304 });
   });
 
   it('is empty before the first measure', () => {
@@ -157,8 +157,13 @@ describe('SettlementModesVisual sizing', () => {
     const svgs = root.findAllByType('Svg' as any);
     expect(svgs).toHaveLength(2);
     expect(svgs.map((s) => s.props.width)).toEqual([360, 360]);
-    expect(svgs[0].props.height).toBeCloseTo(105.6);
-    expect(svgs[1].props.height).toBeCloseTo(115.2);
+    expect(svgs[0].props.height).toBeCloseTo((360 * 88) / 304);
+    expect(svgs[1].props.height).toBeCloseTo((360 * 96) / 304);
+  });
+
+  it('both viewBoxes carry a 2-unit side margin around the 0..300 drawing', () => {
+    const svgs = render(990).findAllByType('Svg' as any);
+    expect(svgs.map((s) => s.props.viewBox)).toEqual(['-2 0 304 88', '-2 -8 304 96']);
   });
 
   it('draws nothing until measured', () => {
