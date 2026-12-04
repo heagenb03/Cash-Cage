@@ -42,20 +42,30 @@ export function useReduceMotion(): boolean {
 
 let oncePromise: Promise<boolean> | null = null;
 
+const REDUCE_MOTION_READ_TIMEOUT_MS = 500;
+
 /**
  * One shared read of the OS Reduce Motion setting for non-hook callers (the
  * launch stage). Fills the cache so later useReduceMotion mounts start with
- * the real value. A failed read resolves false so a caller cannot hang.
+ * the real value. A failed or hung read resolves false (after 500 ms) so a
+ * caller cannot hang.
  */
 export function reduceMotionOnce(): Promise<boolean> {
   if (!oncePromise) {
-    oncePromise = AccessibilityInfo.isReduceMotionEnabled().then(
-      (enabled) => {
-        cachedValue = enabled;
-        return enabled;
-      },
-      () => false,
-    );
+    oncePromise = new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => resolve(false), REDUCE_MOTION_READ_TIMEOUT_MS);
+      AccessibilityInfo.isReduceMotionEnabled().then(
+        (enabled) => {
+          clearTimeout(timer);
+          cachedValue = enabled;
+          resolve(enabled);
+        },
+        () => {
+          clearTimeout(timer);
+          resolve(false);
+        },
+      );
+    });
   }
   return oncePromise;
 }

@@ -33,7 +33,8 @@ export const unstable_settings = {
   initialRouteName: '(auth)',
 };
 
-// Keep splash screen up until both fonts and auth state are ready
+// Keep the native splash still up. On native the launch stage (components/LaunchStage)
+// covers the app and hides the still on its first layout; on web AuthNavigator hides it.
 SplashScreen.preventAutoHideAsync();
 
 // Foreground notification presentation; must be set once, before any notification arrives.
@@ -98,8 +99,8 @@ export default function RootLayout() {
 }
 
 // ---------------------------------------------------------------------------
-// AuthNavigator — hides splash screen after auth state resolves and routes
-// the user to the correct segment.
+// AuthNavigator — routes the user to the correct segment. On web it also hides
+// the splash once auth state resolves; on native the launch stage does that.
 // ---------------------------------------------------------------------------
 
 function AuthNavigator() {
@@ -152,7 +153,7 @@ function AuthNavigator() {
     if (destination) router.replace(destination as any);
   }, [user, isLoading, emailVerified, segments, hydrated]);
 
-  // Neutral loading state — splash screen is still showing above this
+  // Neutral loading state — on native the launch stage covers this (web: the splash)
   if (isLoading) {
     return (
       <View style={styles.loading}>

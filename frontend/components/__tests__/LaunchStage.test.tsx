@@ -20,6 +20,9 @@ jest.mock('react-native-svg', () => {
   };
 });
 
+const mockTimings: Array<{ to: number; duration: number }> = [];
+const mockStyleFns: Array<() => any> = [];
+
 jest.mock('react-native-reanimated', () => {
   const R = require('react');
   const { View } = require('react-native');
@@ -34,8 +37,14 @@ jest.mock('react-native-reanimated', () => {
     createAnimatedComponent: create,
     useSharedValue: (v: any) => R.useRef(sv(v)).current,
     useAnimatedProps: () => ({}),
-    useAnimatedStyle: () => ({}),
-    withTiming: (v: any) => v,
+    useAnimatedStyle: (fn: () => any) => {
+      mockStyleFns.push(fn);
+      return {};
+    },
+    withTiming: (v: any, cfg: any) => {
+      mockTimings.push({ to: v, duration: cfg?.duration });
+      return v;
+    },
     withDelay: (_d: number, v: any) => v,
     withSequence: (...v: any[]) => v[v.length - 1],
     Easing: {
@@ -59,6 +68,7 @@ jest.mock('@/hooks/useLaunchSequence', () => ({
   useLaunchSequence: () => ({ phase: mockPhase, reduced: mockReduced }),
 }));
 
+import { MID_FADE_MS, REDUCED_FADE_MS, WINDOW_CLEAR_MS, ZOOM_MS, ZOOM_SCALE } from '@/utils/launchAnimation';
 import LaunchStage from '@/components/LaunchStage';
 import * as stage from '@/services/launchStage';
 
@@ -76,6 +86,8 @@ function root(r: TestRenderer.ReactTestRenderer) {
 
 beforeEach(() => {
   mockHide.mockClear();
+  mockTimings.length = 0;
+  mockStyleFns.length = 0;
   mockPhase = 'pending';
   mockReduced = null;
   stage.resetLaunchStageForTests(true);
@@ -94,10 +106,10 @@ describe('LaunchStage', () => {
     const r = render();
     expect(mockHide).not.toHaveBeenCalled();
     act(() => {
-      root(r).props.onLayout({ nativeEvent: { layout: {} } });
+      root(r).props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
     });
     act(() => {
-      root(r).props.onLayout({ nativeEvent: { layout: {} } });
+      root(r).props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
     });
     expect(mockHide).toHaveBeenCalledTimes(1);
   });
@@ -119,5 +131,59 @@ describe('LaunchStage', () => {
     expect(props.accessibilityElementsHidden).toBe(true);
     expect(props.importantForAccessibility).toBe('no-hide-descendants');
     expect(props.pointerEvents).not.toBe('none');
+  });
+
+  it('is opaque before the first layout, then sizes the Svg from the stage layout', () => {
+    mockPhase = 'bars';
+    mockReduced = false;
+    const r = render();
+    expect([root(r).props.style].flat(3)).toContainEqual({ backgroundColor: '#0A0A0A' });
+    expect(r.root.findAllByType('Svg' as any)).toHaveLength(0);
+    act(() => {
+      root(r).props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+    });
+    const svg = r.root.findAllByType('Svg' as any)[0];
+    expect(svg.props.width).toBe(390);
+    expect(svg.props.height).toBe(844);
+    expect([root(r).props.style].flat(3)).not.toContainEqual({ backgroundColor: '#0A0A0A' });
+  });
+
+  it('shares one horizontal and one vertical bar gradient', () => {
+    mockPhase = 'bars';
+    mockReduced = false;
+    const r = render();
+    act(() => {
+      root(r).props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+    });
+    const ids = r.root.findAllByType('LinearGradient' as any).map((n) => n.props.id);
+    expect(ids.filter((id: string) => id.startsWith('bar')).sort()).toEqual(['barH', 'barV']);
+  });
+
+  it('ending, motion on: zooms the stage, clears the window, fades the middle bar', () => {
+    mockPhase = 'ending';
+    mockReduced = false;
+    const r = render();
+    act(() => {
+      root(r).props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+    });
+    expect(mockTimings).toContainEqual({ to: ZOOM_SCALE, duration: ZOOM_MS });
+    expect(mockTimings).toContainEqual({ to: 0, duration: WINDOW_CLEAR_MS });
+    expect(mockTimings).toContainEqual({ to: 0, duration: MID_FADE_MS });
+  });
+
+  it('ending, reduced motion: fades the stage, no zoom, no window or middle-bar animation', () => {
+    mockPhase = 'ending';
+    mockReduced = true;
+    const r = render();
+    act(() => {
+      root(r).props.onLayout({ nativeEvent: { layout: { width: 390, height: 844 } } });
+    });
+    expect(mockTimings).toContainEqual({ to: 0, duration: REDUCED_FADE_MS });
+    expect(mockTimings.some((t) => t.duration === ZOOM_MS)).toBe(false);
+    expect(mockTimings.some((t) => t.duration === WINDOW_CLEAR_MS)).toBe(false);
+    expect(mockTimings.some((t) => t.duration === MID_FADE_MS)).toBe(false);
+    const style = mockStyleFns[mockStyleFns.length - 1]();
+    expect(style.opacity).toBe(0);
+    expect(style.transform).toEqual([{ scale: 1 }]);
   });
 });

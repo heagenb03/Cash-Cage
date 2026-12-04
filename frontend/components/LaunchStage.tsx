@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useRef } from 'react';
-import { StyleSheet, useWindowDimensions } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { type LayoutChangeEvent, StyleSheet } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import Animated, {
   Easing,
@@ -82,14 +82,14 @@ function BarLayer({ bar, reduced, ending }: BarProps) {
         x={bar.x}
         width={bar.w}
         height={bar.h}
-        fill={`url(#barH-${bar.key})`}
+        fill="url(#barH)"
         animatedProps={rectProps}
       />
       <AnimatedRect
         x={bar.x}
         width={bar.w}
         height={bar.h}
-        fill={`url(#barV-${bar.key})`}
+        fill="url(#barV)"
         animatedProps={rectProps}
       />
     </AnimatedG>
@@ -97,9 +97,12 @@ function BarLayer({ bar, reduced, ending }: BarProps) {
 }
 
 type StageProps = { reduced: boolean; ending: boolean; onLayout: () => void };
+type Size = { width: number; height: number };
 
 function Stage({ reduced, ending, onLayout }: StageProps) {
-  const { width, height } = useWindowDimensions();
+  // Sized from the stage view's own layout so the Svg always covers it. Until
+  // the first layout the root carries LAUNCH_BG so the stage is opaque.
+  const [size, setSize] = useState<Size | null>(null);
   const scale = useSharedValue(1);
   const fade = useSharedValue(1);
   const windowFill = useSharedValue(1);
@@ -121,61 +124,76 @@ function Stage({ reduced, ending, onLayout }: StageProps) {
   }));
   const windowProps = useAnimatedProps(() => ({ fillOpacity: windowFill.value }));
 
+  const handleLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const { width, height } = e.nativeEvent?.layout ?? ({} as Partial<Size>);
+      if (width && height) {
+        setSize((prev) => (prev && prev.width === width && prev.height === height ? prev : { width, height }));
+      }
+      onLayout();
+    },
+    [onLayout],
+  );
+
   const s = logoScale();
-  const transform = `translate(${width / 2} ${height / 2}) scale(${s}) translate(${-LOGO_CENTER.x} ${-LOGO_CENTER.y})`;
+  const transform = size
+    ? `translate(${size.width / 2} ${size.height / 2}) scale(${s}) translate(${-LOGO_CENTER.x} ${-LOGO_CENTER.y})`
+    : undefined;
 
   return (
     <Animated.View
       testID="launch-stage"
-      style={[StyleSheet.absoluteFill, viewStyle]}
+      style={[StyleSheet.absoluteFill, !size && styles.opaque, viewStyle]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      onLayout={onLayout}
+      onLayout={handleLayout}
     >
-      <Svg width={width} height={height}>
-        <Defs>
-          <ClipPath id="hole">
-            <Path d={HOLE_PATH} />
-          </ClipPath>
-          <LinearGradient
-            id="rim"
-            gradientUnits="userSpaceOnUse"
-            x1={RIM_GRADIENT.x1}
-            y1={RIM_GRADIENT.y1}
-            x2={RIM_GRADIENT.x2}
-            y2={RIM_GRADIENT.y2}
-          >
-            {RIM_GRADIENT.stops.map(([offset, color]) => (
-              <Stop key={offset} offset={offset} stopColor={color} />
-            ))}
-          </LinearGradient>
-          {BARS.map((b) => (
-            <React.Fragment key={b.key}>
-              <LinearGradient id={`barH-${b.key}`} x1="0" y1="0" x2="1" y2="0">
-                <Stop offset={0} stopColor={BAR_LIGHT} />
-                <Stop offset={1} stopColor={BAR_DARK} />
-              </LinearGradient>
-              <LinearGradient id={`barV-${b.key}`} x1="0" y1="0" x2="0" y2="1">
-                <Stop offset={0} stopColor="#000000" stopOpacity={0} />
-                <Stop offset={1} stopColor="#000000" stopOpacity={BAR_SHADE_MAX} />
-              </LinearGradient>
-            </React.Fragment>
-          ))}
-        </Defs>
-        <G transform={transform}>
-          <Path d={OUTSIDE_PATH} fill={LAUNCH_BG} fillRule="evenodd" />
-          <AnimatedPath d={HOLE_PATH} fill={LAUNCH_BG} animatedProps={windowProps} />
-          <G clipPath="url(#hole)">
-            {BARS.map((b) => (
-              <BarLayer key={b.key} bar={b} reduced={reduced} ending={ending} />
-            ))}
+      {size && (
+      <Svg width={size.width} height={size.height}>
+          <Defs>
+            <ClipPath id="hole">
+              <Path d={HOLE_PATH} />
+            </ClipPath>
+            <LinearGradient
+              id="rim"
+              gradientUnits="userSpaceOnUse"
+              x1={RIM_GRADIENT.x1}
+              y1={RIM_GRADIENT.y1}
+              x2={RIM_GRADIENT.x2}
+              y2={RIM_GRADIENT.y2}
+            >
+              {RIM_GRADIENT.stops.map(([offset, color]) => (
+                <Stop key={offset} offset={offset} stopColor={color} />
+              ))}
+            </LinearGradient>
+            <LinearGradient id="barH" x1="0" y1="0" x2="1" y2="0">
+              <Stop offset={0} stopColor={BAR_LIGHT} />
+              <Stop offset={1} stopColor={BAR_DARK} />
+            </LinearGradient>
+            <LinearGradient id="barV" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset={0} stopColor="#000000" stopOpacity={0} />
+              <Stop offset={1} stopColor="#000000" stopOpacity={BAR_SHADE_MAX} />
+            </LinearGradient>
+          </Defs>
+          <G transform={transform}>
+            <Path d={OUTSIDE_PATH} fill={LAUNCH_BG} fillRule="evenodd" />
+            <AnimatedPath d={HOLE_PATH} fill={LAUNCH_BG} animatedProps={windowProps} />
+            <G clipPath="url(#hole)">
+              {BARS.map((b) => (
+                <BarLayer key={b.key} bar={b} reduced={reduced} ending={ending} />
+              ))}
+            </G>
+            <Path d={RIM_WITH_HOLE} fill="url(#rim)" fillRule="evenodd" />
           </G>
-          <Path d={RIM_WITH_HOLE} fill="url(#rim)" fillRule="evenodd" />
-        </G>
-      </Svg>
+        </Svg>
+      )}
     </Animated.View>
   );
 }
+
+const styles = StyleSheet.create({
+  opaque: { backgroundColor: LAUNCH_BG },
+});
 
 export default function LaunchStage() {
   const ready = useLaunchReady();
