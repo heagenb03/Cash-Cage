@@ -66,6 +66,54 @@ describe('ActiveHudSectionHeader', () => {
     expect(withHint(r, 'Opens the add player dialog')).toHaveLength(0);
   });
 
+  describe('right slot', () => {
+    const layout = (r: ReactTestRenderer, id: string, width: number) => {
+      const node = r.root.findAll(
+        (n: any) => n.props.testID === id && typeof n.props.onLayout === 'function',
+      )[0];
+      act(() => {
+        node.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
+      });
+    };
+
+    it('renders the right slot with null space before layout', () => {
+      const right = jest.fn(() => null);
+      render(<ActiveHudSectionHeader label="Players" right={right} />);
+      expect(right).toHaveBeenCalled();
+      expect(right.mock.calls.every((c: any[]) => c[0] === null)).toBe(true);
+    });
+
+    it('passes the measured space (no action)', () => {
+      const right = jest.fn(() => null);
+      const r = render(<ActiveHudSectionHeader label="Completed" right={right} />);
+      layout(r, 'active-hud-header', 300);
+      layout(r, 'active-hud-label', 100);
+      expect(right).toHaveBeenLastCalledWith(100);
+    });
+
+    it('subtracts the add slot (44) when there is an action', () => {
+      const right = jest.fn(() => null);
+      const r = render(
+        <ActiveHudSectionHeader
+          label="Players"
+          onAction={NOOP}
+          actionIcon="add-circle-outline"
+          right={right}
+        />,
+      );
+      layout(r, 'active-hud-header', 300);
+      layout(r, 'active-hud-label', 100);
+      expect(right).toHaveBeenLastCalledWith(56);
+    });
+
+    it('stays null with only one width known', () => {
+      const right = jest.fn(() => null);
+      const r = render(<ActiveHudSectionHeader label="Players" right={right} />);
+      layout(r, 'active-hud-header', 300);
+      expect(right).toHaveBeenLastCalledWith(null);
+    });
+  });
+
   it('an explicit label and hint are rendered (proves the queries can find them)', () => {
     const r = render(
       <ActiveHudSectionHeader

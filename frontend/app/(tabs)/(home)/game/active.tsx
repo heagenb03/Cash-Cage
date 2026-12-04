@@ -53,7 +53,15 @@ import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useSavedPlayersLoad } from '@/hooks/useSavedPlayersLoad';
 import { canAddMorePlayers } from '@/utils/tierLimits';
 import { buildAddPlayerPickerListData, AddPlayerPickerItem } from '@/utils/addPlayerPickerListData';
-import { buildActiveGameListData, ActiveGameListItem } from '@/utils/activeGameListData';
+import SortControl from '@/components/SortControl';
+import {
+  buildActiveGameListData,
+  ActiveGameListItem,
+  ACTIVE_SORT_OPTIONS,
+  COMPLETED_SORT_OPTIONS,
+  type ActiveSortKey,
+  type CompletedSortKey,
+} from '@/utils/activeGameListData';
 import {
   playerCapBanner,
   playerCapHint,
@@ -656,6 +664,14 @@ function ActiveGameScreenBody() {
     }
   }, [activeGame, updateGame]);
 
+  // Sort choices live only for this screen; a different game starts from the defaults.
+  const [activeSort, setActiveSort] = useState<ActiveSortKey>('added');
+  const [completedSort, setCompletedSort] = useState<CompletedSortKey>('recentlyLeft');
+  useEffect(() => {
+    setActiveSort('added');
+    setCompletedSort('recentlyLeft');
+  }, [activeGame?.id]);
+
   const listData = useMemo(
     () =>
       buildActiveGameListData({
@@ -663,8 +679,10 @@ function ActiveGameScreenBody() {
         balances,
         settlementMode: activeGame?.settlementMode,
         bankerPlayerId: activeGame?.bankerPlayerId,
+        activeSort,
+        completedSort,
       }),
-    [activeGame, balances],
+    [activeGame, balances, activeSort, completedSort],
   );
 
   const keyExtractor = useCallback((item: ActiveGameListItem) => item.key, []);
@@ -702,10 +720,32 @@ function ActiveGameScreenBody() {
               actionIcon="add-circle-outline"
               accessibilityLabel="Add player"
               accessibilityHint="Opens the add player dialog"
+              right={(space) => (
+                <SortControl
+                  options={ACTIVE_SORT_OPTIONS}
+                  value={activeSort}
+                  onChange={setActiveSort}
+                  space={space}
+                  accessibilityLabel="Sort players"
+                  testID="players-sort"
+                />
+              )}
             />
           ) : (
             <View style={styles.completedSectionHeader}>
-              <ActiveHudSectionHeader label="Completed" />
+              <ActiveHudSectionHeader
+                label="Completed"
+                right={(space) => (
+                  <SortControl
+                    options={COMPLETED_SORT_OPTIONS}
+                    value={completedSort}
+                    onChange={setCompletedSort}
+                    space={space}
+                    accessibilityLabel="Sort completed players"
+                    testID="completed-sort"
+                  />
+                )}
+              />
             </View>
           );
         case 'empty':
@@ -765,6 +805,8 @@ function ActiveGameScreenBody() {
       firstGamePending,
       activeGame?.players.length,
       openSample,
+      activeSort,
+      completedSort,
     ],
   );
 

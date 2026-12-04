@@ -37,6 +37,8 @@ interface Props<K extends string> {
   accessibilityLabel?: string;
   /** Room right of the header label (HudSectionHeader's function `right`); null/absent = unknown. */
   space?: number | null;
+  /** Prefix for every internal testID (`<id>`, `<id>-measure`, `<id>-card`, ...). */
+  testID?: string;
 }
 
 /** The header's right slot paddingLeft, which sits in front of the trigger. */
@@ -101,8 +103,9 @@ export function menuPosition(
 }
 
 /**
- * The Leaderboard header's sort trigger and its floating menu. The menu is a
- * transparent Modal whose card sits right-aligned under the trigger, measured on open.
+ * A generic header sort trigger and its floating menu (the Leaderboard and the active
+ * game's Players and Completed headers). The menu is a transparent Modal whose card sits
+ * right-aligned under the trigger, measured on open.
  */
 export default function SortControl<K extends string>({
   options,
@@ -110,6 +113,7 @@ export default function SortControl<K extends string>({
   onChange,
   space,
   accessibilityLabel = 'Sort',
+  testID = 'leaderboard-sort',
 }: Props<K>) {
   const reduceMotion = useReduceMotion();
   const triggerRef = useRef<RNView>(null);
@@ -174,7 +178,7 @@ export default function SortControl<K extends string>({
         accessibilityRole="button"
         accessibilityLabel={`${accessibilityLabel}, by ${label}`}
         accessibilityState={{ expanded: open }}
-        testID="leaderboard-sort"
+        testID={testID}
         style={[styles.trigger, compact && styles.triggerCompact]}
       >
         {compact ? null : (
@@ -190,7 +194,7 @@ export default function SortControl<K extends string>({
         />
       </Pressable>
       <RNView
-        testID="leaderboard-sort-measure"
+        testID={`${testID}-measure`}
         style={styles.measureLayer}
         pointerEvents="none"
         accessibilityElementsHidden
@@ -199,7 +203,7 @@ export default function SortControl<K extends string>({
         {options.map(({ key, label: optionLabel }) => (
           <Text
             key={key}
-            testID={`leaderboard-sort-measure-text-${key}`}
+            testID={`${testID}-measure-text-${key}`}
             style={[styles.triggerLabel, styles.measureText]}
             maxFontSizeMultiplier={1.3}
             numberOfLines={1}
@@ -226,13 +230,13 @@ export default function SortControl<K extends string>({
           ref={rootRef}
           onLayout={measureRoot}
           style={styles.root}
-          testID="leaderboard-sort-root"
+          testID={`${testID}-root`}
         >
           <Pressable
             style={StyleSheet.absoluteFill}
             onPress={close}
             accessibilityLabel="Close sort menu"
-            testID="leaderboard-sort-backdrop"
+            testID={`${testID}-backdrop`}
           />
           <View
             pointerEvents={position ? 'auto' : 'none'}
@@ -240,7 +244,7 @@ export default function SortControl<K extends string>({
               const h = e.nativeEvent.layout.height;
               if (h > 0 && h !== cardHeight) setCardHeight(h);
             }}
-            testID="leaderboard-sort-card"
+            testID={`${testID}-card`}
             style={[styles.card, position ?? styles.unmeasured]}
           >
             {options.map(({ key, label: optionLabel }, i) => {
@@ -251,7 +255,7 @@ export default function SortControl<K extends string>({
                   onPress={() => choose(key)}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
-                  testID={`leaderboard-sort-${key}`}
+                  testID={`${testID}-${key}`}
                   style={[styles.item, i > 0 && styles.itemDivider]}
                 >
                   <Text style={[styles.itemLabel, selected && styles.itemLabelSelected]}>

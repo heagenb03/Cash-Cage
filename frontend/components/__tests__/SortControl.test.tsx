@@ -125,6 +125,33 @@ describe('SortControl (leaderboard options)', () => {
     expect(ids.size).toBe(2);
   });
 
+  it('derives every testID from a custom testID prefix', () => {
+    let r!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      r = createWithNodeMock(
+        <SortControl
+          testID="players-sort"
+          options={[
+            { key: 'a', label: 'Added' },
+            { key: 'b', label: 'Name' },
+          ]}
+          value="a"
+          onChange={jest.fn()}
+        />,
+        { createNodeMock },
+      );
+    });
+    expect(byTestId(r, 'leaderboard-sort')).toBeUndefined();
+    act(() => {
+      byTestId(r, 'players-sort').props.onPress();
+    });
+    expect(byTestId(r, 'players-sort-a')).toBeDefined();
+    expect(byTestId(r, 'players-sort-b')).toBeDefined();
+    expect(r.root.findAll((n: any) => n.props.testID === 'players-sort-card').length).toBeGreaterThan(0);
+    expect(r.root.findAll((n: any) => n.props.testID === 'players-sort-backdrop').length).toBeGreaterThan(0);
+    expect(r.root.findAll((n: any) => /^leaderboard-sort/.test(n.props.testID ?? '')).length).toBe(0);
+  });
+
   it('trigger accessibilityLabel reads "Sort leaderboard, by Net" and follows the value', () => {
     const r = render('net');
     expect(byTestId(r, 'leaderboard-sort').props.accessibilityLabel).toBe('Sort leaderboard, by Net');

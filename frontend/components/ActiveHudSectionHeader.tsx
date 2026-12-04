@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
@@ -7,7 +7,18 @@ import { Text, View } from '@/components/Themed';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 
 // The active-game screen's own section header. Not the shared components/HudSectionHeader.
-export default function ActiveHudSectionHeader({ label, onAction, actionIcon, accessibilityLabel, accessibilityHint }: { label: string; onAction?: () => void; actionIcon?: string; accessibilityLabel?: string; accessibilityHint?: string }) {
+/** Width of the 32pt action slot plus the 12pt gap that keeps the trigger's 8pt hitSlop off it. */
+const ACTION_RESERVE = 32 + 12;
+
+export default function ActiveHudSectionHeader({ label, onAction, actionIcon, accessibilityLabel, accessibilityHint, right }: { label: string; onAction?: () => void; actionIcon?: string; accessibilityLabel?: string; accessibilityHint?: string; right?: (space: number | null) => React.ReactNode }) {
+  const [headerWidth, setHeaderWidth] = useState<number | null>(null);
+  const [labelWidth, setLabelWidth] = useState<number | null>(null);
+  const hasAction = !!(onAction && actionIcon);
+  // Room right of the centered label: half the free width, less the add slot when present.
+  const space =
+    headerWidth == null || labelWidth == null
+      ? null
+      : (headerWidth - labelWidth) / 2 - (hasAction ? ACTION_RESERVE : 0);
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const reduceMotion = useReduceMotion();
 
@@ -57,11 +68,26 @@ export default function ActiveHudSectionHeader({ label, onAction, actionIcon, ac
     }), [onAction, animateScaleDown, animateScaleUp, handleTapSuccess]);
 
   return (
-    <View style={styles.hudHeader}>
+    <View
+      style={styles.hudHeader}
+      testID="active-hud-header"
+      onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}
+    >
       <View style={styles.hudLines}>
         <View style={styles.hudLine} />
       </View>
-      <Text style={styles.hudLabel}>{label}</Text>
+      <Text
+        style={styles.hudLabel}
+        testID="active-hud-label"
+        onLayout={(e) => setLabelWidth(e.nativeEvent.layout.width)}
+      >
+        {label}
+      </Text>
+      {right ? (
+        <View style={[styles.hudRightSlot, { right: hasAction ? ACTION_RESERVE : 0 }]}>
+          {right(space)}
+        </View>
+      ) : null}
       {onAction && actionIcon && (
         <GestureDetector gesture={tapGesture}>
           <Animated.View
@@ -116,6 +142,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     backgroundColor: '#0A0A0A',
     zIndex: 1,
+  },
+  hudRightSlot: {
+    position: 'absolute',
+    paddingLeft: 8,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    zIndex: 2,
+    backgroundColor: '#0A0A0A',
   },
   hudIconSlot: {
     position: 'absolute',
