@@ -22,7 +22,7 @@ export default function ReminderTimePicker({ value, onChange }: Props) {
     onChange({ ...value, hour: (value.hour + delta + 24) % 24, minute: 0 });
 
   return (
-    <View>
+    <View style={styles.root}>
       <View style={styles.days}>
         {DAYS.map((label, i) => {
           const weekday = i + 1;
@@ -71,9 +71,12 @@ export default function ReminderTimePicker({ value, onChange }: Props) {
 }
 
 const styles = StyleSheet.create({
-  days: { flexDirection: 'row', gap: 4 },
+  root: { alignSelf: 'stretch', width: '100%' },
+  days: { flexDirection: 'row', gap: 4, alignSelf: 'stretch' },
   chip: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
     minWidth: 0,
     minHeight: 44,
     paddingHorizontal: 2,
