@@ -38,7 +38,12 @@ import AppModal, { appModalStyles } from '@/components/AppModal';
 import ModalButton from '@/components/ModalButton';
 import { useAuth } from '@/contexts/AuthContext';
 import { needsVerification } from '@/utils/emailVerification';
-import { lastOfferedShareKeyFor, pickClipboardShare } from '@/utils/clipboardHandoff';
+import {
+  lastOfferedShareKeyFor,
+  pickClipboardShare,
+  shouldCheckClipboard,
+} from '@/utils/clipboardHandoff';
+import { useLaunchActive } from '@/services/launchStage';
 import Colors from '@/constants/Colors';
 
 export default function ClipboardShareHandoff() {
@@ -49,13 +54,25 @@ export default function ClipboardShareHandoff() {
 
   const canView = !!user && !needsVerification(user, emailVerified);
   const uid = user?.uid;
+  const launchActive = useLaunchActive();
 
   useEffect(() => {
     // `canView` already implies `!!user`, so `uid` is set whenever this guard
     // passes — the `!uid` arm is unreachable in practice, kept only so TS (and
     // a future refactor of `canView`) can't silently let an unscoped read/write
     // through.
-    if (isLoading || !canView || !uid || hasCheckedRef.current) return;
+    if (
+      !uid ||
+      !shouldCheckClipboard({
+        isLoading,
+        canView,
+        uid,
+        alreadyChecked: hasCheckedRef.current,
+        launchActive,
+      })
+    ) {
+      return;
+    }
     hasCheckedRef.current = true;
 
     const storageKey = lastOfferedShareKeyFor(uid);
@@ -83,7 +100,7 @@ export default function ClipboardShareHandoff() {
     })();
 
     return () => { cancelled = true; };
-  }, [isLoading, canView, uid]);
+  }, [isLoading, canView, uid, launchActive]);
 
   if (!offeredId) return null;
 

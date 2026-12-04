@@ -1,4 +1,8 @@
-import { lastOfferedShareKeyFor, pickClipboardShare } from '@/utils/clipboardHandoff';
+import {
+  lastOfferedShareKeyFor,
+  pickClipboardShare,
+  shouldCheckClipboard,
+} from '@/utils/clipboardHandoff';
 
 const ID = 'aB3dEfGh1JkLmN0pQrSt';
 const OTHER = 'zZ9yYxXwWvVuUtTsSrRq';
@@ -99,5 +103,39 @@ describe('lastOfferedShareKeyFor', () => {
 
     // And A, asked again, is correctly NOT re-offered the same id.
     expect(offerFor('uid-A', `CC-${ID}`)).toBeNull();
+  });
+});
+
+describe('shouldCheckClipboard', () => {
+  const ready = {
+    isLoading: false,
+    canView: true,
+    uid: 'u1' as string | undefined,
+    alreadyChecked: false,
+    launchActive: false,
+  };
+
+  it('checks once everything is ready and the launch stage is over', () => {
+    expect(shouldCheckClipboard(ready)).toBe(true);
+  });
+
+  it('waits while the launch stage is up', () => {
+    expect(shouldCheckClipboard({ ...ready, launchActive: true })).toBe(false);
+  });
+
+  it('does not check while auth is loading', () => {
+    expect(shouldCheckClipboard({ ...ready, isLoading: true })).toBe(false);
+  });
+
+  it('does not check without a viewable session', () => {
+    expect(shouldCheckClipboard({ ...ready, canView: false })).toBe(false);
+  });
+
+  it('does not check without a uid', () => {
+    expect(shouldCheckClipboard({ ...ready, uid: undefined })).toBe(false);
+  });
+
+  it('does not check twice', () => {
+    expect(shouldCheckClipboard({ ...ready, alreadyChecked: true })).toBe(false);
   });
 });

@@ -42,6 +42,21 @@ export function lastOfferedShareKeyFor(uid: string): string {
   return `${LAST_OFFERED_KEY_BASE}:${uid}`;
 }
 
+/**
+ * Whether the launch-time clipboard check may run now. It waits for the launch
+ * stage to end: the prompt it can raise is a Modal, and iOS presents Modals above
+ * the JS launch overlay.
+ */
+export function shouldCheckClipboard(p: {
+  isLoading: boolean;
+  canView: boolean;
+  uid: string | undefined;
+  alreadyChecked: boolean;
+  launchActive: boolean;
+}): boolean {
+  return !p.isLoading && p.canView && !!p.uid && !p.alreadyChecked && !p.launchActive;
+}
+
 export function pickClipboardShare(params: {
   clipboardText: string | null;
   /** The last id we already prompted about; null if we never have. */

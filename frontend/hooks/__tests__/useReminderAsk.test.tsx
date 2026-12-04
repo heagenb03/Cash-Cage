@@ -158,6 +158,20 @@ describe('useReminderAsk', () => {
     expect(latest.visible).toBe(false);
   });
 
+  it('starts unfocused, then focuses: shows 500 ms after the focus and is still blocking meanwhile', async () => {
+    const d = deps();
+    const r = await mount({ ...base(d), focused: false });
+    await advance(2000);
+    expect(latest.visible).toBe(false);
+    expect(latest.blocking).toBe(true);
+    expect(mockLoad).not.toHaveBeenCalled();
+    await rerender(r, base(d));
+    await advance(499);
+    expect(latest.visible).toBe(false);
+    await advance(1);
+    expect(latest.visible).toBe(true);
+  });
+
   it('re-evaluates when Home regains focus', async () => {
     mockLoad.mockResolvedValue(DEFAULT_REMINDER_STATE);
     const d = deps();

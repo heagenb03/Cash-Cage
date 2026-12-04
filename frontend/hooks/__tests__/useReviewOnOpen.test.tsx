@@ -104,6 +104,17 @@ describe('useReviewOnOpen', () => {
     expect(mockAsk).toHaveBeenCalledWith('open', { completedGames: 2, accountCreatedAt: created });
   });
 
+  it('starts unfocused, then focuses: asks 3000 ms after the focus, not after mount', async () => {
+    const r = await mount({ ...base, focused: false });
+    await advance(10000);
+    expect(mockAsk).not.toHaveBeenCalled();
+    await rerender(r, base);
+    await advance(2999);
+    expect(mockAsk).not.toHaveBeenCalled();
+    await advance(1);
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+  });
+
   it('does not call it when unfocused before 3000 ms', async () => {
     const r = await mount(base);
     await advance(2000);

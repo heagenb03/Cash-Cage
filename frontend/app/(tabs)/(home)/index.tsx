@@ -22,6 +22,7 @@ import { hiddenGamesCopy, trialUpgradeCopy } from '@/utils/upgradeCardCopy';
 import { useFirstGamePending } from '@/hooks/useFirstGamePending';
 import { useReviewOnOpen } from '@/hooks/useReviewOnOpen';
 import { useReminderAsk } from '@/hooks/useReminderAsk';
+import { useLaunchActive } from '@/services/launchStage';
 import ReminderAskSheet from '@/components/ReminderAskSheet';
 import { idsStillLeftover, leftoverLabel, oldLeftoverGames } from '@/utils/leftoverGames';
 import { dismissLeftover, isLeftoverDismissed } from '@/services/leftoverDismissal';
@@ -76,14 +77,17 @@ export default function HomeScreen() {
   const router = useRouter();
   const firstGamePending = useFirstGamePending();
   const focused = useIsFocused();
+  // The launch overlay covers Home; iOS Modals would show above it, so the launch-time
+  // popups treat Home as unfocused until it ends (false -> true is a focus gain, not a blur).
+  const launchActive = useLaunchActive();
   const ask = useReminderAsk({
     uid: user?.uid ?? null,
-    focused,
+    focused: focused && !launchActive,
     games,
     gamesLoaded: !loading,
   });
   useReviewOnOpen({
-    focused,
+    focused: focused && !launchActive,
     games,
     accountCreatedAt,
     gamesLoaded: !loading,
