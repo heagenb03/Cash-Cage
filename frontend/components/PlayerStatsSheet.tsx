@@ -290,7 +290,7 @@ export default function PlayerStatsSheet({
                             <Text style={styles.historyDate}>{formatDate(r.date)}</Text>
                           </View>
                           <Text style={[styles.historyNet, { color: outcomeColor(r.net) }]}>
-                            {formatAmount(r.net)}
+                            {netBalanceDisplay(r.net, formatAmount)}
                           </Text>
                         </View>
                       ))

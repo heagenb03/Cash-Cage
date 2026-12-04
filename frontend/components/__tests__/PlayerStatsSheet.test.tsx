@@ -342,6 +342,24 @@ describe('PlayerStatsSheet', () => {
     expect(all.indexOf('LateGame')).toBeLessThan(all.indexOf('EarlyGame'));
   });
 
+  it('history signs positive nets with "+" and leaves zero and negatives alone', async () => {
+    const stats: PlayerStats = {
+      ...base,
+      rows: [
+        row('a', 'WinGame', new Date(2026, 9, 1), 61),
+        row('b', 'EvenGame', new Date(2026, 9, 8), 0),
+        row('c', 'LossGame', new Date(2026, 9, 15), -53),
+      ],
+    };
+    const all = texts((await render(stats)).toJSON());
+    // The mock formatter is '$' + n, so a negative reads "$-53".
+    expect(all).toContain('+$61');
+    expect(all).not.toContain('$61');
+    expect(all).toContain('$0');
+    expect(all).not.toContain('+$0');
+    expect(all).toContain('$-53');
+  });
+
   it('null stats show only the name and "No completed games yet"', async () => {
     const all = texts((await render(null)).toJSON());
     expect(all).toEqual(['Alex', 'No completed games yet']);
