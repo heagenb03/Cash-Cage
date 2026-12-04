@@ -39,3 +39,23 @@ export function useReduceMotion(): boolean {
 
   return reduceMotion;
 }
+
+let oncePromise: Promise<boolean> | null = null;
+
+/**
+ * One shared read of the OS Reduce Motion setting for non-hook callers (the
+ * launch stage). Fills the cache so later useReduceMotion mounts start with
+ * the real value. A failed read resolves false so a caller cannot hang.
+ */
+export function reduceMotionOnce(): Promise<boolean> {
+  if (!oncePromise) {
+    oncePromise = AccessibilityInfo.isReduceMotionEnabled().then(
+      (enabled) => {
+        cachedValue = enabled;
+        return enabled;
+      },
+      () => false,
+    );
+  }
+  return oncePromise;
+}
