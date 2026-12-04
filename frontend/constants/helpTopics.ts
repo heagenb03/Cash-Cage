@@ -165,9 +165,8 @@ export interface GuideSection {
 /** The full Guide, grouped by the order of a game night. */
 export const GUIDE_SECTIONS: GuideSection[] = [
   { label: 'Before the game', ids: ['saved-players'] },
-  { label: 'During the game', ids: ['swipe-actions', 'imbalance-tolerance'] },
-  { label: 'Settling up', ids: ['settlement-modes', 'rounding', 'sharing'] },
-  { label: 'After the game', ids: ['your-stats', 'linking-past-games', 'exporting-games'] },
+  { label: 'During the game', ids: ['swipe-actions', 'settlement-modes', 'rounding', 'imbalance-tolerance'] },
+  { label: 'After the game', ids: ['sharing', 'your-stats', 'linking-past-games', 'exporting-games'] },
 ];
 
 /** Topics shown in the summary (?) sheet, branched on settlement mode. */

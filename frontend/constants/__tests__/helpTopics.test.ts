@@ -48,12 +48,11 @@ describe('helpTopics', () => {
     expect(swipe?.visual).toBe('swipe');
   });
 
-  it('guide sections follow the game night, in order', () => {
+  it('groups the guide into before, during and after the game', () => {
     expect(GUIDE_SECTIONS).toEqual([
       { label: 'Before the game', ids: ['saved-players'] },
-      { label: 'During the game', ids: ['swipe-actions', 'imbalance-tolerance'] },
-      { label: 'Settling up', ids: ['settlement-modes', 'rounding', 'sharing'] },
-      { label: 'After the game', ids: ['your-stats', 'linking-past-games', 'exporting-games'] },
+      { label: 'During the game', ids: ['swipe-actions', 'settlement-modes', 'rounding', 'imbalance-tolerance'] },
+      { label: 'After the game', ids: ['sharing', 'your-stats', 'linking-past-games', 'exporting-games'] },
     ]);
   });
 
