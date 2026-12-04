@@ -105,6 +105,7 @@ describe('helpTopics', () => {
   it('saved-player caps come from the constants', () => {
     // Fake values, so a hardcoded 15 / 200 fails this test.
     jest.isolateModules(() => {
+      // Needed: without it the doMock below does not override the top-level mock.
       jest.resetModules();
       jest.doMock('@/services/savedPlayersService', () => ({ FREE_SAVED_CAP: 7, PRO_SAVED_CAP: 99 }));
       const { HELP_TOPICS: topics } = require('../helpTopics');

@@ -93,7 +93,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     icon: 'git-compare-outline',
     paragraphs: [
       'These payments come from the Direct or Player-to-Player settlement mode.',
-      'Cash Cage minimized the number of transfers so the group settles in as few payments as possible.',
+      'Cash Cage looked for the fewest payments it could find to settle the group.',
       'Each player card shows exactly who and how much they need to get paid by.'
     ],
   },
