@@ -290,6 +290,20 @@ describe('PlayerNetChart', () => {
     expect(t[0]).toBe('Feb 14, 2025 · ');
   });
 
+  it("the selected night's amount is coloured by that night's sign, not the line's", () => {
+    const r = render(); // window total +$59, so the line is green
+    const amountColor = () => {
+      const t = readoutBox(r).findAllByType(Text);
+      return StyleSheet.flatten(t[t.length - 1].props.style).color;
+    };
+    tapAt(gameX(1, INNER, 12)); // Game 2: -$20
+    expect(readoutParts(r)[1]).toBe('Game 2');
+    expect(amountColor()).toBe(Colors.dark.statDown);
+    tapAt(gameX(1, INNER, 12)); // a second tap clears the selection
+    tapAt(gameX(4, INNER, 12)); // Game 5: +$15
+    expect(amountColor()).toBe(Colors.dark.statUp);
+  });
+
   it('range buttons are text only; the active label is purp and semibold', () => {
     const r = render();
     const btns = buttons(r);

@@ -162,7 +162,7 @@ export default function PlayerNetChart({ rows, width, now, access = 'open', onLo
             <Text style={styles.readoutName} numberOfLines={1}>
               {row.gameName}
             </Text>
-            <Text style={styles.readoutAmount}>{signed(row.net)}</Text>
+            <Text style={[styles.readoutAmount, { color: outcomeColor(row.net) }]}>{signed(row.net)}</Text>
           </>
         ) : (
           <>
