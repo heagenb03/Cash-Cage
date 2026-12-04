@@ -21,6 +21,8 @@ import UpgradeCard from '@/components/UpgradeCard';
 import { hiddenGamesCopy, trialUpgradeCopy } from '@/utils/upgradeCardCopy';
 import { useFirstGamePending } from '@/hooks/useFirstGamePending';
 import { useReviewOnOpen } from '@/hooks/useReviewOnOpen';
+import { useReminderAsk } from '@/hooks/useReminderAsk';
+import ReminderAskSheet from '@/components/ReminderAskSheet';
 import { idsStillLeftover, leftoverLabel, oldLeftoverGames } from '@/utils/leftoverGames';
 import { dismissLeftover, isLeftoverDismissed } from '@/services/leftoverDismissal';
 
@@ -74,7 +76,13 @@ export default function HomeScreen() {
   const router = useRouter();
   const firstGamePending = useFirstGamePending();
   const focused = useIsFocused();
-  useReviewOnOpen({ focused, games, accountCreatedAt, gamesLoaded: !loading });
+  const ask = useReminderAsk({
+    uid: user?.uid ?? null,
+    focused,
+    games,
+    gamesLoaded: !loading,
+  });
+  useReviewOnOpen({ focused, games, accountCreatedAt, gamesLoaded: !loading, blocked: ask.blocking });
 
   const [gameToDelete, setGameToDelete] = useState<{ id: string; name: string } | null>(null);
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
@@ -334,6 +342,12 @@ export default function HomeScreen() {
       </View>
 
       {/* Paywall Modal */}
+      <ReminderAskSheet
+        visible={ask.visible}
+        suggestion={ask.suggestion}
+        onAccept={(t) => void ask.accept(t)}
+        onNotNow={() => void ask.notNow()}
+      />
       <PaywallModal
         visible={showPaywall}
         onClose={() => {

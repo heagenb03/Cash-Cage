@@ -25,9 +25,11 @@ export function useReviewOnOpen(params: {
   games: Game[];
   accountCreatedAt: Date | null;
   gamesLoaded: boolean;
+  /** True while the reminder ask owns this open; the open is consumed without asking. */
+  blocked?: boolean;
   appStateSource?: AppStateLike;
 }): void {
-  const { focused, games, accountCreatedAt, gamesLoaded, appStateSource = AppState } = params;
+  const { focused, games, accountCreatedAt, gamesLoaded, blocked = false, appStateSource = AppState } = params;
 
   const [armed, setArmed] = useState(true); // cold start is an open
   const [appActive, setAppActive] = useState(appStateSource.currentState === 'active');
@@ -38,6 +40,8 @@ export function useReviewOnOpen(params: {
   const wasBackgroundedRef = useRef(appStateSource.currentState === 'background');
   const focusedRef = useRef(focused);
   focusedRef.current = focused;
+  const blockedRef = useRef(blocked);
+  blockedRef.current = blocked;
 
   // Leaving Home (e.g. into a game) uses up the open.
   const prevFocusedRef = useRef(focused);
@@ -64,6 +68,7 @@ export function useReviewOnOpen(params: {
     if (!armed || !focused || !appActive || !ready) return;
     const timer = setTimeout(() => {
       setArmed(false);
+      if (blockedRef.current) return;
       const current = gamesRef.current;
       if (hasRecentActiveGame(current, Date.now())) return;
       void maybeAskForReview('open', {

@@ -1,0 +1,108 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import Colors from '@/constants/Colors';
+import type { ReminderTime } from '@/utils/reminderSchedule';
+
+const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export function formatReminderHour(hour: number): string {
+  const h12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h12}:00 ${hour < 12 ? 'AM' : 'PM'}`;
+}
+
+interface Props {
+  value: ReminderTime;
+  onChange(t: ReminderTime): void;
+}
+
+/** Day chips plus an hour stepper. Minute is always 0. No fixed heights, so large text never clips. */
+export default function ReminderTimePicker({ value, onChange }: Props) {
+  const setHour = (delta: number) =>
+    onChange({ ...value, hour: (value.hour + delta + 24) % 24, minute: 0 });
+
+  return (
+    <View>
+      <View style={styles.days}>
+        {DAYS.map((label, i) => {
+          const weekday = i + 1;
+          const selected = value.weekday === weekday;
+          return (
+            <Pressable
+              key={label}
+              onPress={() => onChange({ ...value, weekday, minute: 0 })}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              style={[styles.chip, selected && styles.chipSelected]}
+            >
+              <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={styles.stepper}>
+        <Pressable
+          onPress={() => setHour(-1)}
+          accessibilityRole="button"
+          accessibilityLabel="Earlier hour"
+          style={styles.stepButton}
+        >
+          <Text style={styles.stepText}>−</Text>
+        </Pressable>
+        <Text style={styles.time} accessibilityLiveRegion="polite">
+          {formatReminderHour(value.hour)}
+        </Text>
+        <Pressable
+          onPress={() => setHour(1)}
+          accessibilityRole="button"
+          accessibilityLabel="Later hour"
+          style={styles.stepButton}
+        >
+          <Text style={styles.stepText}>+</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  days: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
+  chip: {
+    flexGrow: 1,
+    minWidth: 44,
+    minHeight: 44,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2A2A2A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipSelected: { backgroundColor: Colors.dark.purp, borderColor: Colors.dark.purp },
+  chipText: { fontSize: 13, fontWeight: '600', color: Colors.dark.textPrimary },
+  chipTextSelected: { color: '#FFFFFF' },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 16,
+    marginTop: 14,
+  },
+  stepButton: {
+    minWidth: 44,
+    minHeight: 44,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#2A2A2A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepText: { fontSize: 22, color: Colors.dark.textPrimary },
+  time: {
+    fontSize: 20,
+    fontWeight: '600',
+    color: Colors.dark.textPrimary,
+    minWidth: 110,
+    textAlign: 'center',
+  },
+});

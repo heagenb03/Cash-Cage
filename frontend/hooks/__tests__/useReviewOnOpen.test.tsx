@@ -50,6 +50,7 @@ type Props = {
   games: Game[];
   accountCreatedAt: Date | null;
   gamesLoaded: boolean;
+  blocked?: boolean;
 };
 let source = makeSource();
 function Probe(p: Props) {
@@ -231,5 +232,27 @@ describe('useReviewOnOpen', () => {
     await advance(5000);
     expect(mockAsk).not.toHaveBeenCalled();
     expect(source.remove).toHaveBeenCalled();
+  });
+
+  it('blocks review on the open that shows the ask, then asks on a later open', async () => {
+    const r = await mount({ ...base, blocked: true });
+    await advance(5000);
+    expect(mockAsk).not.toHaveBeenCalled();
+    // the open was consumed: unblocking alone does not ask
+    await rerender(r, { ...base, blocked: false });
+    await advance(5000);
+    expect(mockAsk).not.toHaveBeenCalled();
+    await emit('background');
+    await emit('active');
+    await advance(3000);
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads blocked at fire time, not at arm time', async () => {
+    const r = await mount({ ...base, blocked: true });
+    await advance(1000);
+    await rerender(r, { ...base, blocked: false });
+    await advance(2000);
+    expect(mockAsk).toHaveBeenCalledTimes(1);
   });
 });
