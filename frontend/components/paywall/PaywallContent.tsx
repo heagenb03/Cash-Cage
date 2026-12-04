@@ -168,8 +168,8 @@ function FeatureTable({ limits }: { limits: PaywallLimits }) {
   const measurers: { col: Col; text: string; style: any }[] = [
     { col: 'free', text: 'FREE', style: styles.colHead },
     { col: 'pro', text: 'PRO', style: styles.colHead },
-    ...cellTexts(rows, 'free').map((text) => ({ col: 'free' as Col, text, style: styles.cellText })),
-    ...cellTexts(rows, 'pro').map((text) => ({ col: 'pro' as Col, text, style: styles.cellText })),
+    ...cellTexts(rows, 'free').map((text) => ({ col: 'free' as Col, text, style: [styles.cellText, styles.cellFree] })),
+    ...cellTexts(rows, 'pro').map((text) => ({ col: 'pro' as Col, text, style: [styles.cellText, styles.cellPro] })),
   ];
   return (
     <View style={styles.table}>
@@ -472,11 +472,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     backgroundColor: 'transparent',
   },
-  colFree: { width: 72, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  // Widths are set inline from fitColumnWidth (FREE_MIN_WIDTH / PRO_MIN_WIDTH are the minimums).
+  colFree: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   // Hidden one-line copies of the values, measured to size the FREE / PRO columns.
   measureLayer: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0, backgroundColor: 'transparent' },
   measureText: { position: 'absolute', left: 0, top: 0 },
-  colPro: { width: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  colPro: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',

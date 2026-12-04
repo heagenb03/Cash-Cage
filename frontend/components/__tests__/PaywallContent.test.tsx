@@ -200,6 +200,15 @@ describe('value columns fit their longest word (bug-645)', () => {
     boxes(root, 'paywall-pro-').forEach((n) => expect(widthOf(n)).toBe(56));
   });
 
+  it('measures PRO values in the PRO cell style (bold), FREE values in the FREE style', () => {
+    const { StyleSheet } = require('react-native');
+    const { root } = render();
+    const styleOf = (id: string) =>
+      StyleSheet.flatten(root.findAll((n: any) => n.props.testID === id && n.props.style)[0].props.style);
+    expect(styleOf('paywall-measure-pro-All').fontWeight).toBe('700');
+    expect(styleOf('paywall-measure-free-Basic').fontWeight).not.toBe('700');
+  });
+
   it('hides the measuring copies from screen readers and touches', () => {
     const { root } = render();
     const wrap = root.findAll((n: any) => n.props.testID === 'paywall-measure')[0];
