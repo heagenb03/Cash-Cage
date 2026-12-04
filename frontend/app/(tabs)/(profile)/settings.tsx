@@ -7,11 +7,13 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
+import NotificationSettings from '@/components/settings/NotificationSettings';
 import ModalButton from '@/components/ModalButton';
 import PaywallModal from '@/components/PaywallModal';
 import AppModal, { appModalStyles } from '@/components/AppModal';
@@ -538,6 +540,14 @@ export default function SettingsScreen() {
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* Notifications section (iOS only) */}
+        {Platform.OS === 'ios' && user ? (
+          <View style={styles.section}>
+            <HudSectionHeader label="Notifications" centered={true} />
+            <NotificationSettings uid={user.uid} games={games} />
+          </View>
+        ) : null}
 
         {/* Subscription section */}
         <View style={styles.section}>
