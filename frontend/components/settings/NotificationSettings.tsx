@@ -117,12 +117,12 @@ export default function NotificationSettings({ uid, games, deps }: Props) {
     }));
   };
 
-  const onTimeChange = (t: ReminderTime) => {
-    setState((prev) => (prev ? { ...prev, reminderTimes: [t] } : prev));
+  const onTimeChange = (times: ReminderTime[]) => {
+    setState((prev) => (prev ? { ...prev, reminderTimes: times } : prev));
     // Keep the optimistic value: discard in-flight reloads and skip the post-save one, or a
     // reload that reads storage before the next tap's chained save snaps the stepper back.
     reloadId.current += 1;
-    void apply((s) => ({ ...s, reminderTimes: [t] }), { reloadAfter: false });
+    void apply((s) => ({ ...s, reminderTimes: times }), { reloadAfter: false });
   };
 
   const time = state?.reminderTimes[0] ?? suggestReminderTime(games);
@@ -166,7 +166,10 @@ export default function NotificationSettings({ uid, games, deps }: Props) {
       </TouchableOpacity>
       {pickerOpen && !denied ? (
         <View style={styles.picker}>
-          <ReminderTimePicker value={time} onChange={onTimeChange} />
+          <ReminderTimePicker
+            value={state?.reminderTimes.length ? state.reminderTimes : [time]}
+            onChange={onTimeChange}
+          />
         </View>
       ) : null}
 

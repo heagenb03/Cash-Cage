@@ -356,7 +356,7 @@ export default function HomeScreen() {
       <ReminderAskSheet
         visible={ask.visible}
         suggestion={ask.suggestion}
-        onAccept={(t) => void ask.accept(t)}
+        onAccept={(times) => void ask.accept(times)}
         onNotNow={() => void ask.notNow()}
       />
 

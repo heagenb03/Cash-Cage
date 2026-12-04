@@ -10,18 +10,18 @@ import type { ReminderTime } from '@/utils/reminderSchedule';
 interface Props {
   visible: boolean;
   suggestion: ReminderTime;
-  onAccept(t: ReminderTime): void;
+  onAccept(times: ReminderTime[]): void;
   onNotNow(): void;
 }
 
 export default function ReminderAskSheet({ visible, suggestion, onAccept, onNotNow }: Props) {
   // The picker edits a local copy, re-seeded from the suggestion each time the sheet opens
   // (during render, so the first frame already shows it).
-  const [time, setTime] = useState(suggestion);
+  const [times, setTimes] = useState<ReminderTime[]>([suggestion]);
   const [wasVisible, setWasVisible] = useState(visible);
   if (wasVisible !== visible) {
     setWasVisible(visible);
-    if (visible) setTime(suggestion);
+    if (visible) setTimes([suggestion]);
   }
 
   return (
@@ -33,11 +33,11 @@ export default function ReminderAskSheet({ visible, suggestion, onAccept, onNotN
       footer={
         <View style={styles.buttons}>
           <ModalButton title="Not now" variant="cancel" onPress={onNotNow} />
-          <ModalButton title="Turn on reminders" variant="confirm" onPress={() => onAccept(time)} />
+          <ModalButton title="Turn on reminders" variant="confirm" onPress={() => onAccept(times)} />
         </View>
       }
     >
-      <ReminderTimePicker value={time} onChange={setTime} />
+      <ReminderTimePicker value={times} onChange={setTimes} fallbackHour={suggestion.hour} />
       <Text style={styles.note}>
         We'll also check in once if it's been a few weeks since your last game.
       </Text>

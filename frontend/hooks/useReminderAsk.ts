@@ -33,7 +33,7 @@ export function useReminderAsk(params: {
   /** True while the sheet is pending or visible; lets the review prompt consume this open. */
   tookOpen: boolean;
   suggestion: ReminderTime;
-  accept(t: ReminderTime): Promise<void>;
+  accept(times: ReminderTime[]): Promise<void>;
   notNow(): Promise<void>;
 } {
   const { uid, focused, games, gamesLoaded, deps } = params;
@@ -108,14 +108,14 @@ export function useReminderAsk(params: {
   }, [enabled, focused, gamesLoaded, uid]);
 
   const finish = useCallback(
-    async (result: 'accepted' | 'notNow' | 'iosDenied', t: ReminderTime): Promise<boolean> => {
+    async (result: 'accepted' | 'notNow' | 'iosDenied', times: ReminderTime[]): Promise<boolean> => {
       const forUid = uidRef.current;
       if (!forUid) return false;
       try {
         return await updateReminderState(
           forUid,
           gamesRef.current,
-          (s) => applyOfferResult(s, result, [t]),
+          (s) => applyOfferResult(s, result, times),
           { deps: depsRef.current },
         );
       } catch (e) {
@@ -127,7 +127,7 @@ export function useReminderAsk(params: {
   );
 
   const accept = useCallback(
-    async (t: ReminderTime) => {
+    async (times: ReminderTime[]) => {
       if (busyRef.current) return;
       busyRef.current = true;
       try {
@@ -142,7 +142,7 @@ export function useReminderAsk(params: {
         }
         // The answer is decided: hide the sheet now, not after the chained save + reschedule.
         setVisible(false);
-        await finish(result, t);
+        await finish(result, times);
       } finally {
         setVisible(false);
         busyRef.current = false;
@@ -156,7 +156,7 @@ export function useReminderAsk(params: {
     busyRef.current = true;
     try {
       setVisible(false);
-      await finish('notNow', suggestReminderTime(gamesRef.current));
+      await finish('notNow', [suggestReminderTime(gamesRef.current)]);
     } finally {
       setVisible(false);
       busyRef.current = false;

@@ -185,11 +185,21 @@ describe('useReminderAsk', () => {
     expect(latest.visible).toBe(true);
   });
 
+  it('accept saves every picked day', async () => {
+    await mount(base());
+    await advance(500);
+    const sat = { weekday: 7, hour: 18, minute: 0 };
+    await act(async () => {
+      await latest.accept([T, sat]);
+    });
+    expect((mockSave.mock.calls[0][1] as ReminderState).reminderTimes).toEqual([T, sat]);
+  });
+
   it('accept granted: reminder on, nudge on, offer closed, through the serialized update', async () => {
     await mount(base());
     await advance(500);
     await act(async () => {
-      await latest.accept(T);
+      await latest.accept([T]);
     });
     const saved = mockSave.mock.calls[0][1] as ReminderState;
     expect(saved).toMatchObject({
@@ -210,7 +220,7 @@ describe('useReminderAsk', () => {
     await mount(base(deps({ requestPermission: jest.fn(async () => 'denied' as const) })));
     await advance(500);
     await act(async () => {
-      await latest.accept(T);
+      await latest.accept([T]);
     });
     const saved = mockSave.mock.calls[0][1] as ReminderState;
     expect(saved).toMatchObject({ notificationsOn: false, weeklyOn: false, offerClosed: true, askPending: false });
@@ -258,7 +268,7 @@ describe('useReminderAsk', () => {
     await mount(base(deps({ requestPermission: jest.fn(async () => { throw new Error('x'); }) })));
     await advance(500);
     await act(async () => {
-      await latest.accept(T);
+      await latest.accept([T]);
     });
     expect(mockSave).not.toHaveBeenCalled();
     expect(latest.visible).toBe(false);
@@ -275,7 +285,7 @@ describe('useReminderAsk', () => {
       mockUpdate.mockImplementationOnce(() => new Promise<boolean>((res) => (release = () => res(true))));
       let done!: Promise<void>;
       await act(async () => {
-        done = which === 'accept' ? latest.accept(T) : latest.notNow();
+        done = which === 'accept' ? latest.accept([T]) : latest.notNow();
         await Promise.resolve();
       });
       await act(async () => {

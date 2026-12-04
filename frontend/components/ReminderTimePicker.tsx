@@ -2,33 +2,42 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import Colors from '@/constants/Colors';
-import { WEEKDAY_NAMES, formatReminderHour, type ReminderTime } from '@/utils/reminderSchedule';
+import {
+  WEEKDAY_NAMES,
+  formatReminderHour,
+  setReminderHour,
+  toggleReminderDay,
+  type ReminderTime,
+} from '@/utils/reminderSchedule';
 
 const DAYS = WEEKDAY_NAMES.map((n) => n.slice(0, 3));
 
 export { formatReminderHour };
 
 interface Props {
-  value: ReminderTime;
-  onChange(t: ReminderTime): void;
+  /** Non-empty in every caller. One chip per picked weekday, one shared hour. */
+  value: ReminderTime[];
+  onChange(times: ReminderTime[]): void;
+  fallbackHour?: number;
 }
 
 /** Day chips plus an hour stepper. Minute is always 0. No fixed heights, so large text never clips. */
-export default function ReminderTimePicker({ value, onChange }: Props) {
-  const setHour = (delta: number) =>
-    onChange({ ...value, hour: (value.hour + delta + 24) % 24, minute: 0 });
+export default function ReminderTimePicker({ value, onChange, fallbackHour }: Props) {
+  const hour = value[0]?.hour ?? fallbackHour ?? 18;
+  const setHour = (delta: number) => onChange(setReminderHour(value, (hour + delta + 24) % 24));
 
   return (
     <View style={styles.root}>
       <View style={styles.days}>
         {DAYS.map((label, i) => {
           const weekday = i + 1;
-          const selected = value.weekday === weekday;
+          const selected = value.some((t) => t.weekday === weekday);
           return (
             <Pressable
               key={label}
-              onPress={() => onChange({ ...value, weekday, minute: 0 })}
+              onPress={() => onChange(toggleReminderDay(value, weekday, fallbackHour ?? 18))}
               accessibilityRole="button"
+              accessibilityLabel={WEEKDAY_NAMES[i]}
               accessibilityState={{ selected }}
               style={[styles.chip, selected && styles.chipSelected]}
             >
@@ -52,7 +61,7 @@ export default function ReminderTimePicker({ value, onChange }: Props) {
           <Text style={styles.stepText}>−</Text>
         </Pressable>
         <Text style={styles.time} accessibilityLiveRegion="polite">
-          {formatReminderHour(value.hour)}
+          {formatReminderHour(hour)}
         </Text>
         <Pressable
           onPress={() => setHour(1)}
