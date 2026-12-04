@@ -97,7 +97,14 @@ export default function NotificationSettings({ uid, games, deps }: Props) {
       await apply((s) => ({ ...s, notificationsOn: true, checkInOptOut: false }));
       return;
     }
-    const res = await merged.requestPermission();
+    let res: 'granted' | 'denied';
+    try {
+      res = await merged.requestPermission();
+    } catch (e) {
+      // Not the user's "Don't Allow": save nothing and leave the switch off.
+      console.warn('[reminders] permission request failed', e);
+      return;
+    }
     if (res !== 'granted') {
       setPerm('denied');
       return;

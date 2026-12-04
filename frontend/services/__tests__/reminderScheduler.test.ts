@@ -98,8 +98,8 @@ describe('rebuildReminders', () => {
   });
 
   it('schedules one weekly trigger per day', async () => {
-    const fri = { weekday: 5, hour: 19, minute: 0 };
-    const sat = { weekday: 6, hour: 19, minute: 0 };
+    const fri = { weekday: 6, hour: 19, minute: 0 };
+    const sat = { weekday: 7, hour: 19, minute: 0 };
     const weekly = jest.fn(async (_t: unknown, _c: unknown) => {});
     const at = jest.fn(async () => {});
     const { deps } = makeDeps({ scheduleWeekly: weekly, scheduleAt: at });
@@ -111,6 +111,23 @@ describe('rebuildReminders', () => {
     expect(weekly.mock.calls[0][0]).toEqual(fri);
     expect(weekly.mock.calls[1][0]).toEqual(sat);
     expect(at).not.toHaveBeenCalled();
+  });
+
+  it('keeps scheduling the other days when one day fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const thu = { weekday: 5, hour: 19, minute: 0 };
+    const fri = { weekday: 6, hour: 19, minute: 0 };
+    const weekly = jest
+      .fn(async (_t: unknown, _c: unknown) => {})
+      .mockRejectedValueOnce(new Error('boom'));
+    const { deps } = makeDeps({ scheduleWeekly: weekly });
+    await rebuildReminders(
+      input(state({ notificationsOn: true, weeklyOn: true, reminderTimes: [thu, fri] })),
+      deps,
+    );
+    expect(weekly).toHaveBeenCalledTimes(2);
+    expect(weekly.mock.calls[1][0]).toEqual(fri);
+    warn.mockRestore();
   });
 
   it('master off schedules nothing', async () => {

@@ -127,7 +127,13 @@ export async function rebuildReminders(
     if (!state.notificationsOn) return;
     if (state.weeklyOn && state.reminderTimes.length > 0) {
       const body = reminderBody(savedPlayerCount, state.variant);
-      for (const t of state.reminderTimes) await d.scheduleWeekly(t, body);
+      for (const t of state.reminderTimes) {
+        try {
+          await d.scheduleWeekly(t, body);
+        } catch (e) {
+          console.warn('[reminders] scheduling one weekday failed', e);
+        }
+      }
       return;
     }
     if (!state.weeklyOn && !state.checkInOptOut) {

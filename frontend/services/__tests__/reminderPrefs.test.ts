@@ -60,8 +60,8 @@ describe('applyOfferResult', () => {
     });
   });
   it('accepting the offer turns everything on', () => {
-    const fri = { weekday: 5, hour: 19, minute: 0 };
-    const sat = { weekday: 6, hour: 19, minute: 0 };
+    const fri = { weekday: 6, hour: 19, minute: 0 };
+    const sat = { weekday: 7, hour: 19, minute: 0 };
     const s = applyOfferResult({ ...DEFAULT_REMINDER_STATE, checkInOptOut: true }, 'accepted', [fri, sat]);
     expect(s).toMatchObject({
       notificationsOn: true, weeklyOn: true, reminderTimes: [fri, sat], checkInOptOut: false,
@@ -140,8 +140,8 @@ describe('load/save', () => {
     expect(await loadReminderState('a')).toMatchObject({ notificationsOn: false, checkInOptOut: true });
   });
   it('normalizes reminderTimes', async () => {
-    const fri = { weekday: 5, hour: 19, minute: 0 };
-    const sat = { weekday: 6, hour: 19, minute: 0 };
+    const fri = { weekday: 6, hour: 19, minute: 0 };
+    const sat = { weekday: 7, hour: 19, minute: 0 };
     const put = (o: object) => AsyncStorage.setItem('cc.reminders:a', JSON.stringify(o));
     await put({ notificationsOn: true, reminderTimes: [sat, 'x', fri, { ...fri, hour: 2 }] });
     expect((await loadReminderState('a')).reminderTimes).toEqual([fri, sat]);

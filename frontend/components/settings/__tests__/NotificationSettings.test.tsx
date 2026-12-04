@@ -105,6 +105,22 @@ describe('NotificationSettings', () => {
     expect(blockedVisible(r.root)).toBe(false);
   });
 
+  it('a failed permission request saves nothing and leaves the switch off', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const deps = makeDeps({
+      getPermission: jest.fn().mockResolvedValue('undetermined'),
+      requestPermission: jest.fn().mockRejectedValue(new Error('boom')),
+    });
+    const r = await render(deps);
+    await act(async () => {
+      r.root.findAllByType(Switch)[0].props.onValueChange(true);
+    });
+    expect(update).not.toHaveBeenCalled();
+    expect(blockedVisible(r.root)).toBe(false);
+    expect(r.root.findAllByType(Switch)[0].props.value).toBe(false);
+    warn.mockRestore();
+  });
+
   it('blocked permission opens the modal', async () => {
     const r = await render(makeDeps({ getPermission: jest.fn().mockResolvedValue('denied') }));
     await act(async () => {
