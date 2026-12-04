@@ -6,10 +6,12 @@ import { useFonts } from 'expo-font';
 import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, StyleSheet, View } from 'react-native';
 import 'react-native-reanimated';
 
 import ClipboardShareHandoff from '@/components/ClipboardShareHandoff';
+import LaunchReadyReporter from '@/components/LaunchReadyReporter';
+import LaunchStage from '@/components/LaunchStage';
 import ReminderSync from '@/components/ReminderSync';
 import Colors from '@/constants/Colors';
 import { GameProvider } from '@/contexts/GameContext';
@@ -18,6 +20,7 @@ import { CurrencyProvider } from '@/contexts/CurrencyContext';
 import { GameDefaultsProvider } from '@/contexts/GameDefaultsContext';
 import { NetworkProvider } from '@/contexts/NetworkContext';
 import { needsVerification } from '@/utils/emailVerification';
+import { useLaunchActive } from '@/services/launchStage';
 import { consumePendingShare, hydratePendingShare } from '@/services/pendingShare';
 import { configureNotificationHandler } from '@/services/reminderScheduler';
 import { resolveAuthGateNavigation } from '@/utils/authRedirect';
@@ -62,6 +65,7 @@ const CustomDarkTheme = {
 // ---------------------------------------------------------------------------
 
 export default function RootLayout() {
+  const launchActive = useLaunchActive();
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
     ...FontAwesome.font,
@@ -75,13 +79,20 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <ThemeProvider value={CustomDarkTheme}>
-        <NetworkProvider>
-          <AuthProvider>
-            <AuthNavigator />
-          </AuthProvider>
-        </NetworkProvider>
-      </ThemeProvider>
+      <View
+        style={styles.root}
+        accessibilityElementsHidden={launchActive}
+        importantForAccessibility={launchActive ? 'no-hide-descendants' : 'auto'}
+      >
+        <ThemeProvider value={CustomDarkTheme}>
+          <NetworkProvider>
+            <AuthProvider>
+              <AuthNavigator />
+            </AuthProvider>
+          </NetworkProvider>
+        </ThemeProvider>
+      </View>
+      {launchActive && <LaunchStage />}
     </GestureHandlerRootView>
   );
 }
@@ -96,10 +107,10 @@ function AuthNavigator() {
   const router = useRouter();
   const segments = useSegments();
 
-  // Hide splash screen only after auth state is known — prevents any flash of
-  // the wrong screen on cold start.
+  // Native: the launch stage hides the splash on its first layout. Web never
+  // mounts the stage, so hide here once auth state is known.
   useEffect(() => {
-    if (!isLoading) {
+    if (Platform.OS === 'web' && !isLoading) {
       SplashScreen.hideAsync();
     }
   }, [isLoading]);
@@ -165,6 +176,7 @@ function AuthNavigator() {
               <Stack.Screen name="sample-game" />
             </Stack>
             <ClipboardShareHandoff />
+            <LaunchReadyReporter hydrated={hydrated} />
             <ReminderSync />
           </View>
         </GameProvider>
