@@ -154,3 +154,57 @@ describe('PaywallContent', () => {
     expect(labelOf(root, 'plan-annual')).toBe('Annual, $10.99 per year, save 54%');
   });
 });
+
+describe('value columns fit their longest word (bug-645)', () => {
+  const { fitColumnWidth } = jest.requireActual('@/components/paywall/PaywallContent');
+  const widthOf = (n: ReactTestInstance) => {
+    const flat = ([] as any[]).concat(n.props.style).flat(Infinity).filter(Boolean);
+    return Object.assign({}, ...flat).width;
+  };
+  // Outermost instance per testID (react-native-web host nodes drop testID).
+  const boxes = (root: ReactTestInstance, prefix: string) => {
+    const byId = new Map<string, ReactTestInstance>();
+    root
+      .findAll((n) => typeof n.props.testID === 'string' && n.props.testID.startsWith(prefix))
+      .forEach((n) => {
+        if (!byId.has(n.props.testID)) byId.set(n.props.testID, n);
+      });
+    return [...byId.values()];
+  };
+
+  it('fitColumnWidth keeps the minimum until a value plus padding needs more', () => {
+    expect(fitColumnWidth(72, [])).toBe(72);
+    expect(fitColumnWidth(72, [42, 59])).toBe(72);
+    expect(fitColumnWidth(72, [150.2])).toBe(159);
+    expect(fitColumnWidth(56, [25])).toBe(56);
+  });
+
+  it('starts at 72 / 56 before anything is measured', () => {
+    const { root } = render();
+    const free = boxes(root, 'paywall-free-');
+    const pro = boxes(root, 'paywall-pro-');
+    expect(free.length).toBe(7); // header + six rows
+    expect(pro.length).toBe(7);
+    free.forEach((n) => expect(widthOf(n)).toBe(72));
+    pro.forEach((n) => expect(widthOf(n)).toBe(56));
+  });
+
+  it('widens every FREE box, header included, to the widest measured value', () => {
+    const { root } = render();
+    const measurer = root.findAll((n: any) => n.props.testID === 'paywall-measure-free-Basic')[0];
+    act(() => {
+      measurer.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 150, height: 20 } } });
+    });
+    expect(boxes(root, 'paywall-free-').length).toBe(7);
+    boxes(root, 'paywall-free-').forEach((n) => expect(widthOf(n)).toBe(158));
+    boxes(root, 'paywall-pro-').forEach((n) => expect(widthOf(n)).toBe(56));
+  });
+
+  it('hides the measuring copies from screen readers and touches', () => {
+    const { root } = render();
+    const wrap = root.findAll((n: any) => n.props.testID === 'paywall-measure')[0];
+    expect(wrap.props.accessibilityElementsHidden).toBe(true);
+    expect(wrap.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(wrap.props.pointerEvents).toBe('none');
+  });
+});

@@ -133,14 +133,69 @@ function CellView({ cell, pro }: { cell: Cell; pro: boolean }) {
   return <Text style={[styles.cellText, pro ? styles.cellPro : styles.cellFree]}>{cell.text}</Text>;
 }
 
+/** Today's column widths; a column widens past them only to fit its longest value. */
+export const FREE_MIN_WIDTH = 72;
+export const PRO_MIN_WIDTH = 56;
+const CELL_PAD = 8;
+
+/** Width for a value column: the minimum, or the widest measured value plus padding (bug-645). */
+export function fitColumnWidth(min: number, measured: number[]): number {
+  if (measured.length === 0) return min;
+  return Math.max(min, Math.ceil(Math.max(0, ...measured)) + CELL_PAD);
+}
+
+type Col = 'free' | 'pro';
+
+function cellTexts(rows: TableRow[], col: Col): string[] {
+  const out = new Set<string>();
+  for (const row of rows) {
+    const cell = row[col];
+    if ('text' in cell) out.add(cell.text);
+    else if ('dash' in cell) out.add('—');
+  }
+  return [...out];
+}
+
 function FeatureTable({ limits }: { limits: PaywallLimits }) {
   const rows = buildRows(limits);
+  // Natural (unwrapped) widths of each column's values, from hidden one-line copies.
+  const [measured, setMeasured] = React.useState<Record<Col, Record<string, number>>>({ free: {}, pro: {} });
+  const onMeasure = React.useCallback((col: Col, key: string, width: number) => {
+    setMeasured((m) => (m[col][key] === width ? m : { ...m, [col]: { ...m[col], [key]: width } }));
+  }, []);
+  const freeWidth = fitColumnWidth(FREE_MIN_WIDTH, Object.values(measured.free));
+  const proWidth = fitColumnWidth(PRO_MIN_WIDTH, Object.values(measured.pro));
+  const measurers: { col: Col; text: string; style: any }[] = [
+    { col: 'free', text: 'FREE', style: styles.colHead },
+    { col: 'pro', text: 'PRO', style: styles.colHead },
+    ...cellTexts(rows, 'free').map((text) => ({ col: 'free' as Col, text, style: styles.cellText })),
+    ...cellTexts(rows, 'pro').map((text) => ({ col: 'pro' as Col, text, style: styles.cellText })),
+  ];
   return (
     <View style={styles.table}>
+      <View
+        testID="paywall-measure"
+        style={styles.measureLayer}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {measurers.map(({ col, text, style }) => (
+          <Text
+            key={`${col}-${text}`}
+            testID={`paywall-measure-${col}-${text}`}
+            numberOfLines={1}
+            style={[style, styles.measureText]}
+            onLayout={(e) => onMeasure(col, text, e.nativeEvent.layout.width)}
+          >
+            {text}
+          </Text>
+        ))}
+      </View>
       <View style={styles.tableHeader} accessible={false}>
         <View style={styles.rowLabelCol} />
-        <Text style={[styles.colHead, styles.colFree]}>FREE</Text>
-        <Text style={[styles.colHead, styles.colPro, { color: Colors.dark.purp }]}>PRO</Text>
+        <Text testID="paywall-free-head" style={[styles.colHead, styles.colFree, { width: freeWidth }]}>FREE</Text>
+        <Text testID="paywall-pro-head" style={[styles.colHead, styles.colPro, { width: proWidth, color: Colors.dark.purp }]}>PRO</Text>
       </View>
       {rows.map((row) => (
         <View
@@ -151,10 +206,10 @@ function FeatureTable({ limits }: { limits: PaywallLimits }) {
           style={styles.tableRow}
         >
           <Text style={styles.rowLabel}>{row.label}</Text>
-          <View style={[styles.cell, styles.colFree]}>
+          <View testID={`paywall-free-${row.id}`} style={[styles.cell, styles.colFree, { width: freeWidth }]}>
             <CellView cell={row.free} pro={false} />
           </View>
-          <View style={[styles.cell, styles.colPro]}>
+          <View testID={`paywall-pro-${row.id}`} style={[styles.cell, styles.colPro, { width: proWidth }]}>
             <CellView cell={row.pro} pro />
           </View>
         </View>
@@ -418,6 +473,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   colFree: { width: 72, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
+  // Hidden one-line copies of the values, measured to size the FREE / PRO columns.
+  measureLayer: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0, backgroundColor: 'transparent' },
+  measureText: { position: 'absolute', left: 0, top: 0 },
   colPro: { width: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' },
   tableRow: {
     flexDirection: 'row',
