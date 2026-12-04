@@ -7,8 +7,9 @@ import Colors from '@/constants/Colors';
 const PURP = Colors.dark.purp;
 const NAME = Colors.dark.textPrimary;
 
-// Both panels share one 300 x 88 coordinate space so players sit in the same
-// spots in each; the SVG scales to whatever width the row gives it. The viewBox
+// Both panels draw players in one 300 x 88 space (x 0..300, y 0..88) so they sit
+// in the same spots in each; the Banker panel's viewBox also reaches LABEL_PAD
+// above y=0 for its labels. The SVG scales to whatever width the row gives it. The viewBox
 // adds VB_PAD on each side so node strokes centred on x=0 and x=300 are never
 // clipped by the scaled edge (bug-637); drawing coordinates stay 0..300.
 const VB_W = 300;

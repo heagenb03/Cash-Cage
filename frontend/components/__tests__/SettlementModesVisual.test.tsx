@@ -161,6 +161,24 @@ describe('SettlementModesVisual sizing', () => {
     expect(svgs[1].props.height).toBeCloseTo((360 * 96) / 304);
   });
 
+  it('outer nodes sit at x=0 and x=300 and every node stroke stays inside its viewBox (bug-637)', () => {
+    const svgs = render(375).findAllByType('Svg' as any);
+    expect(svgs).toHaveLength(2);
+    for (const svg of svgs) {
+      const [vx, vy, vw, vh] = String(svg.props.viewBox).split(' ').map(Number);
+      const rects = svg.findAllByType('Rect' as any).map((r) => r.props);
+      expect(Math.min(...rects.map((r) => r.x))).toBe(0);
+      expect(Math.max(...rects.map((r) => r.x + r.width))).toBe(300);
+      for (const r of rects) {
+        const half = r.strokeWidth / 2;
+        expect(r.x - half).toBeGreaterThanOrEqual(vx);
+        expect(r.x + r.width + half).toBeLessThanOrEqual(vx + vw);
+        expect(r.y - half).toBeGreaterThanOrEqual(vy);
+        expect(r.y + r.height + half).toBeLessThanOrEqual(vy + vh);
+      }
+    }
+  });
+
   it('both viewBoxes carry a 2-unit side margin around the 0..300 drawing', () => {
     const svgs = render(990).findAllByType('Svg' as any);
     expect(svgs.map((s) => s.props.viewBox)).toEqual(['-2 0 304 88', '-2 -8 304 96']);
