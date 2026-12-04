@@ -7,8 +7,9 @@
  * account currency. Settlement cards start expanded and Pay opens an explainer
  * card instead of a payment app (SummaryView's `onSamplePay`).
  *
- * Reached from Home (`from=home`, a first-time user) or from a game (`from=game`,
- * the help link), which decides what "Start your own game" does.
+ * Reached from Home (`from=home`, a first-time user), from a game (`from=game`, the
+ * help link) or from the help screen (`from=help`), which decides what "Start your own
+ * game" does. From help there is no Start button and no sampleOpenedAt marker.
  *
  * Untested by jest on purpose: SummaryView renders a FlatList, which never returns
  * under jest-expo/node. The logic lives in tested pure modules; the wiring is a
@@ -36,6 +37,7 @@ import { useGame } from '@/contexts/GameContext';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { markSampleOpened } from '@/services/firebaseService';
 import type { PaymentMethod, PreferredPayment } from '@/types/game';
+import { marksSampleOpened, sampleSource, showsStartButton } from '@/utils/sampleEntry';
 import { shouldMarkSampleOpened } from '@/utils/sampleOpened';
 import { scaledSample } from '@/utils/sampleGame';
 import { groupSettlementsByRecipient } from '@/utils/settlementUtils';
@@ -59,15 +61,17 @@ export default function SampleGameScreen() {
   const { currency, formatAmount, formatAmountCompact } = useCurrency();
   const { createGame } = useGame();
 
-  const fromHome = params.from === 'home';
+  const source = sampleSource(params.from);
+  const showStart = showsStartButton(source);
   const uid = user?.uid ?? null;
 
   // Re-runs when the user doc arrives: on a cold start it is null at first mount.
   useEffect(() => {
+    if (!marksSampleOpened(source)) return;
     if (!shouldMarkSampleOpened(uid, userDocUid, userDoc, markedThisSession)) return;
     markedThisSession.add(uid as string);
     markSampleOpened(uid as string);
-  }, [uid, userDocUid, userDoc]);
+  }, [source, uid, userDocUid, userDoc]);
 
   const { balances, settlements, totalPot } = useMemo(() => scaledSample(currency), [currency]);
 
@@ -101,7 +105,7 @@ export default function SampleGameScreen() {
   const handleStart = useCallback(async () => {
     if (starting.current) return;
     starting.current = true;
-    if (!fromHome) {
+    if (source !== 'home') {
       // Back to the game it was opened from; the guard stops a double tap popping two screens.
       router.back();
       return;
@@ -117,7 +121,7 @@ export default function SampleGameScreen() {
       Alert.alert('Error', 'Failed to create game');
       console.error('Error creating game:', error);
     }
-  }, [fromHome, router, createGame]);
+  }, [source, router, createGame]);
 
   const payLabel = payCard ? getPaymentMethodMeta(payCard.method).label : '';
 
@@ -165,7 +169,7 @@ export default function SampleGameScreen() {
             <Ionicons name="arrow-back" size={26} color="#B072BB" />
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => router.push('/how-it-works' as any)}
+            onPress={() => router.push('/how-it-works?from=sample' as any)}
             style={[styles.iconButton, styles.iconRight]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityRole="button"
@@ -176,7 +180,13 @@ export default function SampleGameScreen() {
         </View>
       </View>
 
-      <View style={styles.content}>
+      {/* With no actions block, inset the list frame so the last card clears the home indicator. */}
+      <View
+        style={[
+          styles.content,
+          !showStart && { paddingBottom: Math.max(insets.bottom, 20) },
+        ]}
+      >
         <SummaryView
           data={listData}
           formatAmount={formatAmount}
@@ -188,9 +198,11 @@ export default function SampleGameScreen() {
         />
       </View>
 
-      <View style={[styles.actions, { paddingBottom: Math.max(insets.bottom, 20) }]}>
-        <Button variant="primary" fullWidth title="Start your own game" onPress={handleStart} />
-      </View>
+      {showStart && (
+        <View style={[styles.actions, { paddingBottom: Math.max(insets.bottom, 20) }]}>
+          <Button variant="primary" fullWidth title="Start your own game" onPress={handleStart} />
+        </View>
+      )}
 
       <AppModal
         visible={payVisible}
