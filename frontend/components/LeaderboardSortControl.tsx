@@ -24,6 +24,25 @@ export const LEADERBOARD_SORT_LABEL: Record<LeaderboardSortKey, string> = {
 interface Props {
   value: LeaderboardSortKey;
   onChange: (key: LeaderboardSortKey) => void;
+  /** Room right of the header label (HudSectionHeader's function `right`); null/absent = unknown. */
+  space?: number | null;
+}
+
+/** The header's right slot paddingLeft, which sits in front of the trigger. */
+const SLOT_PAD = 8;
+/** Chevron (12) plus its marginLeft (3) in the full trigger. */
+const CHEVRON_W = 15;
+
+/**
+ * True when the full "<Label> ⌄" trigger would run into the header label, so only the
+ * chevron should show (bug-644). Unknown space or width keeps the full form.
+ */
+export function sortTriggerCompact(
+  space: number | null | undefined,
+  fullWidth: number | null,
+): boolean {
+  if (space == null || fullWidth == null) return false;
+  return fullWidth + SLOT_PAD > space;
 }
 
 /** A box in page coordinates: measure()'s pageX, pageY, width, height. */
@@ -72,7 +91,7 @@ export function menuPosition(
  * The Leaderboard header's sort trigger and its floating menu. The menu is a
  * transparent Modal whose card sits right-aligned under the trigger, measured on open.
  */
-export default function LeaderboardSortControl({ value, onChange }: Props) {
+export default function LeaderboardSortControl({ value, onChange, space }: Props) {
   const reduceMotion = useReduceMotion();
   const triggerRef = useRef<RNView>(null);
   const rootRef = useRef<RNView>(null);
@@ -82,6 +101,11 @@ export default function LeaderboardSortControl({ value, onChange }: Props) {
   const [modalRect, setModalRect] = useState<MeasuredRect | null>(null);
   const [cardHeight, setCardHeight] = useState(ESTIMATED_CARD_HEIGHT);
   const label = LEADERBOARD_SORT_LABEL[value];
+  // Width of the label text alone, from a hidden one-line copy; keyed by label so a
+  // sort change re-measures before deciding.
+  const [labelWidth, setLabelWidth] = useState<{ label: string; width: number } | null>(null);
+  const fullWidth = labelWidth?.label === label ? labelWidth.width + CHEVRON_W : null;
+  const compact = sortTriggerCompact(space, fullWidth);
 
   const openMenu = useCallback(() => {
     setAnchor(null);
@@ -126,23 +150,47 @@ export default function LeaderboardSortControl({ value, onChange }: Props) {
       <Pressable
         ref={triggerRef}
         onPress={openMenu}
-        hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
+        hitSlop={compact ? { top: 16, bottom: 16, left: 8, right: 8 } : { top: 14, bottom: 14, left: 8, right: 8 }}
         accessibilityRole="button"
         accessibilityLabel={`Sort leaderboard, by ${label}`}
         accessibilityState={{ expanded: open }}
         testID="leaderboard-sort"
-        style={styles.trigger}
+        style={[styles.trigger, compact && styles.triggerCompact]}
       >
-        <Text style={styles.triggerLabel} maxFontSizeMultiplier={1.3}>
-          {label}
-        </Text>
+        {compact ? null : (
+          <Text style={styles.triggerLabel} maxFontSizeMultiplier={1.3}>
+            {label}
+          </Text>
+        )}
         <Ionicons
           name={open ? 'chevron-up' : 'chevron-down'}
           size={12}
           color={PURPLE}
-          style={styles.chevron}
+          style={compact ? undefined : styles.chevron}
         />
       </Pressable>
+      <RNView
+        testID="leaderboard-sort-measure"
+        style={styles.measureLayer}
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Text
+          testID="leaderboard-sort-measure-text"
+          style={styles.triggerLabel}
+          maxFontSizeMultiplier={1.3}
+          numberOfLines={1}
+          onLayout={(e) => {
+            const width = e.nativeEvent.layout.width;
+            setLabelWidth((prev) =>
+              prev?.label === label && prev.width === width ? prev : { label, width },
+            );
+          }}
+        >
+          {label}
+        </Text>
+      </RNView>
       <Modal
         visible={open}
         transparent
@@ -218,6 +266,20 @@ const styles = StyleSheet.create({
   },
   chevron: {
     marginLeft: 3,
+  },
+  // Chevron only: right-aligned in a 28pt box; hitSlop 16/16/8/8 makes it 44pt square.
+  triggerCompact: {
+    minWidth: 28,
+    justifyContent: 'flex-end',
+  },
+  // Hidden copy of the label, measured unwrapped (the slot is only as wide as the trigger).
+  measureLayer: {
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    width: 400,
+    opacity: 0,
+    alignItems: 'flex-end',
   },
   card: {
     position: 'absolute',

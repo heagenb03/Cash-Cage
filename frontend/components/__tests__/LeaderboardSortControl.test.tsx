@@ -223,3 +223,85 @@ describe('menuPosition', () => {
     expect(menuPosition({ ...trigger, y: 638 }, modal, 181).top).toBe(638 + 54 - 6 - 181);
   });
 });
+
+describe('chevron-only trigger when it would cover the label (bug-644)', () => {
+  const { sortTriggerCompact } = jest.requireActual('@/components/LeaderboardSortControl');
+
+  function renderSpace(value: LeaderboardSortKey, space?: number | null) {
+    let r!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      r = createWithNodeMock(
+        <LeaderboardSortControl value={value} onChange={jest.fn()} space={space} />,
+        { createNodeMock },
+      );
+    });
+    return r;
+  }
+  const measure = (r: TestRenderer.ReactTestRenderer, width: number) => {
+    const m = r.root.findAll(
+      (n: any) => n.props.testID === 'leaderboard-sort-measure-text' && typeof n.props.onLayout === 'function',
+    )[0];
+    act(() => {
+      m.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height: 16 } } });
+    });
+  };
+  /** Strings rendered inside the visible trigger. */
+  const triggerTexts = (r: TestRenderer.ReactTestRenderer) => {
+    const out: string[] = [];
+    const walk = (n: any) => {
+      if (typeof n === 'string') return out.push(n);
+      (n.children ?? []).forEach(walk);
+    };
+    walk(byTestId(r, 'leaderboard-sort'));
+    return out;
+  };
+
+  it('sortTriggerCompact needs both numbers and compares the full width plus the 8pt slot pad', () => {
+    expect(sortTriggerCompact(null, 88)).toBe(false);
+    expect(sortTriggerCompact(61, null)).toBe(false);
+    expect(sortTriggerCompact(undefined, 88)).toBe(false);
+    expect(sortTriggerCompact(61, 88)).toBe(true);
+    expect(sortTriggerCompact(110, 88)).toBe(false);
+    expect(sortTriggerCompact(96, 88)).toBe(false);
+    expect(sortTriggerCompact(95, 88)).toBe(true);
+  });
+
+  it('shows the full label when no space is known', () => {
+    const r = renderSpace('lastPlayed');
+    measure(r, 73);
+    expect(triggerTexts(r)).toContain('Last played');
+  });
+
+  it('drops to the chevron when the full trigger would not fit, and keeps label and menu', () => {
+    const r = renderSpace('lastPlayed', 61);
+    measure(r, 73); // 73 + 15 chevron = 88 full width; 88 + 8 > 61
+    expect(triggerTexts(r)).not.toContain('Last played');
+    const trigger = byTestId(r, 'leaderboard-sort');
+    expect(trigger.props.accessibilityLabel).toBe('Sort leaderboard, by Last played');
+    expect(trigger.props.hitSlop).toEqual({ top: 16, bottom: 16, left: 8, right: 8 });
+    act(() => {
+      trigger.props.onPress();
+    });
+    for (const key of ['net', 'games', 'name', 'lastPlayed']) {
+      expect(byTestId(r, `leaderboard-sort-${key}`)).toBeDefined();
+    }
+  });
+
+  it('a short sort name that fits brings the full form back', () => {
+    const r = renderSpace('lastPlayed', 61);
+    measure(r, 73);
+    act(() => {
+      r.update(<LeaderboardSortControl value="net" onChange={jest.fn()} space={61} />);
+    });
+    measure(r, 25); // 25 + 15 + 8 = 48 <= 61
+    expect(triggerTexts(r)).toContain('Net');
+  });
+
+  it('the measuring copy is hidden from screen readers and touches', () => {
+    const r = renderSpace('lastPlayed', 61);
+    const wrap = r.root.findAll((n: any) => n.props.testID === 'leaderboard-sort-measure')[0];
+    expect(wrap.props.accessibilityElementsHidden).toBe(true);
+    expect(wrap.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(wrap.props.pointerEvents).toBe('none');
+  });
+});

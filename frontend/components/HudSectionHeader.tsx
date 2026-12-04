@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useMemo } from 'react';
+import React, { useCallback, useRef, useMemo, useState } from 'react';
 import { StyleSheet, Animated } from 'react-native';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
@@ -16,8 +16,12 @@ interface HudSectionHeaderProps {
   /** Screen-reader label and hint for the action icon. Pass both whenever onAction is set. */
   accessibilityLabel?: string;
   accessibilityHint?: string;
-  /** Centered mode only: content pinned to the right end of the line, masking its tail. */
-  right?: React.ReactNode;
+  /**
+   * Centered mode only: content pinned to the right end of the line, masking its tail.
+   * A function gets the room between the label's right edge and the header's right edge
+   * (null until both are laid out), so it can shrink rather than cover the label (bug-644).
+   */
+  right?: React.ReactNode | ((space: number | null) => React.ReactNode);
   /** Screen-reader label for the section label Text (e.g. "Nights, Pro"). Separate from the action icon's accessibilityLabel. */
   labelAccessibilityLabel?: string;
 }
@@ -37,6 +41,10 @@ export default function HudSectionHeader({
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const settingsScaleAnim = useRef(new Animated.Value(1)).current;
   const reduceMotion = useReduceMotion();
+  const [headerWidth, setHeaderWidth] = useState<number | null>(null);
+  const [labelEnd, setLabelEnd] = useState<number | null>(null);
+  const space = headerWidth != null && labelEnd != null ? headerWidth - labelEnd : null;
+  const rightContent = typeof right === 'function' ? right(space) : right;
 
   const animateScaleDown = useCallback((scaleValue: number = 0.945) => {
     if (!reduceMotion) {
@@ -133,18 +141,29 @@ export default function HudSectionHeader({
   const hasActionIcon = onAction && actionIcon;
 
   return (
-    <View style={[styles.hudHeader, showSettingsIcon && styles.hudHeaderWithSettings]}>
+    <View
+      testID="hud-header"
+      style={[styles.hudHeader, showSettingsIcon && styles.hudHeaderWithSettings]}
+      onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}
+    >
       <View style={styles.hudLines}>
         <View style={styles.hudLine} />
       </View>
-      <Text style={styles.hudLabel} accessibilityLabel={labelAccessibilityLabel}>{label}</Text>
+      <Text
+        testID="hud-header-label"
+        style={styles.hudLabel}
+        accessibilityLabel={labelAccessibilityLabel}
+        onLayout={(e) => setLabelEnd(e.nativeEvent.layout.x + e.nativeEvent.layout.width)}
+      >
+        {label}
+      </Text>
       {isCenteredMode && (
         <View style={styles.hudLines}>
           <View style={styles.hudLine} />
         </View>
       )}
-      {isCenteredMode && right != null && (
-        <View style={styles.rightSlot}>{right}</View>
+      {isCenteredMode && rightContent != null && (
+        <View style={styles.rightSlot}>{rightContent}</View>
       )}
       {hasActionIcon && !isCenteredMode && (
         <GestureDetector gesture={tapGesture}>

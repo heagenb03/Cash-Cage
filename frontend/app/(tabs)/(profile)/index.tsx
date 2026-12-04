@@ -304,7 +304,11 @@ export default function AccountScreen() {
               label="Leaderboard"
               centered={true}
               right={
-                showSort ? <LeaderboardSortControl value={sortKey} onChange={setSortKey} /> : undefined
+                showSort
+                  ? (space: number | null) => (
+                      <LeaderboardSortControl value={sortKey} onChange={setSortKey} space={space} />
+                    )
+                  : undefined
               }
             />
             <TableLeaderboard rows={board.shown} onPressPlayer={openStatsSheet} sortKey={sortKey} />

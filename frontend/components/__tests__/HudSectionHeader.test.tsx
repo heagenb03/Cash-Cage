@@ -60,3 +60,22 @@ describe('HudSectionHeader right slot', () => {
     expect(hasRight(render(<HudSectionHeader label="Stats" centered />))).toBe(false);
   });
 });
+
+describe('HudSectionHeader right slot as a function of space (bug-644)', () => {
+  const layoutOf = (r: ReactTestRenderer, id: string) =>
+    r.root.findAll((n: any) => n.props.testID === id && typeof n.props.onLayout === 'function')[0];
+  const lay = (node: any, x: number, width: number) =>
+    act(() => {
+      node.props.onLayout({ nativeEvent: { layout: { x, y: 0, width, height: 20 } } });
+    });
+
+  it('calls right(null) before layout, then with the room right of the label', () => {
+    const right = jest.fn(() => marker);
+    const r = render(<HudSectionHeader label="Leaderboard" centered right={right} />);
+    expect(right).toHaveBeenLastCalledWith(null);
+    expect(hasRight(r)).toBe(true);
+    lay(layoutOf(r, 'hud-header'), 0, 335);
+    lay(layoutOf(r, 'hud-header-label'), 81, 213);
+    expect(right).toHaveBeenLastCalledWith(41);
+  });
+});

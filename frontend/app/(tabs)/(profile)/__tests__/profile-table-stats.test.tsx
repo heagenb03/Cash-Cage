@@ -81,8 +81,11 @@ jest.mock('@/components/HudSectionHeader', () => {
       onAction?: () => void;
       centered?: boolean;
       actionIcon?: string;
-      right?: React.ReactNode;
-    }) => (
+      right?: React.ReactNode | ((space: number | null) => React.ReactNode);
+    }) => {
+      // Like the real header before layout: a function slot gets null space.
+      const slot = typeof right === 'function' ? right(null) : right;
+      return (
       <>
         <Text
           onPress={onAction}
@@ -92,9 +95,10 @@ jest.mock('@/components/HudSectionHeader', () => {
         >
           {label}
         </Text>
-        {right != null ? <View testID={`hud-right:${label}`}>{right}</View> : null}
+        {slot != null ? <View testID={`hud-right:${label}`}>{slot}</View> : null}
       </>
-    ),
+      );
+    },
   };
 });
 
