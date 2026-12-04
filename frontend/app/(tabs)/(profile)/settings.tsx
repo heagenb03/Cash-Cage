@@ -769,7 +769,7 @@ export default function SettingsScreen() {
             >
               <View style={styles.menuItemLeft}>
                 <Ionicons name="help-circle-outline" size={24} color="#B072BB" />
-                <Text style={styles.menuItemLabel}>Help</Text>
+                <Text style={styles.menuItemLabel}>Contact Support</Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color="#666" />
             </TouchableOpacity>
