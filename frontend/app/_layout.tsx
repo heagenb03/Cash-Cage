@@ -175,6 +175,7 @@ function AuthNavigator() {
               <Stack.Screen name="g/[shareId]" />
               <Stack.Screen name="how-it-works" options={{ presentation: 'modal' }} />
               <Stack.Screen name="sample-game" />
+              <Stack.Screen name="sample-game-sheet" options={{ presentation: 'fullScreenModal' }} />
             </Stack>
             <ClipboardShareHandoff />
             <LaunchReadyReporter hydrated={hydrated} />

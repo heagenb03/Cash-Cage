@@ -2,22 +2,26 @@ import React, { useState } from 'react';
 import { StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
-import { HelpTopic } from '@/constants/helpTopics';
+import { HelpTopic, HelpContext, topicVisual } from '@/constants/helpTopics';
 import SwipeHelpVisual from '@/components/SwipeHelpVisual';
 import Colors from '@/constants/Colors';
 
 interface Props {
   topic: HelpTopic;
+  /** 'guide' = row inside the How It Works group card (no card, no icon). Default 'sheet'. */
+  context?: HelpContext;
 }
 
 /** One tap-to-expand help topic. Used by the Guide and every HelpSheet. */
-export default function HelpTopicRow({ topic }: Props) {
+export default function HelpTopicRow({ topic, context = 'sheet' }: Props) {
   const [expanded, setExpanded] = useState(false);
+  const isGuide = context === 'guide';
+  const visual = topicVisual(topic, context);
 
   return (
-    <View style={styles.card}>
+    <View style={isGuide ? styles.guideRow : styles.card}>
       <TouchableOpacity
-        style={styles.header}
+        style={isGuide ? styles.guideHeader : styles.header}
         onPress={() => setExpanded((e) => !e)}
         activeOpacity={0.7}
         accessibilityRole="button"
@@ -25,7 +29,7 @@ export default function HelpTopicRow({ topic }: Props) {
         accessibilityState={{ expanded }}
       >
         <View style={styles.headerLeft}>
-          <Ionicons name={topic.icon as any} size={20} color="#B072BB" />
+          {!isGuide && <Ionicons name={topic.icon as any} size={20} color="#B072BB" />}
           <Text style={styles.title}>{topic.title}</Text>
         </View>
         <Ionicons
@@ -36,13 +40,13 @@ export default function HelpTopicRow({ topic }: Props) {
       </TouchableOpacity>
 
       {expanded && (
-        <View style={styles.body}>
+        <View style={isGuide ? styles.guideBody : styles.body}>
           {topic.paragraphs.map((p, i) => (
             <Text key={i} style={styles.paragraph}>
               {p}
             </Text>
           ))}
-          {topic.visual === 'swipe' && <SwipeHelpVisual />}
+          {visual === 'swipe' && <SwipeHelpVisual />}
         </View>
       )}
     </View>
@@ -63,6 +67,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: 16,
+  },
+  guideRow: { backgroundColor: 'transparent' },
+  guideHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    backgroundColor: 'transparent',
+  },
+  guideBody: {
+    paddingHorizontal: 16,
+    paddingBottom: 14,
+    backgroundColor: 'transparent',
   },
   headerLeft: {
     flexDirection: 'row',
