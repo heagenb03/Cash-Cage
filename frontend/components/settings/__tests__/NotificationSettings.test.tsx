@@ -15,11 +15,25 @@ jest.mock('@/services/reminderPrefs', () => ({ loadReminderState: jest.fn() }));
 import NotificationSettings from '@/components/settings/NotificationSettings';
 import { Text } from '@/components/Themed';
 import { updateReminderState } from '@/hooks/useReminderSync';
-import { DEFAULT_REMINDER_STATE, loadReminderState } from '@/services/reminderPrefs';
+import { loadReminderState } from '@/services/reminderPrefs';
 import type { ReminderState } from '@/services/reminderPrefs';
 
 const update = updateReminderState as jest.Mock;
 const load = loadReminderState as jest.Mock;
+
+// reminderPrefs is mocked above, so its DEFAULT_REMINDER_STATE is not available here.
+const EMPTY_STATE: ReminderState = {
+  notificationsOn: false,
+  weeklyOn: false,
+  reminderTimes: [],
+  checkInOptOut: false,
+  lastCompletionAt: null,
+  askPending: false,
+  offersMade: 0,
+  completionsSinceOffer: 0,
+  offerClosed: false,
+  variant: 0,
+};
 
 let stored: ReminderState;
 
@@ -42,7 +56,7 @@ const makeDeps = (over: any = {}) => ({
 });
 
 beforeEach(() => {
-  stored = { ...DEFAULT_REMINDER_STATE };
+  stored = { ...EMPTY_STATE };
   load.mockImplementation(async () => stored);
   update.mockReset();
   update.mockImplementation(async (_u: string, _g: unknown, tf: (s: ReminderState) => ReminderState) => {
@@ -57,15 +71,16 @@ describe('NotificationSettings', () => {
     expect(r.toJSON()).toBeNull();
   });
 
-  it('reminder on (granted) saves reminderOn with the suggested time', async () => {
+  it('reminder on (granted) saves weeklyOn with the suggested time', async () => {
     const r = await render(makeDeps());
     const sw = r.root.findAllByType(Switch)[0];
     await act(async () => {
       sw.props.onValueChange(true);
     });
     expect(update).toHaveBeenCalledTimes(1);
-    expect(stored.reminderOn).toBe(true);
-    expect(stored.reminderTime).not.toBeNull();
+    expect(stored.weeklyOn).toBe(true);
+    expect(stored.notificationsOn).toBe(true);
+    expect(stored.reminderTimes).toHaveLength(1);
   });
 
   it('undetermined: requests permission first; denied keeps it off and shows the row', async () => {
@@ -89,11 +104,12 @@ describe('NotificationSettings', () => {
       r.root.findAllByType(Switch)[1].props.onValueChange(true);
     });
     expect(deps.requestPermission).toHaveBeenCalled();
-    expect(stored.nudgeOn).toBe(true);
+    expect(stored.checkInOptOut).toBe(false);
+    expect(stored.notificationsOn).toBe(true);
   });
 
   it('denied: switches off and disabled, stored values kept, row opens iOS settings', async () => {
-    stored = { ...stored, reminderOn: true, nudgeOn: true };
+    stored = { ...stored, notificationsOn: true, weeklyOn: true, checkInOptOut: false };
     const open = jest.fn().mockResolvedValue(undefined);
     (Linking as any).openSettings = open; // react-native-web has no openSettings
     const r = await render(makeDeps({ getPermission: jest.fn().mockResolvedValue('denied') }));
@@ -102,7 +118,7 @@ describe('NotificationSettings', () => {
       expect(s.props.value).toBe(false);
       expect(s.props.disabled).toBe(true);
     });
-    expect(stored.reminderOn).toBe(true);
+    expect(stored.weeklyOn).toBe(true);
     const row = r.root
       .findAllByType(TouchableOpacity)
       .find((t) => t.findAllByType(Text).some((x) => x.props.children === 'Turn on in iOS Settings'))!;
@@ -111,7 +127,7 @@ describe('NotificationSettings', () => {
   });
 
   it('changing the time saves it through updateReminderState', async () => {
-    stored = { ...stored, reminderOn: true, reminderTime: { weekday: 6, hour: 18, minute: 0 } };
+    stored = { ...stored, notificationsOn: true, weeklyOn: true, reminderTimes: [{ weekday: 6, hour: 18, minute: 0 }] };
     const r = await render(makeDeps());
     expect(texts(r.root)).toContain('Fridays at 6:00 PM');
     const row = r.root
@@ -123,11 +139,11 @@ describe('NotificationSettings', () => {
       later.props.onPress();
     });
     expect(update).toHaveBeenCalledTimes(1);
-    expect(stored.reminderTime).toEqual({ weekday: 6, hour: 19, minute: 0 });
+    expect(stored.reminderTimes).toEqual([{ weekday: 6, hour: 19, minute: 0 }]);
   });
 
   it('rapid hour taps keep the optimistic time even when a reload reads stale storage', async () => {
-    stored = { ...stored, reminderOn: true, reminderTime: { weekday: 6, hour: 18, minute: 0 } };
+    stored = { ...stored, notificationsOn: true, weeklyOn: true, reminderTimes: [{ weekday: 6, hour: 18, minute: 0 }] };
     const r = await render(makeDeps());
     const row = r.root
       .findAllByType(TouchableOpacity)
@@ -163,6 +179,6 @@ describe('NotificationSettings', () => {
       await Promise.resolve();
     });
     expect(texts(r.root)).toContain('Fridays at 8:00 PM');
-    expect(stored.reminderTime).toEqual({ weekday: 6, hour: 20, minute: 0 });
+    expect(stored.reminderTimes).toEqual([{ weekday: 6, hour: 20, minute: 0 }]);
   });
 });

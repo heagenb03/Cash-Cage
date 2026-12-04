@@ -193,9 +193,10 @@ describe('useReminderAsk', () => {
     });
     const saved = mockSave.mock.calls[0][1] as ReminderState;
     expect(saved).toMatchObject({
-      reminderOn: true,
-      nudgeOn: true,
-      reminderTime: T,
+      notificationsOn: true,
+      weeklyOn: true,
+      checkInOptOut: false,
+      reminderTimes: [T],
       offerClosed: true,
       askPending: false,
       offersMade: 1,
@@ -212,7 +213,7 @@ describe('useReminderAsk', () => {
       await latest.accept(T);
     });
     const saved = mockSave.mock.calls[0][1] as ReminderState;
-    expect(saved).toMatchObject({ reminderOn: false, nudgeOn: false, offerClosed: true, askPending: false });
+    expect(saved).toMatchObject({ notificationsOn: false, weeklyOn: false, offerClosed: true, askPending: false });
     expect(latest.visible).toBe(false);
   });
 

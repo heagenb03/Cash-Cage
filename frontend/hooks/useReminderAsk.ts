@@ -115,7 +115,7 @@ export function useReminderAsk(params: {
         return await updateReminderState(
           forUid,
           gamesRef.current,
-          (s) => applyOfferResult(s, result, t),
+          (s) => applyOfferResult(s, result, [t]),
           { deps: depsRef.current },
         );
       } catch (e) {

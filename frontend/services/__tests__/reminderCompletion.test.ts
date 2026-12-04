@@ -6,9 +6,10 @@ jest.mock('@/hooks/useReminderSync', () => ({ updateReminderState: jest.fn() }))
 const update = updateReminderState as jest.Mock;
 
 const base = {
-  reminderOn: false,
-  reminderTime: null,
-  nudgeOn: false,
+  notificationsOn: false,
+  weeklyOn: false,
+  reminderTimes: [],
+  checkInOptOut: false,
   lastCompletionAt: null,
   askPending: false,
   offersMade: 0,

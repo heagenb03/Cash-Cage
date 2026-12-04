@@ -53,21 +53,29 @@ describe('applyFirstCompletion', () => {
 
 describe('applyOfferResult', () => {
   it('accepted', () => {
-    const s = applyOfferResult(base({ askPending: true }), 'accepted', T);
+    const s = applyOfferResult(base({ askPending: true }), 'accepted', [T]);
     expect(s).toMatchObject({
-      reminderOn: true, reminderTime: T, nudgeOn: true,
+      notificationsOn: true, weeklyOn: true, reminderTimes: [T], checkInOptOut: false,
       askPending: false, offersMade: 1, offerClosed: true,
     });
   });
+  it('accepting the offer turns everything on', () => {
+    const fri = { weekday: 5, hour: 19, minute: 0 };
+    const sat = { weekday: 6, hour: 19, minute: 0 };
+    const s = applyOfferResult({ ...DEFAULT_REMINDER_STATE, checkInOptOut: true }, 'accepted', [fri, sat]);
+    expect(s).toMatchObject({
+      notificationsOn: true, weeklyOn: true, reminderTimes: [fri, sat], checkInOptOut: false,
+    });
+  });
   it('notNow once, then twice closes', () => {
-    const a = applyOfferResult(base({ askPending: true, completionsSinceOffer: 3 }), 'notNow', T);
+    const a = applyOfferResult(base({ askPending: true, completionsSinceOffer: 3 }), 'notNow', [T]);
     expect(a).toMatchObject({ askPending: false, offersMade: 1, completionsSinceOffer: 0, offerClosed: false });
-    const b = applyOfferResult(a, 'notNow', T);
+    const b = applyOfferResult(a, 'notNow', [T]);
     expect(b).toMatchObject({ offersMade: 2, offerClosed: true });
   });
   it('iosDenied closes and leaves switches off', () => {
-    const s = applyOfferResult(base({ askPending: true }), 'iosDenied', T);
-    expect(s).toMatchObject({ offerClosed: true, askPending: false, reminderOn: false, nudgeOn: false });
+    const s = applyOfferResult(base({ askPending: true }), 'iosDenied', [T]);
+    expect(s).toMatchObject({ offerClosed: true, askPending: false, notificationsOn: false, weeklyOn: false });
   });
 });
 
@@ -83,7 +91,7 @@ describe('shouldShowAsk', () => {
 
 describe('load/save', () => {
   it('round-trips and isolates uids under cc.reminders:<uid>', async () => {
-    const s = base({ reminderOn: true, reminderTime: T, lastCompletionAt: 9, variant: 2 });
+    const s = base({ notificationsOn: true, weeklyOn: true, reminderTimes: [T], lastCompletionAt: 9, variant: 2 });
     await saveReminderState('a', s);
     expect(await loadReminderState('a')).toEqual(s);
     expect(await loadReminderState('b')).toEqual(DEFAULT_REMINDER_STATE);
@@ -107,17 +115,41 @@ describe('load/save', () => {
       })
     );
     const s = await loadReminderState('a');
-    expect(s.reminderOn).toBe(true);
-    expect(s.nudgeOn).toBe(false);
+    expect(s.notificationsOn).toBe(true);
+    expect(s.weeklyOn).toBe(true);
+    expect(s.checkInOptOut).toBe(true);
     expect(s.variant).toBe(0);
     expect(s.offersMade).toBe(1);
     expect(s.completionsSinceOffer).toBe(0);
-    expect(s.reminderTime).toBeNull();
+    expect(s.reminderTimes).toEqual([]);
     expect(s.lastCompletionAt).toBeNull();
     expect(s.askPending).toBe(true);
   });
-  it('keeps a valid reminderTime', async () => {
+  it('migrates the old shape', async () => {
+    const put = (o: object) => AsyncStorage.setItem('cc.reminders:a', JSON.stringify(o));
+    await put({ reminderOn: true, reminderTime: { weekday: 6, hour: 18, minute: 0 }, nudgeOn: false });
+    expect(await loadReminderState('a')).toMatchObject({
+      notificationsOn: true, weeklyOn: true,
+      reminderTimes: [{ weekday: 6, hour: 18, minute: 0 }], checkInOptOut: true,
+    });
+    await put({ reminderOn: false, nudgeOn: true });
+    expect(await loadReminderState('a')).toMatchObject({
+      notificationsOn: true, weeklyOn: false, reminderTimes: [], checkInOptOut: false,
+    });
+    await put({ reminderOn: false, nudgeOn: false });
+    expect(await loadReminderState('a')).toMatchObject({ notificationsOn: false, checkInOptOut: true });
+  });
+  it('normalizes reminderTimes', async () => {
+    const fri = { weekday: 5, hour: 19, minute: 0 };
+    const sat = { weekday: 6, hour: 19, minute: 0 };
+    const put = (o: object) => AsyncStorage.setItem('cc.reminders:a', JSON.stringify(o));
+    await put({ notificationsOn: true, reminderTimes: [sat, 'x', fri, { ...fri, hour: 2 }] });
+    expect((await loadReminderState('a')).reminderTimes).toEqual([fri, sat]);
+    await put({ notificationsOn: true, reminderTimes: 'nope' });
+    expect((await loadReminderState('a')).reminderTimes).toEqual([]);
+  });
+  it('keeps a valid old reminderTime', async () => {
     await AsyncStorage.setItem('cc.reminders:a', JSON.stringify({ reminderTime: T }));
-    expect((await loadReminderState('a')).reminderTime).toEqual(T);
+    expect((await loadReminderState('a')).reminderTimes).toEqual([T]);
   });
 });

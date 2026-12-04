@@ -124,15 +124,17 @@ export async function rebuildReminders(
     await d.cancelAll();
     if (d.platformOS !== 'ios') return;
     if ((await d.getPermission()) !== 'granted') return;
-    if (state.reminderOn && state.reminderTime) {
-      await d.scheduleWeekly(state.reminderTime, reminderBody(savedPlayerCount, state.variant));
+    if (!state.notificationsOn) return;
+    if (state.weeklyOn && state.reminderTimes.length > 0) {
+      const body = reminderBody(savedPlayerCount, state.variant);
+      for (const t of state.reminderTimes) await d.scheduleWeekly(t, body);
       return;
     }
-    if (state.nudgeOn) {
+    if (!state.weeklyOn && !state.checkInOptOut) {
       const fire = nudgeFireDate(
         state.lastCompletionAt,
-        state.reminderOn,
-        state.reminderTime,
+        false,
+        state.reminderTimes[0] ?? null,
         now,
       );
       if (fire) await d.scheduleAt(fire, nudgeBody());

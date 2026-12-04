@@ -49,7 +49,7 @@ const input = (s: ReminderState, count = 3) => ({
 describe('rebuildReminders', () => {
   it('cancels first', async () => {
     const { deps, calls } = makeDeps();
-    await rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps);
+    await rebuildReminders(input(state({ notificationsOn: true, weeklyOn: true, reminderTimes: [TIME] })), deps);
     expect(calls[0]).toBe('cancelAll');
   });
 
@@ -57,7 +57,7 @@ describe('rebuildReminders', () => {
     'schedules nothing when permission is %s',
     async (p) => {
       const { deps, calls } = makeDeps({ getPermission: async () => p });
-      await rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps);
+      await rebuildReminders(input(state({ notificationsOn: true, weeklyOn: true, reminderTimes: [TIME] })), deps);
       expect(calls).toEqual(['cancelAll']);
     },
   );
@@ -65,7 +65,7 @@ describe('rebuildReminders', () => {
   it('schedules weekly when reminder on', async () => {
     const weekly = jest.fn(async () => {});
     const at = jest.fn(async () => {});
-    const s = state({ reminderOn: true, reminderTime: TIME, variant: 2 });
+    const s = state({ notificationsOn: true, weeklyOn: true, reminderTimes: [TIME], variant: 2 });
     const { deps } = makeDeps({ scheduleWeekly: weekly, scheduleAt: at });
     await rebuildReminders(input(s, 4), deps);
     expect(weekly).toHaveBeenCalledWith(TIME, reminderBody(4, 2));
@@ -74,7 +74,7 @@ describe('rebuildReminders', () => {
 
   it('schedules the nudge when reminder is off', async () => {
     const last = new Date(2026, 11, 2, 22, 0).getTime();
-    const s = state({ nudgeOn: true, lastCompletionAt: last });
+    const s = state({ notificationsOn: true, lastCompletionAt: last });
     const expected = nudgeFireDate(last, false, null, NOW);
     expect(expected).not.toBeNull();
     const at = jest.fn(async () => {});
@@ -84,22 +84,67 @@ describe('rebuildReminders', () => {
   });
 
   it('schedules nothing when the nudge date is past', async () => {
-    const s = state({ nudgeOn: true, lastCompletionAt: new Date(2020, 0, 1).getTime() });
+    const s = state({ notificationsOn: true, lastCompletionAt: new Date(2020, 0, 1).getTime() });
     const { deps, calls } = makeDeps();
     await rebuildReminders(input(s), deps);
     expect(calls).toEqual(['cancelAll']);
   });
 
-  it('schedules nothing when nudgeOn is false', async () => {
-    const s = state({ nudgeOn: false, lastCompletionAt: new Date(2026, 11, 2).getTime() });
+  it('schedules nothing when the check-in is opted out', async () => {
+    const s = state({ notificationsOn: true, checkInOptOut: true, lastCompletionAt: new Date(2026, 11, 2).getTime() });
     const { deps, calls } = makeDeps();
     await rebuildReminders(input(s), deps);
     expect(calls).toEqual(['cancelAll']);
+  });
+
+  it('schedules one weekly trigger per day', async () => {
+    const fri = { weekday: 5, hour: 19, minute: 0 };
+    const sat = { weekday: 6, hour: 19, minute: 0 };
+    const weekly = jest.fn(async (_t: unknown, _c: unknown) => {});
+    const at = jest.fn(async () => {});
+    const { deps } = makeDeps({ scheduleWeekly: weekly, scheduleAt: at });
+    await rebuildReminders(
+      input(state({ notificationsOn: true, weeklyOn: true, reminderTimes: [fri, sat] })),
+      deps,
+    );
+    expect(weekly).toHaveBeenCalledTimes(2);
+    expect(weekly.mock.calls[0][0]).toEqual(fri);
+    expect(weekly.mock.calls[1][0]).toEqual(sat);
+    expect(at).not.toHaveBeenCalled();
+  });
+
+  it('master off schedules nothing', async () => {
+    const weekly = jest.fn(async () => {});
+    const at = jest.fn(async () => {});
+    const { deps } = makeDeps({ scheduleWeekly: weekly, scheduleAt: at });
+    await rebuildReminders(
+      input(state({
+        notificationsOn: false, weeklyOn: true, reminderTimes: [TIME],
+        lastCompletionAt: new Date(2026, 11, 2).getTime(),
+      })),
+      deps,
+    );
+    expect(weekly).not.toHaveBeenCalled();
+    expect(at).not.toHaveBeenCalled();
+  });
+
+  it('check-in respects the opt-out', async () => {
+    const last = new Date(2026, 11, 2, 22, 0).getTime();
+    const at = jest.fn(async () => {});
+    const { deps } = makeDeps({ scheduleAt: at });
+    await rebuildReminders(input(state({ notificationsOn: true, lastCompletionAt: last })), deps);
+    expect(at).toHaveBeenCalledTimes(1);
+    at.mockClear();
+    await rebuildReminders(
+      input(state({ notificationsOn: true, checkInOptOut: true, lastCompletionAt: last })),
+      deps,
+    );
+    expect(at).not.toHaveBeenCalled();
   });
 
   it('does only cancelAll on android', async () => {
     const { deps, calls } = makeDeps({ platformOS: 'android' });
-    await rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps);
+    await rebuildReminders(input(state({ notificationsOn: true, weeklyOn: true, reminderTimes: [TIME] })), deps);
     expect(calls).toEqual(['cancelAll']);
   });
 
@@ -111,7 +156,7 @@ describe('rebuildReminders', () => {
       },
     });
     await expect(
-      rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps),
+      rebuildReminders(input(state({ notificationsOn: true, weeklyOn: true, reminderTimes: [TIME] })), deps),
     ).resolves.toBeUndefined();
     expect(calls[0]).toBe('cancelAll');
     warn.mockRestore();
@@ -147,7 +192,7 @@ describe('dev scheduled log', () => {
   it('logs the scheduled items after a rebuild and after a cancel', async () => {
     const logScheduled = jest.fn(async () => {});
     const { deps } = makeDeps({ logScheduled });
-    await rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps);
+    await rebuildReminders(input(state({ notificationsOn: true, weeklyOn: true, reminderTimes: [TIME] })), deps);
     expect(logScheduled).toHaveBeenCalledTimes(1);
     await cancelAllReminders(deps);
     expect(logScheduled).toHaveBeenCalledTimes(2);
@@ -159,7 +204,7 @@ describe('dev scheduled log', () => {
     });
     const { deps, calls } = makeDeps({ logScheduled });
     await expect(
-      rebuildReminders(input(state({ reminderOn: true, reminderTime: TIME })), deps),
+      rebuildReminders(input(state({ notificationsOn: true, weeklyOn: true, reminderTimes: [TIME] })), deps),
     ).resolves.toBeUndefined();
     expect(calls).toContain('scheduleWeekly');
   });

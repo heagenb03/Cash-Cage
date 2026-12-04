@@ -22,6 +22,7 @@ import type { AppStateLike } from '@/hooks/useReviewOnOpen';
 import { loadReminderState, saveReminderState } from '@/services/reminderPrefs';
 import { cancelAllReminders, rebuildReminders } from '@/services/reminderScheduler';
 import type { Game } from '@/types/game';
+import { suggestReminderTime } from '@/utils/reminderSchedule';
 
 const mockRebuild = rebuildReminders as jest.Mock;
 const mockCancel = cancelAllReminders as jest.Mock;
@@ -29,9 +30,10 @@ const mockLoad = loadReminderState as jest.Mock;
 const mockSave = saveReminderState as jest.Mock;
 
 const baseState = {
-  reminderOn: true,
-  reminderTime: { weekday: 6, hour: 18, minute: 0 },
-  nudgeOn: false,
+  notificationsOn: true,
+  weeklyOn: true,
+  reminderTimes: [{ weekday: 6, hour: 18, minute: 0 }],
+  checkInOptOut: true,
   lastCompletionAt: null as number | null,
   askPending: false,
   offersMade: 0,
@@ -102,6 +104,17 @@ afterEach(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockLoad.mockImplementation(async (uid: string) => ({ ...baseState, askPending: uid === 'B' }));
+});
+
+describe('refreshReminders weekly fill', () => {
+  it('fills an empty weekly list from games', async () => {
+    mockLoad.mockResolvedValue({ ...baseState, reminderTimes: [] });
+    const games = [game('completed', new Date(2026, 10, 6, 20, 0))];
+    await refreshReminders('A', games, { deps: { platformOS: 'ios' } });
+    const expected = [suggestReminderTime(games)];
+    expect(mockSave.mock.calls[0][1].reminderTimes).toEqual(expected);
+    expect(mockRebuild.mock.calls[0][0].state.reminderTimes).toEqual(expected);
+  });
 });
 
 describe('useReminderSync', () => {

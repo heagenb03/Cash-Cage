@@ -15,7 +15,7 @@ import {
 } from '@/services/reminderScheduler';
 import { getSavedPlayers } from '@/services/savedPlayersService';
 import type { Game } from '@/types/game';
-import { latestCompletionMs } from '@/utils/reminderSchedule';
+import { latestCompletionMs, suggestReminderTime } from '@/utils/reminderSchedule';
 
 export interface RefreshOptions {
   deps?: Partial<NotifDeps>;
@@ -89,6 +89,11 @@ async function refreshNow(
       ...base,
       lastCompletionAt: fill ?? base.lastCompletionAt,
       variant: base.variant + 1,
+      // Weekly on with no day (an old state with an invalid time): store the suggested day.
+      reminderTimes:
+        base.weeklyOn && base.reminderTimes.length === 0
+          ? [suggestReminderTime(games)]
+          : base.reminderTimes,
     };
     if (isStaleUid(uid) || (opts.isCurrent && !opts.isCurrent())) return false;
     await saveReminderState(uid, state);

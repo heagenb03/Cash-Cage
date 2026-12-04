@@ -1,14 +1,19 @@
 import { readPref, writePref } from '@/services/userPrefsService';
 import type { ReminderPermission } from '@/services/reminderScheduler';
-import type { ReminderTime } from '@/utils/reminderSchedule';
+import { normalizeReminderTimes, type ReminderTime } from '@/utils/reminderSchedule';
 
 /** Per-account key base; stored as `cc.reminders:<uid>`. */
 export const REMINDER_PREF_KEY = 'cc.reminders';
 
 export interface ReminderState {
-  reminderOn: boolean;
-  reminderTime: ReminderTime | null;
-  nudgeOn: boolean;
+  /** "Allow notifications": the master switch. */
+  notificationsOn: boolean;
+  /** "Weekly game night reminder". */
+  weeklyOn: boolean;
+  /** One entry per picked day, all at the same hour. */
+  reminderTimes: ReminderTime[];
+  /** The user had the old nudge off, so no check-in is sent. */
+  checkInOptOut: boolean;
   lastCompletionAt: number | null;
   askPending: boolean;
   offersMade: number;
@@ -18,9 +23,10 @@ export interface ReminderState {
 }
 
 export const DEFAULT_REMINDER_STATE: ReminderState = {
-  reminderOn: false,
-  reminderTime: null,
-  nudgeOn: false,
+  notificationsOn: false,
+  weeklyOn: false,
+  reminderTimes: [],
+  checkInOptOut: false,
   lastCompletionAt: null,
   askPending: false,
   offersMade: 0,
@@ -63,10 +69,28 @@ export async function loadReminderState(uid: string): Promise<ReminderState> {
   }
   const p = parsed as Record<string, unknown>;
   const d = DEFAULT_REMINDER_STATE;
+  let switches: Pick<ReminderState, 'notificationsOn' | 'weeklyOn' | 'reminderTimes' | 'checkInOptOut'>;
+  if (typeof p.notificationsOn === 'boolean') {
+    switches = {
+      notificationsOn: p.notificationsOn,
+      weeklyOn: bool(p.weeklyOn, d.weeklyOn),
+      reminderTimes: normalizeReminderTimes(p.reminderTimes),
+      checkInOptOut: bool(p.checkInOptOut, d.checkInOptOut),
+    };
+  } else {
+    // Old shape: one reminderTime plus two independent switches.
+    const reminderOn = bool(p.reminderOn, false);
+    const nudgeOn = bool(p.nudgeOn, false);
+    const old = time(p.reminderTime);
+    switches = {
+      notificationsOn: reminderOn || nudgeOn,
+      weeklyOn: reminderOn,
+      reminderTimes: normalizeReminderTimes(old ? [old] : []),
+      checkInOptOut: !nudgeOn,
+    };
+  }
   return {
-    reminderOn: bool(p.reminderOn, d.reminderOn),
-    reminderTime: time(p.reminderTime),
-    nudgeOn: bool(p.nudgeOn, d.nudgeOn),
+    ...switches,
     lastCompletionAt:
       typeof p.lastCompletionAt === 'number' && Number.isFinite(p.lastCompletionAt)
         ? p.lastCompletionAt
@@ -99,14 +123,15 @@ export function applyFirstCompletion(s: ReminderState, now: number): ReminderSta
 export function applyOfferResult(
   s: ReminderState,
   result: 'accepted' | 'notNow' | 'iosDenied',
-  time: ReminderTime
+  times: ReminderTime[]
 ): ReminderState {
   if (result === 'accepted') {
     return {
       ...s,
-      reminderOn: true,
-      reminderTime: time,
-      nudgeOn: true,
+      notificationsOn: true,
+      weeklyOn: true,
+      reminderTimes: normalizeReminderTimes(times),
+      checkInOptOut: false,
       askPending: false,
       offersMade: s.offersMade + 1,
       offerClosed: true,

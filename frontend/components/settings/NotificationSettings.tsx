@@ -101,27 +101,33 @@ export default function NotificationSettings({ uid, games, deps }: Props) {
     if (on && !(await ensurePermission())) return;
     await apply((s) => ({
       ...s,
-      reminderOn: on,
-      reminderTime: on ? (s.reminderTime ?? suggestReminderTime(gamesRef.current)) : s.reminderTime,
+      weeklyOn: on,
+      notificationsOn: on ? true : s.notificationsOn,
+      reminderTimes:
+        on && s.reminderTimes.length === 0 ? [suggestReminderTime(gamesRef.current)] : s.reminderTimes,
     }));
   };
 
   const onNudgeSwitch = async (on: boolean) => {
     if (on && !(await ensurePermission())) return;
-    await apply((s) => ({ ...s, nudgeOn: on }));
+    await apply((s) => ({
+      ...s,
+      checkInOptOut: !on,
+      notificationsOn: on ? true : s.notificationsOn,
+    }));
   };
 
   const onTimeChange = (t: ReminderTime) => {
-    setState((prev) => (prev ? { ...prev, reminderTime: t } : prev));
+    setState((prev) => (prev ? { ...prev, reminderTimes: [t] } : prev));
     // Keep the optimistic value: discard in-flight reloads and skip the post-save one, or a
     // reload that reads storage before the next tap's chained save snaps the stepper back.
     reloadId.current += 1;
-    void apply((s) => ({ ...s, reminderTime: t }), { reloadAfter: false });
+    void apply((s) => ({ ...s, reminderTimes: [t] }), { reloadAfter: false });
   };
 
-  const time = state?.reminderTime ?? suggestReminderTime(games);
-  const reminderOn = !denied && !!state?.reminderOn;
-  const nudgeOn = !denied && !!state?.nudgeOn;
+  const time = state?.reminderTimes[0] ?? suggestReminderTime(games);
+  const reminderOn = !denied && !!state?.notificationsOn && !!state?.weeklyOn;
+  const nudgeOn = !denied && !!state?.notificationsOn && !state?.checkInOptOut;
   const trackColor = { false: '#3A3A3A', true: Colors.dark.purp };
 
   return (
