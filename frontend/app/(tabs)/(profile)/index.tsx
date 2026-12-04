@@ -26,7 +26,7 @@ import {
 } from '@/utils/tableStats';
 import TableRecordsBoard from '@/components/TableRecordsBoard';
 import TableLeaderboard from '@/components/TableLeaderboard';
-import LeaderboardSortControl from '@/components/LeaderboardSortControl';
+import SortControl, { LEADERBOARD_SORT_OPTIONS } from '@/components/SortControl';
 import TablePotChart, { TablePotChartPlaceholder } from '@/components/TablePotChart';
 import PlayerStatsSheet from '@/components/PlayerStatsSheet';
 import { useLinkPastGames } from '@/hooks/useLinkPastGames';
@@ -306,7 +306,13 @@ export default function AccountScreen() {
               right={
                 showSort
                   ? (space: number | null) => (
-                      <LeaderboardSortControl value={sortKey} onChange={setSortKey} space={space} />
+                      <SortControl
+                        options={LEADERBOARD_SORT_OPTIONS}
+                        accessibilityLabel="Sort leaderboard"
+                        value={sortKey}
+                        onChange={setSortKey}
+                        space={space}
+                      />
                     )
                   : undefined
               }

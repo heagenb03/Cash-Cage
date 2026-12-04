@@ -14,16 +14,27 @@ import { LEADERBOARD_SORT_KEYS, type LeaderboardSortKey } from '@/utils/tableSta
 
 const PURPLE = '#B072BB';
 
-export const LEADERBOARD_SORT_LABEL: Record<LeaderboardSortKey, string> = {
+export interface SortOption<K extends string> {
+  key: K;
+  label: string;
+}
+
+const LEADERBOARD_SORT_LABEL: Record<LeaderboardSortKey, string> = {
   net: 'Net',
   games: 'Games',
   name: 'Name',
   lastPlayed: 'Last played',
 };
 
-interface Props {
-  value: LeaderboardSortKey;
-  onChange: (key: LeaderboardSortKey) => void;
+export const LEADERBOARD_SORT_OPTIONS: readonly SortOption<LeaderboardSortKey>[] =
+  LEADERBOARD_SORT_KEYS.map((key) => ({ key, label: LEADERBOARD_SORT_LABEL[key] }));
+
+interface Props<K extends string> {
+  options: readonly SortOption<K>[];
+  value: K;
+  onChange: (key: K) => void;
+  /** Names the control for screen readers; the current sort is appended ("<label>, by Net"). */
+  accessibilityLabel?: string;
   /** Room right of the header label (HudSectionHeader's function `right`); null/absent = unknown. */
   space?: number | null;
 }
@@ -57,10 +68,12 @@ export interface MeasuredRect {
 const MENU_GAP = 6;
 const BOTTOM_MARGIN = 8;
 /**
- * Card height before its first onLayout: 4 items x 44 minHeight + 3 x 1px dividers
+ * Card height before its first onLayout: N items x 44 minHeight + (N - 1) x 1px dividers
  * + 2 x 1px border. onLayout replaces it with the real height (e.g. under large text).
  */
-export const ESTIMATED_CARD_HEIGHT = 4 * 44 + 3 + 2;
+export function estimatedCardHeight(count: number): number {
+  return count * 44 + (count - 1) + 2;
+}
 
 /**
  * Where the menu card goes, in the Modal root's own coordinates. Both rects come from
@@ -91,7 +104,13 @@ export function menuPosition(
  * The Leaderboard header's sort trigger and its floating menu. The menu is a
  * transparent Modal whose card sits right-aligned under the trigger, measured on open.
  */
-export default function LeaderboardSortControl({ value, onChange, space }: Props) {
+export default function SortControl<K extends string>({
+  options,
+  value,
+  onChange,
+  space,
+  accessibilityLabel = 'Sort',
+}: Props<K>) {
   const reduceMotion = useReduceMotion();
   const triggerRef = useRef<RNView>(null);
   const rootRef = useRef<RNView>(null);
@@ -99,11 +118,11 @@ export default function LeaderboardSortControl({ value, onChange, space }: Props
   // Both measurements are needed before the card is placed; until then it stays invisible.
   const [anchor, setAnchor] = useState<MeasuredRect | null>(null);
   const [modalRect, setModalRect] = useState<MeasuredRect | null>(null);
-  const [cardHeight, setCardHeight] = useState(ESTIMATED_CARD_HEIGHT);
-  const label = LEADERBOARD_SORT_LABEL[value];
+  const [cardHeight, setCardHeight] = useState(estimatedCardHeight(options.length));
+  const label = options.find((o) => o.key === value)?.label ?? '';
   // Width of every sort label alone, from hidden one-line copies measured up front, so a
   // sort change decides from a known width and never flashes the full form.
-  const [labelWidths, setLabelWidths] = useState<Partial<Record<LeaderboardSortKey, number>>>({});
+  const [labelWidths, setLabelWidths] = useState<Partial<Record<K, number>>>({});
   const measuredLabel = labelWidths[value];
   const fullWidth = measuredLabel == null ? null : measuredLabel + CHEVRON_W;
   const compact = sortTriggerCompact(space, fullWidth);
@@ -139,7 +158,7 @@ export default function LeaderboardSortControl({ value, onChange, space }: Props
   }, [value]);
 
   const choose = useCallback(
-    (key: LeaderboardSortKey) => {
+    (key: K) => {
       onChange(key);
       setOpen(false);
     },
@@ -153,7 +172,7 @@ export default function LeaderboardSortControl({ value, onChange, space }: Props
         onPress={openMenu}
         hitSlop={compact ? { top: 16, bottom: 16, left: 8, right: 8 } : { top: 14, bottom: 14, left: 8, right: 8 }}
         accessibilityRole="button"
-        accessibilityLabel={`Sort leaderboard, by ${label}`}
+        accessibilityLabel={`${accessibilityLabel}, by ${label}`}
         accessibilityState={{ expanded: open }}
         testID="leaderboard-sort"
         style={[styles.trigger, compact && styles.triggerCompact]}
@@ -177,7 +196,7 @@ export default function LeaderboardSortControl({ value, onChange, space }: Props
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
       >
-        {LEADERBOARD_SORT_KEYS.map((key) => (
+        {options.map(({ key, label: optionLabel }) => (
           <Text
             key={key}
             testID={`leaderboard-sort-measure-text-${key}`}
@@ -189,7 +208,7 @@ export default function LeaderboardSortControl({ value, onChange, space }: Props
               setLabelWidths((prev) => (prev[key] === width ? prev : { ...prev, [key]: width }));
             }}
           >
-            {LEADERBOARD_SORT_LABEL[key]}
+            {optionLabel}
           </Text>
         ))}
       </RNView>
@@ -224,7 +243,7 @@ export default function LeaderboardSortControl({ value, onChange, space }: Props
             testID="leaderboard-sort-card"
             style={[styles.card, position ?? styles.unmeasured]}
           >
-            {LEADERBOARD_SORT_KEYS.map((key, i) => {
+            {options.map(({ key, label: optionLabel }, i) => {
               const selected = key === value;
               return (
                 <Pressable
@@ -236,7 +255,7 @@ export default function LeaderboardSortControl({ value, onChange, space }: Props
                   style={[styles.item, i > 0 && styles.itemDivider]}
                 >
                   <Text style={[styles.itemLabel, selected && styles.itemLabelSelected]}>
-                    {LEADERBOARD_SORT_LABEL[key]}
+                    {optionLabel}
                   </Text>
                   {selected ? <Ionicons name="checkmark" size={16} color={PURPLE} /> : null}
                 </Pressable>

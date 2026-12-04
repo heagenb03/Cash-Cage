@@ -55,10 +55,11 @@ function createNodeMock(el: any) {
   return null;
 }
 
-import LeaderboardSortControl, {
-  ESTIMATED_CARD_HEIGHT,
+import SortControl, {
+  estimatedCardHeight,
+  LEADERBOARD_SORT_OPTIONS,
   menuPosition,
-} from '@/components/LeaderboardSortControl';
+} from '@/components/SortControl';
 import type { LeaderboardSortKey } from '@/utils/tableStats';
 import { StyleSheet } from 'react-native';
 
@@ -71,7 +72,7 @@ const createWithNodeMock = TestRenderer.create as unknown as (
 function render(value: LeaderboardSortKey = 'net', onChange = jest.fn()) {
   let r!: TestRenderer.ReactTestRenderer;
   act(() => {
-    r = createWithNodeMock(<LeaderboardSortControl value={value} onChange={onChange} />, {
+    r = createWithNodeMock(<SortControl options={LEADERBOARD_SORT_OPTIONS} accessibilityLabel="Sort leaderboard" value={value} onChange={onChange} />, {
       createNodeMock,
     });
   });
@@ -95,12 +96,40 @@ const cardStyle = (r: TestRenderer.ReactTestRenderer) =>
     r.root.findAll((n: any) => n.props.testID === 'leaderboard-sort-card' && n.props.style)[0].props.style,
   );
 
-describe('LeaderboardSortControl', () => {
+describe('SortControl (leaderboard options)', () => {
+  it('renders one menu item per option', () => {
+    let r!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      r = createWithNodeMock(
+        <SortControl
+          options={[
+            { key: 'a', label: 'Added' },
+            { key: 'b', label: 'Name' },
+          ]}
+          value="a"
+          onChange={jest.fn()}
+        />,
+        { createNodeMock },
+      );
+    });
+    act(() => {
+      byTestId(r, 'leaderboard-sort').props.onPress();
+    });
+    expect(byTestId(r, 'leaderboard-sort-a')).toBeDefined();
+    expect(byTestId(r, 'leaderboard-sort-b')).toBeDefined();
+    const ids = new Set(
+      r.root
+        .findAll((n: any) => typeof n.props.onPress === 'function' && /^leaderboard-sort-[ab]$/.test(n.props.testID ?? ''))
+        .map((n: any) => n.props.testID),
+    );
+    expect(ids.size).toBe(2);
+  });
+
   it('trigger accessibilityLabel reads "Sort leaderboard, by Net" and follows the value', () => {
     const r = render('net');
     expect(byTestId(r, 'leaderboard-sort').props.accessibilityLabel).toBe('Sort leaderboard, by Net');
     act(() => {
-      r.update(<LeaderboardSortControl value="lastPlayed" onChange={jest.fn()} />);
+      r.update(<SortControl options={LEADERBOARD_SORT_OPTIONS} accessibilityLabel="Sort leaderboard" value="lastPlayed" onChange={jest.fn()} />);
     });
     expect(byTestId(r, 'leaderboard-sort').props.accessibilityLabel).toBe(
       'Sort leaderboard, by Last played',
@@ -133,7 +162,7 @@ describe('LeaderboardSortControl', () => {
     act(() => byTestId(r, 'leaderboard-sort').props.onPress());
     expect(byTestId(r, 'leaderboard-sort-games')).toBeDefined();
     act(() => {
-      r.update(<LeaderboardSortControl value="games" onChange={jest.fn()} />);
+      r.update(<SortControl options={LEADERBOARD_SORT_OPTIONS} accessibilityLabel="Sort leaderboard" value="games" onChange={jest.fn()} />);
     });
     expect(byTestId(r, 'leaderboard-sort-games')).toBeUndefined();
   });
@@ -200,7 +229,8 @@ describe('menuPosition', () => {
   const modal = { x: 0, y: -54, width: 400, height: 900 };
 
   it('estimated card height is 4 x 44 items + 3 dividers + 2 border', () => {
-    expect(ESTIMATED_CARD_HEIGHT).toBe(181);
+    expect(estimatedCardHeight(4)).toBe(181);
+    expect(estimatedCardHeight(2)).toBe(91);
   });
 
   it('opens below the trigger, in modal coordinates, right-aligned', () => {
@@ -225,13 +255,13 @@ describe('menuPosition', () => {
 });
 
 describe('chevron-only trigger when it would cover the label (bug-644)', () => {
-  const { sortTriggerCompact } = jest.requireActual('@/components/LeaderboardSortControl');
+  const { sortTriggerCompact } = jest.requireActual('@/components/SortControl');
 
   function renderSpace(value: LeaderboardSortKey, space?: number | null) {
     let r!: TestRenderer.ReactTestRenderer;
     act(() => {
       r = createWithNodeMock(
-        <LeaderboardSortControl value={value} onChange={jest.fn()} space={space} />,
+        <SortControl options={LEADERBOARD_SORT_OPTIONS} accessibilityLabel="Sort leaderboard" value={value} onChange={jest.fn()} space={space} />,
         { createNodeMock },
       );
     });
@@ -301,7 +331,7 @@ describe('chevron-only trigger when it would cover the label (bug-644)', () => {
     measureAll(r);
     expect(triggerTexts(r)).not.toContain('Last played');
     act(() => {
-      r.update(<LeaderboardSortControl value="net" onChange={jest.fn()} space={61} />);
+      r.update(<SortControl options={LEADERBOARD_SORT_OPTIONS} accessibilityLabel="Sort leaderboard" value="net" onChange={jest.fn()} space={61} />);
     });
     // No new onLayout: the width was already known, so the decision is immediate.
     expect(triggerTexts(r)).toContain('Net');
@@ -311,7 +341,7 @@ describe('chevron-only trigger when it would cover the label (bug-644)', () => {
     const r = renderSpace('lastPlayed', 61);
     measureAll(r);
     act(() => {
-      r.update(<LeaderboardSortControl value="name" onChange={jest.fn()} space={61} />);
+      r.update(<SortControl options={LEADERBOARD_SORT_OPTIONS} accessibilityLabel="Sort leaderboard" value="name" onChange={jest.fn()} space={61} />);
     });
     expect(triggerTexts(r)).not.toContain('Name');
     expect(byTestId(r, 'leaderboard-sort').props.accessibilityLabel).toBe('Sort leaderboard, by Name');
