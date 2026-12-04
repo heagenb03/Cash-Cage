@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking, StyleSheet, Switch, TouchableOpacity } from 'react-native';
+import { AppState, StyleSheet, Switch, TouchableOpacity } from 'react-native';
 
-import ReminderTimePicker, { formatReminderHour } from '@/components/ReminderTimePicker';
+import NotificationsBlockedModal from '@/components/settings/NotificationsBlockedModal';
+import ReminderTimePicker from '@/components/ReminderTimePicker';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { updateReminderState } from '@/hooks/useReminderSync';
@@ -14,13 +15,13 @@ import {
   type ReminderPermission,
 } from '@/services/reminderScheduler';
 import type { Game } from '@/types/game';
-import { suggestReminderTime, WEEKDAY_NAMES, type ReminderTime } from '@/utils/reminderSchedule';
+import {
+  formatReminderSummary,
+  suggestReminderTime,
+  type ReminderTime,
+} from '@/utils/reminderSchedule';
 
-const DAY_PLURALS = WEEKDAY_NAMES.map((n) => `${n}s`);
-
-export function formatReminderTime(t: ReminderTime): string {
-  return `${DAY_PLURALS[(t.weekday - 1 + 7) % 7]} at ${formatReminderHour(t.hour)}`;
-}
+const CHECK_IN_CAPTION = "If it's been 3 weeks since your last game, we'll send one check-in.";
 
 interface Props {
   uid: string;
@@ -34,6 +35,7 @@ export default function NotificationSettings({ uid, games, deps }: Props) {
   const [state, setState] = useState<ReminderState | null>(null);
   const [perm, setPerm] = useState<ReminderPermission>('undetermined');
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [blockedOpen, setBlockedOpen] = useState(false);
   const reloadId = useRef(0);
   const gamesRef = useRef(games);
   gamesRef.current = games;
@@ -74,21 +76,6 @@ export default function NotificationSettings({ uid, games, deps }: Props) {
 
   if (merged.platformOS !== 'ios') return null;
 
-  const denied = perm === 'denied';
-
-  // Returns false when permission blocks the switch from turning on.
-  const ensurePermission = async (): Promise<boolean> => {
-    if (perm === 'granted') return true;
-    if (perm === 'denied') return false;
-    const res = await merged.requestPermission();
-    if (res === 'granted') {
-      setPerm('granted');
-      return true;
-    }
-    setPerm('denied');
-    return false;
-  };
-
   const apply = async (
     transform: (s: ReminderState) => ReminderState,
     opts: { reloadAfter: boolean } = { reloadAfter: true },
@@ -97,23 +84,41 @@ export default function NotificationSettings({ uid, games, deps }: Props) {
     if (opts.reloadAfter) await reload();
   };
 
-  const onReminderSwitch = async (on: boolean) => {
-    if (on && !(await ensurePermission())) return;
+  const onMasterSwitch = async (on: boolean) => {
+    if (!on) {
+      await apply((s) => ({ ...s, notificationsOn: false }));
+      return;
+    }
+    if (perm === 'denied') {
+      setBlockedOpen(true);
+      return;
+    }
+    if (perm === 'granted') {
+      await apply((s) => ({ ...s, notificationsOn: true, checkInOptOut: false }));
+      return;
+    }
+    const res = await merged.requestPermission();
+    if (res !== 'granted') {
+      setPerm('denied');
+      return;
+    }
+    setPerm('granted');
     await apply((s) => ({
       ...s,
-      weeklyOn: on,
-      notificationsOn: on ? true : s.notificationsOn,
+      notificationsOn: true,
+      checkInOptOut: false,
+      weeklyOn: true,
       reminderTimes:
-        on && s.reminderTimes.length === 0 ? [suggestReminderTime(gamesRef.current)] : s.reminderTimes,
+        s.reminderTimes.length > 0 ? s.reminderTimes : [suggestReminderTime(gamesRef.current)],
     }));
   };
 
-  const onNudgeSwitch = async (on: boolean) => {
-    if (on && !(await ensurePermission())) return;
+  const onWeeklySwitch = async (on: boolean) => {
     await apply((s) => ({
       ...s,
-      checkInOptOut: !on,
-      notificationsOn: on ? true : s.notificationsOn,
+      weeklyOn: on,
+      reminderTimes:
+        on && s.reminderTimes.length === 0 ? [suggestReminderTime(gamesRef.current)] : s.reminderTimes,
     }));
   };
 
@@ -125,9 +130,10 @@ export default function NotificationSettings({ uid, games, deps }: Props) {
     void apply((s) => ({ ...s, reminderTimes: times }), { reloadAfter: false });
   };
 
-  const time = state?.reminderTimes[0] ?? suggestReminderTime(games);
-  const reminderOn = !denied && !!state?.notificationsOn && !!state?.weeklyOn;
-  const nudgeOn = !denied && !!state?.notificationsOn && !state?.checkInOptOut;
+  const masterOn = perm === 'granted' && !!state?.notificationsOn;
+  const weeklyOn = !!state?.weeklyOn;
+  const times = state?.reminderTimes.length ? state.reminderTimes : [suggestReminderTime(games)];
+  const showCaption = !weeklyOn && !state?.checkInOptOut;
   const trackColor = { false: '#3A3A3A', true: Colors.dark.purp };
 
   return (
@@ -135,76 +141,64 @@ export default function NotificationSettings({ uid, games, deps }: Props) {
       <View style={styles.item}>
         <View style={styles.left}>
           <Ionicons name="notifications-outline" size={24} color="#B072BB" />
-          <Text style={styles.label}>Game night reminder</Text>
+          <Text style={styles.label}>Allow notifications</Text>
         </View>
         <Switch
-          value={reminderOn}
-          onValueChange={(v) => void onReminderSwitch(v)}
-          disabled={denied || state === null}
+          value={masterOn}
+          onValueChange={(v) => void onMasterSwitch(v)}
+          disabled={state === null}
           trackColor={trackColor}
-          accessibilityLabel="Game night reminder"
+          accessibilityLabel="Allow notifications"
         />
       </View>
 
-      <View style={styles.divider} />
-
-      <TouchableOpacity
-        style={[styles.item, denied && styles.disabled]}
-        onPress={() => setPickerOpen((o) => !o)}
-        disabled={denied}
-        activeOpacity={0.7}
-        accessibilityState={{ expanded: pickerOpen, disabled: denied }}
-      >
-        <View style={styles.left}>
-          <Ionicons name="calendar-outline" size={24} color="#B072BB" />
-          <Text style={styles.label}>Day and time</Text>
-        </View>
-        <View style={styles.right}>
-          <Text style={styles.value}>{formatReminderTime(time)}</Text>
-          <Ionicons name={pickerOpen ? 'chevron-up' : 'chevron-down'} size={20} color="#666" />
-        </View>
-      </TouchableOpacity>
-      {pickerOpen && !denied ? (
-        <View style={styles.picker}>
-          <ReminderTimePicker
-            value={state?.reminderTimes.length ? state.reminderTimes : [time]}
-            onChange={onTimeChange}
-          />
-        </View>
-      ) : null}
-
-      <View style={styles.divider} />
-
-      <View style={styles.item}>
-        <View style={styles.left}>
-          <Ionicons name="time-outline" size={24} color="#B072BB" />
-          <Text style={styles.label}>Nudge me if I haven't hosted in a while</Text>
-        </View>
-        <Switch
-          value={nudgeOn}
-          onValueChange={(v) => void onNudgeSwitch(v)}
-          disabled={denied || state === null}
-          trackColor={trackColor}
-          accessibilityLabel="Nudge me if I haven't hosted in a while"
-        />
-      </View>
-
-      {denied ? (
+      {masterOn ? (
         <>
           <View style={styles.divider} />
-          <TouchableOpacity
-            style={styles.item}
-            onPress={() => void Linking.openSettings()}
-            activeOpacity={0.7}
-          >
+          <View style={styles.item}>
             <View style={styles.left}>
-              <Ionicons name="settings-outline" size={24} color="#B072BB" />
-              <Text style={styles.label}>Turn on in iOS Settings</Text>
+              <Ionicons name="calendar-outline" size={24} color="#B072BB" />
+              <Text style={styles.label}>Weekly game night reminder</Text>
             </View>
-            <Ionicons name="chevron-forward" size={20} color="#666" />
-          </TouchableOpacity>
+            <Switch
+              value={weeklyOn}
+              onValueChange={(v) => void onWeeklySwitch(v)}
+              trackColor={trackColor}
+              accessibilityLabel="Weekly game night reminder"
+            />
+          </View>
+
+          {weeklyOn ? (
+            <>
+              <View style={styles.divider} />
+              <TouchableOpacity
+                style={styles.item}
+                onPress={() => setPickerOpen((o) => !o)}
+                activeOpacity={0.7}
+                accessibilityState={{ expanded: pickerOpen }}
+              >
+                <View style={styles.left}>
+                  <Ionicons name="time-outline" size={24} color="#B072BB" />
+                  <Text style={styles.label}>Days and time</Text>
+                </View>
+                <View style={styles.right}>
+                  <Text style={styles.value}>{formatReminderSummary(times)}</Text>
+                  <Ionicons name={pickerOpen ? 'chevron-up' : 'chevron-down'} size={20} color="#666" />
+                </View>
+              </TouchableOpacity>
+              {pickerOpen ? (
+                <View style={styles.picker}>
+                  <ReminderTimePicker value={times} onChange={onTimeChange} />
+                </View>
+              ) : null}
+            </>
+          ) : showCaption ? (
+            <Text style={styles.caption}>{CHECK_IN_CAPTION}</Text>
+          ) : null}
         </>
       ) : null}
+
+      <NotificationsBlockedModal visible={blockedOpen} onClose={() => setBlockedOpen(false)} />
     </View>
   );
 }
@@ -225,7 +219,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     backgroundColor: 'transparent',
   },
-  disabled: { opacity: 0.5 },
   left: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -256,6 +249,13 @@ const styles = StyleSheet.create({
   picker: {
     paddingHorizontal: 20,
     paddingBottom: 16,
+    backgroundColor: 'transparent',
+  },
+  caption: {
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    fontSize: 13,
+    color: Colors.dark.textMuted,
     backgroundColor: 'transparent',
   },
   divider: {

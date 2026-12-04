@@ -1,5 +1,5 @@
 import React from 'react';
-import { Linking, Switch, TouchableOpacity } from 'react-native';
+import { Switch, TouchableOpacity } from 'react-native';
 import TestRenderer, { act, ReactTestInstance } from 'react-test-renderer';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -9,10 +9,12 @@ jest.mock('expo-router', () => {
   const R = require('react');
   return { useFocusEffect: (cb: () => void) => R.useEffect(cb, [cb]) };
 });
+jest.mock('@/components/settings/NotificationsBlockedModal', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/hooks/useReminderSync', () => ({ updateReminderState: jest.fn() }));
 jest.mock('@/services/reminderPrefs', () => ({ loadReminderState: jest.fn() }));
 
 import NotificationSettings from '@/components/settings/NotificationSettings';
+import NotificationsBlockedModal from '@/components/settings/NotificationsBlockedModal';
 import { Text } from '@/components/Themed';
 import { updateReminderState } from '@/hooks/useReminderSync';
 import { loadReminderState } from '@/services/reminderPrefs';
@@ -34,6 +36,11 @@ const EMPTY_STATE: ReminderState = {
   offerClosed: false,
   variant: 0,
 };
+
+const CAPTION = "If it's been 3 weeks since your last game, we'll send one check-in.";
+
+const blockedVisible = (root: ReactTestInstance) =>
+  root.findAllByType(NotificationsBlockedModal)[0].props.visible === true;
 
 let stored: ReminderState;
 
@@ -71,19 +78,21 @@ describe('NotificationSettings', () => {
     expect(r.toJSON()).toBeNull();
   });
 
-  it('reminder on (granted) saves weeklyOn with the suggested time', async () => {
-    const r = await render(makeDeps());
-    const sw = r.root.findAllByType(Switch)[0];
+  it('first grant turns on the weekly reminder', async () => {
+    const deps = makeDeps({ getPermission: jest.fn().mockResolvedValue('undetermined') });
+    const r = await render(deps);
     await act(async () => {
-      sw.props.onValueChange(true);
+      r.root.findAllByType(Switch)[0].props.onValueChange(true);
     });
+    expect(deps.requestPermission).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledTimes(1);
-    expect(stored.weeklyOn).toBe(true);
     expect(stored.notificationsOn).toBe(true);
+    expect(stored.weeklyOn).toBe(true);
     expect(stored.reminderTimes).toHaveLength(1);
+    expect(stored.checkInOptOut).toBe(false);
   });
 
-  it('undetermined: requests permission first; denied keeps it off and shows the row', async () => {
+  it('denied at the prompt saves nothing and shows no modal', async () => {
     const deps = makeDeps({
       getPermission: jest.fn().mockResolvedValue('undetermined'),
       requestPermission: jest.fn().mockResolvedValue('denied'),
@@ -92,38 +101,100 @@ describe('NotificationSettings', () => {
     await act(async () => {
       r.root.findAllByType(Switch)[0].props.onValueChange(true);
     });
-    expect(deps.requestPermission).toHaveBeenCalledTimes(1);
     expect(update).not.toHaveBeenCalled();
-    expect(texts(r.root)).toContain('Turn on in iOS Settings');
+    expect(blockedVisible(r.root)).toBe(false);
   });
 
-  it('undetermined then granted applies the change', async () => {
-    const deps = makeDeps({ getPermission: jest.fn().mockResolvedValue('undetermined') });
-    const r = await render(deps);
+  it('blocked permission opens the modal', async () => {
+    const r = await render(makeDeps({ getPermission: jest.fn().mockResolvedValue('denied') }));
+    await act(async () => {
+      r.root.findAllByType(Switch)[0].props.onValueChange(true);
+    });
+    expect(blockedVisible(r.root)).toBe(true);
+    expect(update).not.toHaveBeenCalled();
+    await act(async () => {
+      r.root.findAllByType(NotificationsBlockedModal)[0].props.onClose();
+    });
+    expect(blockedVisible(r.root)).toBe(false);
+  });
+
+  it('reads off when permission is denied', async () => {
+    stored = { ...stored, notificationsOn: true, weeklyOn: true };
+    const r = await render(makeDeps({ getPermission: jest.fn().mockResolvedValue('denied') }));
+    const switches = r.root.findAllByType(Switch);
+    expect(switches).toHaveLength(1);
+    expect(switches[0].props.value).toBe(false);
+    expect(texts(r.root)).not.toContain('Turn on in iOS Settings');
+    expect(stored.weeklyOn).toBe(true);
+  });
+
+  it('granted master on clears the opt-out and keeps weekly off', async () => {
+    stored = { ...stored, notificationsOn: false, weeklyOn: false, checkInOptOut: true };
+    const r = await render(makeDeps());
+    await act(async () => {
+      r.root.findAllByType(Switch)[0].props.onValueChange(true);
+    });
+    expect(stored.notificationsOn).toBe(true);
+    expect(stored.checkInOptOut).toBe(false);
+    expect(stored.weeklyOn).toBe(false);
+  });
+
+  it('master off keeps the days', async () => {
+    const times = [
+      { weekday: 6, hour: 18, minute: 0 },
+      { weekday: 7, hour: 18, minute: 0 },
+    ];
+    stored = { ...stored, notificationsOn: true, weeklyOn: true, reminderTimes: times };
+    const r = await render(makeDeps());
+    await act(async () => {
+      r.root.findAllByType(Switch)[0].props.onValueChange(false);
+    });
+    expect(stored.notificationsOn).toBe(false);
+    expect(stored.weeklyOn).toBe(true);
+    expect(stored.reminderTimes).toEqual(times);
+  });
+
+  it('weekly switch on fills an empty list; off keeps the days', async () => {
+    stored = { ...stored, notificationsOn: true };
+    const r = await render(makeDeps());
     await act(async () => {
       r.root.findAllByType(Switch)[1].props.onValueChange(true);
     });
-    expect(deps.requestPermission).toHaveBeenCalled();
-    expect(stored.checkInOptOut).toBe(false);
-    expect(stored.notificationsOn).toBe(true);
+    expect(stored.weeklyOn).toBe(true);
+    expect(stored.reminderTimes).toHaveLength(1);
+    await act(async () => {
+      r.root.findAllByType(Switch)[1].props.onValueChange(false);
+    });
+    expect(stored.weeklyOn).toBe(false);
+    expect(stored.reminderTimes).toHaveLength(1);
   });
 
-  it('denied: switches off and disabled, stored values kept, row opens iOS settings', async () => {
-    stored = { ...stored, notificationsOn: true, weeklyOn: true, checkInOptOut: false };
-    const open = jest.fn().mockResolvedValue(undefined);
-    (Linking as any).openSettings = open; // react-native-web has no openSettings
-    const r = await render(makeDeps({ getPermission: jest.fn().mockResolvedValue('denied') }));
-    const switches = r.root.findAllByType(Switch);
-    switches.forEach((s) => {
-      expect(s.props.value).toBe(false);
-      expect(s.props.disabled).toBe(true);
-    });
-    expect(stored.weeklyOn).toBe(true);
-    const row = r.root
-      .findAllByType(TouchableOpacity)
-      .find((t) => t.findAllByType(Text).some((x) => x.props.children === 'Turn on in iOS Settings'))!;
-    act(() => row.props.onPress());
-    expect(open).toHaveBeenCalled();
+  it('caption shows when the check-in is not opted out', async () => {
+    stored = { ...stored, notificationsOn: true, weeklyOn: false, checkInOptOut: false };
+    let r = await render(makeDeps());
+    expect(texts(r.root)).toContain(CAPTION);
+    stored = { ...stored, checkInOptOut: true };
+    r = await render(makeDeps());
+    expect(texts(r.root)).not.toContain(CAPTION);
+    stored = {
+      ...stored,
+      weeklyOn: true,
+      checkInOptOut: false,
+      reminderTimes: [
+        { weekday: 6, hour: 18, minute: 0 },
+        { weekday: 7, hour: 18, minute: 0 },
+      ],
+    };
+    r = await render(makeDeps());
+    expect(texts(r.root)).not.toContain(CAPTION);
+    expect(texts(r.root)).toContain('Fri, Sat · 6:00 PM');
+  });
+
+  it('master off hides the weekly rows', async () => {
+    stored = { ...stored, notificationsOn: false, weeklyOn: true };
+    const r = await render(makeDeps());
+    expect(r.root.findAllByType(Switch)).toHaveLength(1);
+    expect(texts(r.root)).not.toContain(CAPTION);
   });
 
   it('changing the time saves it through updateReminderState', async () => {
@@ -132,7 +203,7 @@ describe('NotificationSettings', () => {
     expect(texts(r.root)).toContain('Fridays at 6:00 PM');
     const row = r.root
       .findAllByType(TouchableOpacity)
-      .find((t) => t.findAllByType(Text).some((x) => x.props.children === 'Day and time'))!;
+      .find((t) => t.findAllByType(Text).some((x) => x.props.children === 'Days and time'))!;
     act(() => row.props.onPress());
     const later = r.root.findAll((n) => n.props.accessibilityLabel === 'Later hour' && !!n.props.onPress)[0];
     await act(async () => {
@@ -147,7 +218,7 @@ describe('NotificationSettings', () => {
     const r = await render(makeDeps());
     const row = r.root
       .findAllByType(TouchableOpacity)
-      .find((t) => t.findAllByType(Text).some((x) => x.props.children === 'Day and time'))!;
+      .find((t) => t.findAllByType(Text).some((x) => x.props.children === 'Days and time'))!;
     act(() => row.props.onPress());
     // Saves land late; storage still holds the old time until they do.
     const releases: Array<() => void> = [];
