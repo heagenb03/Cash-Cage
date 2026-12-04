@@ -1,17 +1,9 @@
 import { recordFirstCompletion } from '@/services/reminderCompletion';
-import { loadReminderState, saveReminderState } from '@/services/reminderPrefs';
-import { refreshReminders } from '@/hooks/useReminderSync';
+import { updateReminderState } from '@/hooks/useReminderSync';
 
-jest.mock('@/services/reminderPrefs', () => ({
-  ...jest.requireActual('@/services/reminderPrefs'),
-  loadReminderState: jest.fn(),
-  saveReminderState: jest.fn(),
-}));
-jest.mock('@/hooks/useReminderSync', () => ({ refreshReminders: jest.fn() }));
+jest.mock('@/hooks/useReminderSync', () => ({ updateReminderState: jest.fn() }));
 
-const load = loadReminderState as jest.Mock;
-const save = saveReminderState as jest.Mock;
-const refresh = refreshReminders as jest.Mock;
+const update = updateReminderState as jest.Mock;
 
 const base = {
   reminderOn: false,
@@ -27,41 +19,26 @@ const base = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  load.mockResolvedValue({ ...base });
-  save.mockResolvedValue(undefined);
-  refresh.mockResolvedValue(undefined);
+  update.mockResolvedValue(true);
 });
 
 describe('recordFirstCompletion', () => {
-  it('on iOS saves askPending + lastCompletionAt, then refreshes', async () => {
-    const order: string[] = [];
-    save.mockImplementation(async () => {
-      order.push('save');
-    });
-    refresh.mockImplementation(async () => {
-      order.push('refresh');
-    });
+  it('on iOS applies the first completion through the serialized update', async () => {
     await recordFirstCompletion('u1', [], 'ios', () => 1234);
-    expect(save).toHaveBeenCalledWith(
-      'u1',
-      expect.objectContaining({ askPending: true, lastCompletionAt: 1234 }),
-    );
-    expect(refresh).toHaveBeenCalledWith('u1', []);
-    expect(order).toEqual(['save', 'refresh']);
+    expect(update).toHaveBeenCalledWith('u1', [], expect.any(Function));
+    const transform = update.mock.calls[0][2];
+    expect(transform({ ...base })).toMatchObject({ askPending: true, lastCompletionAt: 1234 });
   });
 
   it('does nothing on android', async () => {
     await recordFirstCompletion('u1', [], 'android', () => 1);
-    expect(load).not.toHaveBeenCalled();
-    expect(save).not.toHaveBeenCalled();
-    expect(refresh).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 
-  it('never throws on a storage error', async () => {
+  it('never throws if the update rejects', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    load.mockRejectedValue(new Error('disk'));
+    update.mockRejectedValue(new Error('disk'));
     await expect(recordFirstCompletion('u1', [], 'ios', () => 1)).resolves.toBeUndefined();
-    expect(refresh).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 });

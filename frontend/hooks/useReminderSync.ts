@@ -2,7 +2,11 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
 import type { AppStateLike } from '@/hooks/useReviewOnOpen';
-import { loadReminderState, saveReminderState } from '@/services/reminderPrefs';
+import {
+  loadReminderState,
+  saveReminderState,
+  type ReminderState,
+} from '@/services/reminderPrefs';
 import {
   cancelAllReminders,
   rebuildReminders,
@@ -51,28 +55,56 @@ export function refreshReminders(
   games: Game[],
   opts: RefreshOptions = {},
 ): Promise<void> {
-  return enqueue(() => refreshNow(uid, games, opts));
+  return enqueue(async () => {
+    await refreshNow(uid, games, opts);
+  });
 }
 
-async function refreshNow(uid: string, games: Game[], opts: RefreshOptions): Promise<void> {
+/**
+ * Load -> transform -> save -> reschedule as ONE chained task, so no other refresh can interleave
+ * between the read and the write. Every read-modify-write of reminder state must go through here.
+ * Never throws; resolves true when the transformed state was saved (a later rebuild failure still
+ * counts as saved), false when it was skipped (isCurrent) or the load/save failed.
+ */
+export function updateReminderState(
+  uid: string,
+  games: Game[],
+  transform: (s: ReminderState) => ReminderState,
+  opts: RefreshOptions = {},
+): Promise<boolean> {
+  let saved = false;
+  return enqueue(async () => {
+    saved = await refreshNow(uid, games, opts, transform);
+  }).then(() => saved);
+}
+
+async function refreshNow(
+  uid: string,
+  games: Game[],
+  opts: RefreshOptions,
+  transform?: (s: ReminderState) => ReminderState,
+): Promise<boolean> {
+  let saved = false;
   try {
-    if (opts.isCurrent && !opts.isCurrent()) return;
+    if (opts.isCurrent && !opts.isCurrent()) return false;
     const loaded = await loadReminderState(uid);
-    const fill = loaded.lastCompletionAt === null ? latestCompletionMs(games) : null;
+    const base = transform ? transform(loaded) : loaded;
+    const fill = base.lastCompletionAt === null ? latestCompletionMs(games) : null;
     const state = {
-      ...loaded,
-      lastCompletionAt: fill ?? loaded.lastCompletionAt,
-      variant: loaded.variant + 1,
+      ...base,
+      lastCompletionAt: fill ?? base.lastCompletionAt,
+      variant: base.variant + 1,
     };
-    if (opts.isCurrent && !opts.isCurrent()) return;
+    if (opts.isCurrent && !opts.isCurrent()) return false;
     await saveReminderState(uid, state);
+    saved = true;
     let savedPlayerCount = 0;
     try {
       savedPlayerCount = (await getSavedPlayers(uid)).length;
     } catch {
       savedPlayerCount = 0;
     }
-    if (opts.isCurrent && !opts.isCurrent()) return;
+    if (opts.isCurrent && !opts.isCurrent()) return saved;
     await rebuildReminders(
       { uid, state, savedPlayerCount, now: opts.now ?? Date.now() },
       opts.deps,
@@ -80,6 +112,7 @@ async function refreshNow(uid: string, games: Game[], opts: RefreshOptions): Pro
   } catch (e) {
     console.warn('[reminders] refresh failed', e);
   }
+  return saved;
 }
 
 /**

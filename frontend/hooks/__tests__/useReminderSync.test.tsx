@@ -16,7 +16,7 @@ jest.mock('@/services/savedPlayersService', () => ({
   getSavedPlayers: jest.fn(() => Promise.resolve([{}, {}, {}])),
 }));
 
-import { refreshReminders, useReminderSync } from '@/hooks/useReminderSync';
+import { refreshReminders, updateReminderState, useReminderSync } from '@/hooks/useReminderSync';
 import type { AppStateLike } from '@/hooks/useReviewOnOpen';
 import { loadReminderState, saveReminderState } from '@/services/reminderPrefs';
 import { cancelAllReminders, rebuildReminders } from '@/services/reminderScheduler';
@@ -241,5 +241,46 @@ describe('useReminderSync', () => {
     expect(mockLoad).toHaveBeenCalled();
     expect(mockSave).not.toHaveBeenCalled();
     expect(mockRebuild).not.toHaveBeenCalled();
+  });
+
+  it('updateReminderState and a concurrent refresh never interleave', async () => {
+    // Store emulates AsyncStorage; the first load is slow so an interleaved refresh would read S0.
+    let stored: any = { ...baseState };
+    let releaseFirstLoad!: () => void;
+    let first = true;
+    mockLoad.mockImplementation(async () => {
+      const snapshot = { ...stored };
+      if (first) {
+        first = false;
+        await new Promise<void>((r) => (releaseFirstLoad = r));
+      }
+      return snapshot;
+    });
+    mockSave.mockImplementation(async (_uid: string, s: any) => {
+      stored = { ...s };
+    });
+    const refreshFirst = refreshReminders('A', []);
+    const update = updateReminderState('A', [], (s) => ({ ...s, askPending: true, lastCompletionAt: 99 }));
+    const refreshLast = refreshReminders('A', []);
+    await flush();
+    releaseFirstLoad();
+    let saved = false;
+    await act(async () => {
+      await refreshFirst;
+      saved = await update;
+      await refreshLast;
+    });
+    expect(saved).toBe(true);
+    expect(stored.askPending).toBe(true);
+    expect(stored.lastCompletionAt).toBe(99);
+    expect(stored.variant).toBe(3);
+  });
+
+  it('updateReminderState resolves false when the save fails, and does not throw', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockLoad.mockResolvedValue({ ...baseState });
+    mockSave.mockRejectedValueOnce(new Error('disk'));
+    await expect(updateReminderState('A', [], (s) => s)).resolves.toBe(false);
+    warn.mockRestore();
   });
 });

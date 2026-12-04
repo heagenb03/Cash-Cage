@@ -1,11 +1,7 @@
 import { Platform } from 'react-native';
 
-import { refreshReminders } from '@/hooks/useReminderSync';
-import {
-  applyFirstCompletion,
-  loadReminderState,
-  saveReminderState,
-} from '@/services/reminderPrefs';
+import { updateReminderState } from '@/hooks/useReminderSync';
+import { applyFirstCompletion } from '@/services/reminderPrefs';
 import type { Game } from '@/types/game';
 
 /**
@@ -20,9 +16,7 @@ export async function recordFirstCompletion(
 ): Promise<void> {
   if (platformOS !== 'ios') return;
   try {
-    const state = await loadReminderState(uid);
-    await saveReminderState(uid, applyFirstCompletion(state, now()));
-    await refreshReminders(uid, games);
+    await updateReminderState(uid, games, (s) => applyFirstCompletion(s, now()));
   } catch (e) {
     console.warn('[reminders] recording completion failed', e);
   }

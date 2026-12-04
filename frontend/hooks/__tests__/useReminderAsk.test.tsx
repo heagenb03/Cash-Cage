@@ -9,11 +9,20 @@ jest.mock('@/services/reminderPrefs', () => ({
   saveReminderState: jest.fn(),
 }));
 jest.mock('@/hooks/useReminderSync', () => ({
-  refreshReminders: jest.fn(() => Promise.resolve()),
+  // Mirrors the real contract: load -> transform -> save, resolving false when storage fails.
+  updateReminderState: jest.fn(async (uid: string, _games: unknown, transform: any) => {
+    const prefs = require('@/services/reminderPrefs');
+    try {
+      await prefs.saveReminderState(uid, transform(await prefs.loadReminderState(uid)));
+      return true;
+    } catch {
+      return false;
+    }
+  }),
 }));
 
 import { useReminderAsk } from '@/hooks/useReminderAsk';
-import { refreshReminders } from '@/hooks/useReminderSync';
+import { updateReminderState } from '@/hooks/useReminderSync';
 import {
   DEFAULT_REMINDER_STATE,
   loadReminderState,
@@ -25,7 +34,7 @@ import type { Game } from '@/types/game';
 
 const mockLoad = loadReminderState as jest.Mock;
 const mockSave = saveReminderState as jest.Mock;
-const mockRefresh = refreshReminders as jest.Mock;
+const mockUpdate = updateReminderState as jest.Mock;
 
 const T = { weekday: 6, hour: 18, minute: 0 };
 const pending: ReminderState = { ...DEFAULT_REMINDER_STATE, askPending: true };
@@ -80,7 +89,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   mockLoad.mockReset().mockResolvedValue(pending);
   mockSave.mockReset().mockResolvedValue(undefined);
-  mockRefresh.mockClear();
+  mockUpdate.mockClear();
 });
 afterEach(() => jest.useRealTimers());
 
@@ -157,7 +166,7 @@ describe('useReminderAsk', () => {
     expect(latest.visible).toBe(true);
   });
 
-  it('accept granted: reminder on, nudge on, offer closed, then refresh', async () => {
+  it('accept granted: reminder on, nudge on, offer closed, through the serialized update', async () => {
     await mount(base());
     await advance(500);
     await act(async () => {
@@ -174,7 +183,7 @@ describe('useReminderAsk', () => {
     });
     expect(latest.visible).toBe(false);
     expect(latest.blocking).toBe(false);
-    expect(mockRefresh).toHaveBeenCalledWith('u1', [], expect.objectContaining({ deps: expect.anything() }));
+    expect(mockUpdate).toHaveBeenCalledWith('u1', [], expect.any(Function), expect.objectContaining({ deps: expect.anything() }));
   });
 
   it('accept denied: offer closed, reminders stay off', async () => {

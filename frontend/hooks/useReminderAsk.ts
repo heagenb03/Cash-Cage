@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { refreshReminders } from '@/hooks/useReminderSync';
+import { updateReminderState } from '@/hooks/useReminderSync';
 import {
   applyOfferResult,
   loadReminderState,
-  saveReminderState,
   shouldShowAsk,
 } from '@/services/reminderPrefs';
 import { defaultNotifDeps, type NotifDeps } from '@/services/reminderScheduler';
@@ -103,9 +102,12 @@ export function useReminderAsk(params: {
       const forUid = uidRef.current;
       if (!forUid) return false;
       try {
-        const s = await loadReminderState(forUid);
-        await saveReminderState(forUid, applyOfferResult(s, result, t));
-        return true;
+        return await updateReminderState(
+          forUid,
+          gamesRef.current,
+          (s) => applyOfferResult(s, result, t),
+          { deps: depsRef.current },
+        );
       } catch (e) {
         console.warn('[reminders] saving the ask result failed', e);
         return false;
@@ -118,7 +120,6 @@ export function useReminderAsk(params: {
     async (t: ReminderTime) => {
       if (busyRef.current) return;
       busyRef.current = true;
-      const forUid = uidRef.current;
       try {
         let result: 'accepted' | 'iosDenied';
         try {
@@ -134,7 +135,6 @@ export function useReminderAsk(params: {
         setVisible(false);
         busyRef.current = false;
       }
-      if (forUid) void refreshReminders(forUid, gamesRef.current, { deps: depsRef.current });
     },
     [finish],
   );
