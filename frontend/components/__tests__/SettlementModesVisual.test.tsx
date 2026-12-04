@@ -17,15 +17,19 @@ jest.mock('react-native-svg', () => {
   };
 });
 
-import SettlementModesVisual from '@/components/SettlementModesVisual';
+import SettlementModesVisual, { diagramSize } from '@/components/SettlementModesVisual';
 
 const LABEL =
   'Diagram: in Direct, losers pay winners directly. In Banker, everyone pays or is paid by the banker.';
 
-function render() {
+function render(width = 303) {
   let r!: TestRenderer.ReactTestRenderer;
   act(() => {
     r = TestRenderer.create(<SettlementModesVisual />);
+  });
+  const measure = r.root.findAll((n) => typeof n.props.onLayout === 'function')[0];
+  act(() => {
+    measure.props.onLayout({ nativeEvent: { layout: { width, height: 0, x: 0, y: 0 } } });
   });
   return r.root;
 }
@@ -59,5 +63,39 @@ describe('SettlementModesVisual', () => {
     );
     expect(text).toContain('Direct');
     expect(text).toContain('Banker');
+  });
+});
+
+describe('diagramSize', () => {
+  it('below the cap uses the full width and the viewBox ratio', () => {
+    expect(diagramSize(303)).toEqual({ width: 303, height: (303 * 88) / 300 });
+  });
+
+  it('above the cap clamps width and height together (tablet)', () => {
+    expect(diagramSize(990)).toEqual({ width: 360, height: 105.6 });
+  });
+
+  it('is empty before the first measure', () => {
+    expect(diagramSize(0)).toEqual({ width: 0, height: 0 });
+  });
+});
+
+describe('SettlementModesVisual sizing', () => {
+  it('sizes each drawing box to the capped width on a tablet', () => {
+    const root = render(990);
+    const svgs = root.findAllByType('Svg' as any);
+    expect(svgs).toHaveLength(2);
+    for (const s of svgs) {
+      expect(s.props.width).toBe(360);
+      expect(s.props.height).toBeCloseTo(105.6);
+    }
+  });
+
+  it('draws nothing until measured', () => {
+    let r!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(<SettlementModesVisual />);
+    });
+    expect(r.root.findAllByType('Svg' as any)).toHaveLength(0);
   });
 });

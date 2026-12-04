@@ -1,5 +1,5 @@
-import React from 'react';
-import { StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { LayoutChangeEvent, StyleSheet } from 'react-native';
 import Svg, { Line, Polygon, Rect, Text as SvgText } from 'react-native-svg';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
@@ -22,6 +22,18 @@ const BANKER_W = 72;
 const BANKER_H = 30;
 const BANKER_X = (VB_W - BANKER_W) / 2;
 const GAP = 4;
+const MAX_DRAW_W = 360;
+
+export interface DiagramSize {
+  width: number;
+  height: number;
+}
+
+/** Drawing box for a row `available` wide: width capped, height follows the viewBox ratio. */
+export function diagramSize(available: number): DiagramSize {
+  const width = Math.max(0, Math.min(available, MAX_DRAW_W));
+  return { width, height: (width * VB_H) / VB_W };
+}
 
 const ACCESSIBILITY_LABEL =
   'Diagram: in Direct, losers pay winners directly. In Banker, everyone pays or is paid by the banker.';
@@ -96,15 +108,25 @@ function Arrow({ x1, y1, x2, y2 }: ArrowProps) {
   );
 }
 
-function Panel({ caption, children }: { caption: string; children: React.ReactNode }) {
+function Panel({
+  caption,
+  size,
+  children,
+}: {
+  caption: string;
+  size: DiagramSize;
+  children: React.ReactNode;
+}) {
   return (
     <View style={styles.panel}>
       <Text style={styles.caption}>{caption}</Text>
-      <View style={styles.diagram}>
-        <Svg width="100%" height="100%" viewBox={`0 0 ${VB_W} ${VB_H}`}>
-          {children}
-        </Svg>
-      </View>
+      {size.width > 0 && (
+        <View style={[styles.diagram, size]}>
+          <Svg width={size.width} height={size.height} viewBox={`0 0 ${VB_W} ${VB_H}`}>
+            {children}
+          </Svg>
+        </View>
+      )}
     </View>
   );
 }
@@ -114,6 +136,10 @@ const RIGHT_EDGE = RIGHT_X - GAP;
 
 /** Static diagram: the same four-player table settled Direct, then through a Banker. */
 export default function SettlementModesVisual() {
+  const [available, setAvailable] = useState(0);
+  const size = diagramSize(available);
+  const onLayout = (e: LayoutChangeEvent) => setAvailable(e.nativeEvent.layout.width);
+
   return (
     <View
       style={styles.wrap}
@@ -121,7 +147,8 @@ export default function SettlementModesVisual() {
       accessibilityRole="image"
       accessibilityLabel={ACCESSIBILITY_LABEL}
     >
-      <Panel caption="Direct">
+      <View style={styles.measure} onLayout={onLayout} />
+      <Panel caption="Direct" size={size}>
         <Node x={LEFT_X} cy={ROW_TOP_Y} name="Riley" />
         <Node x={LEFT_X} cy={ROW_BOTTOM_Y} name="Casey" />
         <Node x={RIGHT_X} cy={ROW_TOP_Y} name="Alex" />
@@ -132,7 +159,7 @@ export default function SettlementModesVisual() {
 
       <View style={styles.divider} />
 
-      <Panel caption="Banker">
+      <Panel caption="Banker" size={size}>
         <Node x={LEFT_X} cy={ROW_TOP_Y} name="Riley" />
         <Node x={LEFT_X} cy={ROW_BOTTOM_Y} name="Casey" />
         <Node x={RIGHT_X} cy={ROW_TOP_Y} name="Alex" />
@@ -159,6 +186,12 @@ const styles = StyleSheet.create({
   panel: {
     backgroundColor: 'transparent',
   },
+  // Zero-height strip spanning the content width, only there to be measured.
+  measure: {
+    height: 0,
+    width: '100%',
+    backgroundColor: 'transparent',
+  },
   // ~#A3A3A3 once blended: about 6.9:1 on #1A1A1A, higher on the #0A0A0A panel.
   caption: {
     fontSize: 12,
@@ -166,13 +199,10 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     backgroundColor: 'transparent',
   },
-  // Capped and centred so a tablet does not stretch the arrows; the aspect
-  // ratio keeps the viewBox undistorted at any width.
+  // Explicit width/height come from diagramSize (capped, viewBox ratio), so the
+  // panel is exactly as tall as the drawing; centred when the cap applies.
   diagram: {
-    width: '100%',
-    maxWidth: 360,
     alignSelf: 'center',
-    aspectRatio: VB_W / VB_H,
     backgroundColor: 'transparent',
   },
   divider: {
