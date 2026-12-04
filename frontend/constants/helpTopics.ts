@@ -1,3 +1,5 @@
+import { FREE_SAVED_CAP, PRO_SAVED_CAP } from '@/services/savedPlayersService';
+
 export type HelpTopicId =
   | 'settlement-modes'
   | 'rounding'
@@ -33,7 +35,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     paragraphs: [
       'Cash Cage can settle any game in two ways.',
       'Direct: the app works out the fewest payments it can find between the playing players, where winners get paid directly by the losers. The summary shows exactly who owes who, and how much. On big games it returns the best arrangement it found within a few seconds rather than proving no shorter one exists.',
-      'Banker: one player, playing or not, is a designated banker handeling all cash. The summary will showcase who the banker needs to pay, how much, and linked to their preferred payment method just like in a real table. Note it does takes the assumption that the banker has recieved all buy-ins previously to the game ending.',
+      "Banker: one person, playing or not, is the designated banker and handles all the cash. The summary shows who the banker needs to pay and how much, linked to each player's preferred payment method, just like at a real table. It assumes the banker has received all buy-ins before the game ends.",
     ],
   },
   {
@@ -42,7 +44,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     icon: 'cash-outline',
     paragraphs: [
       'Rounding configures each payment to a friendly desired amount so nobody is stuck making change.',
-      'So A $5 unit rounds every payment to the nearest $5 while "Exact" keeps payments down to the cent. This is managed by the app to still ensure the total owed and total paid are equal, even if some individual payments are rounded up or down.',
+      'A $5 unit rounds every payment to the nearest $5, while "Exact" keeps payments down to the cent. The app still makes sure the total owed and the total paid are equal, even when individual payments are rounded up or down.',
     ],
   },
   {
@@ -61,7 +63,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     icon: 'people-outline',
     paragraphs: [
       'Players you add and their payment information are remembered, so you can reuse them in future games without retyping names.',
-      'These players can be saved during an active game, or added/deleted directly in the settings. Free accounts remember up to 15 players, and Pro remembers up to 200.',
+      `These players can be saved during an active game, or added/deleted directly in the settings. Free accounts remember up to ${FREE_SAVED_CAP} players, and Pro remembers up to ${PRO_SAVED_CAP}.`,
     ],
   },
   {
@@ -82,6 +84,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     paragraphs: [
       'Once a game is settled, tap Share to send the results to see who pays who, and how much in any group chat.',
       'If players saved a preferred payment method (like Venmo or PayPal), Cash Cage includes their handle in that message.',
+      "The message includes a link to the full results. Players open it in Cash Cage to see the balances and who pays who; they need the app and an account. It's read-only.",
     ],
   },
   {
@@ -89,7 +92,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: 'Why these payments?',
     icon: 'git-compare-outline',
     paragraphs: [
-      'These payments come from the Direct or Player-to-Player settlement mode.', 
+      'These payments come from the Direct or Player-to-Player settlement mode.',
       'Cash Cage minimized the number of transfers so the group settles in as few payments as possible.',
       'Each player card shows exactly who and how much they need to get paid by.'
     ],
@@ -99,8 +102,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: 'Why these payments?',
     icon: 'person-outline',
     paragraphs: [
-      'These payments run through the designated banker via the Banker settlmenet mode',
-      'Eacgh player card shows exactly how much they cashed-out with and an easy pay button to send their payment to their preferred payment method.',
+      'These payments run through the designated banker, using the Banker settlement mode.',
+      'Each player card shows how much they cashed out with, and a Pay button that sends the payment to their preferred payment method.',
     ],
   },
   {

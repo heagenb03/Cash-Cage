@@ -1,3 +1,6 @@
+// Keeps the real service (and Firebase) out of the top-level import.
+jest.mock('@/services/savedPlayersService', () => ({ FREE_SAVED_CAP: 15, PRO_SAVED_CAP: 200 }));
+
 import {
   HELP_TOPICS,
   ACTIVE_GAME_TOPIC_IDS,
@@ -5,6 +8,7 @@ import {
   topicVisual,
   getSummaryTopicIds,
   getTopicsByIds,
+  HelpTopic,
   HelpTopicId,
 } from '../helpTopics';
 
@@ -89,5 +93,29 @@ describe('helpTopics', () => {
     const rounding = HELP_TOPICS.find((t) => t.id === 'rounding')!;
     expect(topicVisual(rounding, 'guide')).toBeUndefined();
     expect(topicVisual(rounding, 'sheet')).toBeUndefined();
+  });
+
+  it('no known typos remain in any topic', () => {
+    const text = HELP_TOPICS.flatMap((t) => [t.title, ...t.paragraphs]).join(' ');
+    ['handeling', 'recieved', 'settlmenet', 'Eacgh', 'So A $5', 'does takes'].forEach((typo) =>
+      expect(text).not.toContain(typo),
+    );
+  });
+
+  it('saved-player caps come from the constants', () => {
+    // Fake values, so a hardcoded 15 / 200 fails this test.
+    jest.isolateModules(() => {
+      jest.resetModules();
+      jest.doMock('@/services/savedPlayersService', () => ({ FREE_SAVED_CAP: 7, PRO_SAVED_CAP: 99 }));
+      const { HELP_TOPICS: topics } = require('../helpTopics');
+      const saved = topics.find((t: HelpTopic) => t.id === 'saved-players').paragraphs.join(' ');
+      expect(saved).toContain('up to 7 players');
+      expect(saved).toContain('up to 99');
+    });
+  });
+
+  it('sharing explains the results link', () => {
+    const sharing = HELP_TOPICS.find((t) => t.id === 'sharing')!.paragraphs.join(' ');
+    expect(sharing).toContain('link to the full results');
   });
 });
