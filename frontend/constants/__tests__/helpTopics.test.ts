@@ -129,6 +129,9 @@ describe('approved wording (2026-12-04)', () => {
       'Once a game is settled, tap Share to send the results to any group chat, so everyone sees who pays who and how much.',
     );
     expect(para('summary-why-direct')).toContain('These payments come from the Direct settlement mode.');
+    expect(para('summary-why-direct')).toContain(
+      'Each card shows a player who gets paid, who pays them, and exactly how much.',
+    );
     expect(para('imbalance-tolerance')).toContain(
       "Imbalance tolerance sets how far a game's books can be off before Cash Cage warns you at game completion.",
     );

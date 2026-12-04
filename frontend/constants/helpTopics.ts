@@ -94,7 +94,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     paragraphs: [
       'These payments come from the Direct settlement mode.',
       'Cash Cage looked for the fewest payments it could find to settle the group.',
-      'Each player card shows exactly who and how much they need to get paid by.'
+      'Each card shows a player who gets paid, who pays them, and exactly how much.'
     ],
   },
   {
