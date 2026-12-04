@@ -56,21 +56,14 @@ describe('suggestReminderTime', () => {
   });
 
   describe('uses local time', () => {
-    const oldTz = process.env.TZ;
-    // UTC-11: Saturday 23:30 local is already Sunday 10:30 in UTC, so a getUTCDay bug shows.
-    beforeAll(() => {
-      process.env.TZ = 'Pacific/Pago_Pago';
-    });
-    afterAll(() => {
-      if (oldTz === undefined) delete process.env.TZ;
-      else process.env.TZ = oldTz;
-    });
-
-    it('takes the weekday in the machine zone, not UTC', () => {
-      const d = new Date(2026, 10, 7, 23, 30);
-      expect(d.getDay()).toBe(6); // Saturday locally
-      expect(d.getUTCDay()).toBe(0); // Sunday in UTC
-      expect(suggestReminderTime([game(d)]).weekday).toBe(7);
+    // Node fixes its zone at startup, so the test adapts to the machine zone. West of UTC a
+    // late-evening local time is already the next day in UTC; east of UTC an early-morning
+    // local time is still the previous day in UTC. At offset 0 local and UTC always agree.
+    const offset = new Date(2026, 10, 7, 12, 0).getTimezoneOffset();
+    (offset === 0 ? it.skip : it)('takes the weekday in the machine zone, not UTC', () => {
+      const d = offset > 0 ? new Date(2026, 10, 7, 23, 30) : new Date(2026, 10, 7, 0, 30);
+      expect(d.getDay()).not.toBe(d.getUTCDay());
+      expect(suggestReminderTime([game(d)]).weekday).toBe(d.getDay() + 1);
     });
   });
 });
