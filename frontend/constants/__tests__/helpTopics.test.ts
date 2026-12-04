@@ -1,7 +1,8 @@
 import {
   HELP_TOPICS,
   ACTIVE_GAME_TOPIC_IDS,
-  GUIDE_TOPIC_IDS,
+  GUIDE_SECTIONS,
+  topicVisual,
   getSummaryTopicIds,
   getTopicsByIds,
   HelpTopicId,
@@ -12,7 +13,7 @@ describe('helpTopics', () => {
     const known = new Set(HELP_TOPICS.map((t) => t.id));
     const all: HelpTopicId[] = [
       ...ACTIVE_GAME_TOPIC_IDS,
-      ...GUIDE_TOPIC_IDS,
+      ...GUIDE_SECTIONS.flatMap((s) => s.ids),
       ...getSummaryTopicIds('optimal'),
       ...getSummaryTopicIds('banker'),
     ];
@@ -41,5 +42,52 @@ describe('helpTopics', () => {
   it('the swipe topic carries the swipe visual marker', () => {
     const swipe = HELP_TOPICS.find((t) => t.id === 'swipe-actions');
     expect(swipe?.visual).toBe('swipe');
+  });
+
+  it('guide sections follow the game night, in order', () => {
+    expect(GUIDE_SECTIONS).toEqual([
+      { label: 'Before the game', ids: ['saved-players'] },
+      { label: 'During the game', ids: ['swipe-actions', 'imbalance-tolerance'] },
+      { label: 'Settling up', ids: ['settlement-modes', 'rounding', 'sharing'] },
+      { label: 'After the game', ids: ['your-stats', 'linking-past-games', 'exporting-games'] },
+    ]);
+  });
+
+  it('the guide leaves out the summary-only "why" topics', () => {
+    const ids = GUIDE_SECTIONS.flatMap((s) => s.ids);
+    expect(ids).not.toContain('summary-why-direct');
+    expect(ids).not.toContain('summary-why-banker');
+  });
+
+  it('active-game and summary sheets are unchanged', () => {
+    expect(ACTIVE_GAME_TOPIC_IDS).toEqual([
+      'settlement-modes', 'rounding', 'imbalance-tolerance', 'saved-players', 'swipe-actions',
+    ]);
+  });
+
+  it('every topic has a title, an icon and at least one paragraph', () => {
+    HELP_TOPICS.forEach((t) => {
+      expect(t.title.length).toBeGreaterThan(0);
+      expect(t.icon.length).toBeGreaterThan(0);
+      expect(t.paragraphs.length).toBeGreaterThan(0);
+    });
+  });
+
+  it('the swipe visual shows in the guide and in sheets', () => {
+    const swipe = HELP_TOPICS.find((t) => t.id === 'swipe-actions')!;
+    expect(topicVisual(swipe, 'guide')).toBe('swipe');
+    expect(topicVisual(swipe, 'sheet')).toBe('swipe');
+  });
+
+  it('the Direct vs Banker diagram shows in the guide only', () => {
+    const modes = HELP_TOPICS.find((t) => t.id === 'settlement-modes')!;
+    expect(topicVisual(modes, 'guide')).toBe('modes');
+    expect(topicVisual(modes, 'sheet')).toBeUndefined();
+  });
+
+  it('a topic without a visual has none in either context', () => {
+    const rounding = HELP_TOPICS.find((t) => t.id === 'rounding')!;
+    expect(topicVisual(rounding, 'guide')).toBeUndefined();
+    expect(topicVisual(rounding, 'sheet')).toBeUndefined();
   });
 });

@@ -5,13 +5,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
 import HelpTopicRow from '@/components/HelpTopicRow';
-import { GUIDE_TOPIC_IDS, getTopicsByIds } from '@/constants/helpTopics';
+import { GUIDE_SECTIONS, getTopicsByIds } from '@/constants/helpTopics';
 import Colors from '@/constants/Colors';
 
 export default function HowItWorksScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const topics = getTopicsByIds(GUIDE_TOPIC_IDS);
+  const topics = getTopicsByIds(GUIDE_SECTIONS.flatMap((s) => s.ids));
 
   return (
     <View style={styles.container}>

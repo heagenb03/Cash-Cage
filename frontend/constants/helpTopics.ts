@@ -6,7 +6,10 @@ export type HelpTopicId =
   | 'swipe-actions'
   | 'sharing'
   | 'summary-why-direct'
-  | 'summary-why-banker';
+  | 'summary-why-banker'
+  | 'your-stats'
+  | 'linking-past-games'
+  | 'exporting-games';
 
 export interface HelpTopic {
   /** Stable id used for subset selection. */
@@ -17,8 +20,8 @@ export interface HelpTopic {
   icon: string;
   /** Body copy, one string per paragraph. */
   paragraphs: string[];
-  /** Marks the one topic that renders a static visual instead of plain paragraphs alone. */
-  visual?: 'swipe';
+  /** Static visual rendered with the topic; see topicVisual for where each one shows. */
+  visual?: 'swipe' | 'modes';
 }
 
 export const HELP_TOPICS: HelpTopic[] = [
@@ -26,6 +29,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'settlement-modes',
     title: 'Direct vs Banker settlement',
     icon: 'git-compare-outline',
+    visual: 'modes',
     paragraphs: [
       'Cash Cage can settle any game in two ways.',
       'Direct: the app works out the fewest payments it can find between the playing players, where winners get paid directly by the losers. The summary shows exactly who owes who, and how much. On big games it returns the best arrangement it found within a few seconds rather than proving no shorter one exists.',
@@ -99,6 +103,35 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Eacgh player card shows exactly how much they cashed-out with and an easy pay button to send their payment to their preferred payment method.',
     ],
   },
+  {
+    id: 'your-stats',
+    title: 'Your stats',
+    icon: 'stats-chart-outline',
+    paragraphs: [
+      'Your Account tab tracks every completed game: the pot of each game, your average table, average buy-in and games per month, table records, and a leaderboard of your saved players.',
+      "Tap a player's name to see their own stats: net over time, win rate, streaks and game history.",
+      `Free accounts see the pot chart, the host tiles, the leaderboard, each player's win rate, streak and average night, and the biggest night, worst night and "up the most" records. The rest is Pro.`,
+      "Games played in a currency other than your account's aren't counted.",
+    ],
+  },
+  {
+    id: 'linking-past-games',
+    title: 'Linking past games',
+    icon: 'link-outline',
+    paragraphs: [
+      "Stats count a player's games once they're linked to a saved player. If you saved a player after already playing with them, their earlier games aren't linked yet.",
+      'Tap "Link past games" on their card in Saved players or in their stats, and pick the games that are theirs. Games are matched by name, and you choose which to link. You can undo right after.',
+    ],
+  },
+  {
+    id: 'exporting-games',
+    title: 'Exporting your games',
+    icon: 'download-outline',
+    paragraphs: [
+      'Pro accounts can export every completed game as a spreadsheet file (CSV) from Settings → Export Games.',
+      'Each row is one player in one game: date, game, currency, player, saved player, buy-ins, cash-outs and net.',
+    ],
+  },
 ];
 
 /** Topics shown in the active-game (?) sheet. */
@@ -110,14 +143,28 @@ export const ACTIVE_GAME_TOPIC_IDS: HelpTopicId[] = [
   'swipe-actions',
 ];
 
-/** Topics shown in the full Guide, in display order. */
-export const GUIDE_TOPIC_IDS: HelpTopicId[] = [
-  'settlement-modes',
-  'rounding',
-  'imbalance-tolerance',
-  'saved-players',
-  'swipe-actions',
-  'sharing',
+export type HelpContext = 'guide' | 'sheet';
+
+/** The visual a topic shows in a context: the modes diagram is guide-only. */
+export function topicVisual(
+  topic: HelpTopic,
+  context: HelpContext,
+): 'swipe' | 'modes' | undefined {
+  if (topic.visual === 'modes' && context !== 'guide') return undefined;
+  return topic.visual;
+}
+
+export interface GuideSection {
+  label: string;
+  ids: HelpTopicId[];
+}
+
+/** The full Guide, grouped by the order of a game night. */
+export const GUIDE_SECTIONS: GuideSection[] = [
+  { label: 'Before the game', ids: ['saved-players'] },
+  { label: 'During the game', ids: ['swipe-actions', 'imbalance-tolerance'] },
+  { label: 'Settling up', ids: ['settlement-modes', 'rounding', 'sharing'] },
+  { label: 'After the game', ids: ['your-stats', 'linking-past-games', 'exporting-games'] },
 ];
 
 /** Topics shown in the summary (?) sheet, branched on settlement mode. */
