@@ -43,7 +43,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: 'What does rounding mean?',
     icon: 'cash-outline',
     paragraphs: [
-      'Rounding configures each payment to a friendly desired amount so nobody is stuck making change.',
+      'Rounding sets each payment to a round, easy amount so nobody is stuck making change.',
       'A $5 unit rounds every payment to the nearest $5, while "Exact" keeps payments down to the cent. The app still makes sure the total owed and the total paid are equal, even when individual payments are rounded up or down.',
     ],
   },
@@ -52,9 +52,9 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: 'Imbalance tolerance',
     icon: 'warning-outline',
     paragraphs: [
-      "Imbalance tolerance sets how far a game's books can be off before Cash Cage warns before game completion. When the total cashed out differs from the total bought in by more than this amount, you'll get a heads-up before the game settles.",
+      "Imbalance tolerance sets how far a game's books can be off before Cash Cage warns you at game completion. When the total cashed out differs from the total bought in by more than this amount, you'll get a heads-up before the game settles.",
       "Pick a tighter limit (or Exact) to catch every discrepancy, or a looser one for casual games where being off by a few dollars is fine.",
-      "This is only a warning as you can always finish the game anyway, but the settlements will not be optimized if you proceed.",
+      'This is only a warning. You can always finish the game anyway, but the settlements will not be optimized if you do.',
     ],
   },
   {
@@ -82,7 +82,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: 'Sharing & getting paid',
     icon: 'share-social-outline',
     paragraphs: [
-      'Once a game is settled, tap Share to send the results to see who pays who, and how much in any group chat.',
+      'Once a game is settled, tap Share to send the results to any group chat, so everyone sees who pays who and how much.',
       'If players saved a preferred payment method (like Venmo or PayPal), Cash Cage includes their handle in that message.',
       "When you're online, the message includes a link to the full results. Players open it in Cash Cage to see the balances and who pays who; they need the app and an account. It's read-only.",
     ],
@@ -92,7 +92,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: 'Why these payments?',
     icon: 'git-compare-outline',
     paragraphs: [
-      'These payments come from the Direct or Player-to-Player settlement mode.',
+      'These payments come from the Direct settlement mode.',
       'Cash Cage looked for the fewest payments it could find to settle the group.',
       'Each player card shows exactly who and how much they need to get paid by.'
     ],

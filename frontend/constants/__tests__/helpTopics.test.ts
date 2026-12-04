@@ -120,3 +120,30 @@ describe('helpTopics', () => {
     expect(sharing).toContain('link to the full results');
   });
 });
+
+describe('approved wording (2026-12-04)', () => {
+  const para = (id: HelpTopicId) => HELP_TOPICS.find((t) => t.id === id)!.paragraphs.join(' ');
+
+  it('uses the approved sentences', () => {
+    expect(para('sharing')).toContain(
+      'Once a game is settled, tap Share to send the results to any group chat, so everyone sees who pays who and how much.',
+    );
+    expect(para('summary-why-direct')).toContain('These payments come from the Direct settlement mode.');
+    expect(para('imbalance-tolerance')).toContain(
+      "Imbalance tolerance sets how far a game's books can be off before Cash Cage warns you at game completion.",
+    );
+    expect(para('imbalance-tolerance')).toContain(
+      'This is only a warning. You can always finish the game anyway, but the settlements will not be optimized if you do.',
+    );
+    expect(para('rounding')).toContain(
+      'Rounding sets each payment to a round, easy amount so nobody is stuck making change.',
+    );
+  });
+
+  it('drops the old phrasings', () => {
+    const all = HELP_TOPICS.flatMap((t) => t.paragraphs).join(' ');
+    for (const s of ['Player-to-Player', 'friendly desired', 'warns before game completion', 'warning as you can']) {
+      expect(all).not.toContain(s);
+    }
+  });
+});
