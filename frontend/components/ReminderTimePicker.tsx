@@ -35,7 +35,12 @@ export default function ReminderTimePicker({ value, onChange }: Props) {
               accessibilityState={{ selected }}
               style={[styles.chip, selected && styles.chipSelected]}
             >
-              <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+              <Text
+                style={[styles.chipText, selected && styles.chipTextSelected]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >{label}</Text>
             </Pressable>
           );
         })}
@@ -66,12 +71,12 @@ export default function ReminderTimePicker({ value, onChange }: Props) {
 }
 
 const styles = StyleSheet.create({
-  days: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
+  days: { flexDirection: 'row', gap: 4 },
   chip: {
-    flexGrow: 1,
-    minWidth: 44,
+    flex: 1,
+    minWidth: 0,
     minHeight: 44,
-    paddingHorizontal: 6,
+    paddingHorizontal: 2,
     borderRadius: 8,
     borderWidth: 1,
     borderColor: '#2A2A2A',
