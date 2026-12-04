@@ -26,6 +26,11 @@ interface HudSectionHeaderProps {
   labelAccessibilityLabel?: string;
 }
 
+/** Largest system-text scale for a label that shares its line with a right-slot control. */
+export const RIGHT_SLOT_LABEL_MAX_SCALE = 2.4;
+/** Vertical padding that makes a right-slot header 44pt tall (about 16pt of label). */
+const RIGHT_SLOT_TOUCH_PAD = 14;
+
 export default function HudSectionHeader({
   label,
   onAction,
@@ -45,6 +50,8 @@ export default function HudSectionHeader({
   const [labelEnd, setLabelEnd] = useState<number | null>(null);
   const space = headerWidth != null && labelEnd != null ? headerWidth - labelEnd : null;
   const rightContent = typeof right === 'function' ? right(space) : right;
+  // Only a function slot needs the measurements; other headers skip the layout state.
+  const measures = typeof right === 'function';
 
   const animateScaleDown = useCallback((scaleValue: number = 0.945) => {
     if (!reduceMotion) {
@@ -138,22 +145,36 @@ export default function HudSectionHeader({
 
   // Determine layout mode
   const isCenteredMode = centered || showSettingsIcon;
+  const hasRight = isCenteredMode && rightContent != null;
   const hasActionIcon = onAction && actionIcon;
 
   return (
     <View
-      testID="hud-header"
-      style={[styles.hudHeader, showSettingsIcon && styles.hudHeaderWithSettings]}
-      onLayout={(e) => setHeaderWidth(e.nativeEvent.layout.width)}
+      testID={measures ? 'hud-header' : undefined}
+      style={[
+        styles.hudHeader,
+        showSettingsIcon && styles.hudHeaderWithSettings,
+        hasRight && styles.hudHeaderWithRight,
+      ]}
+      // A right-slot header is padded to 44pt (the margins cancel it) so the control's
+      // hitSlop stays inside the header's bounds; box-none keeps the padding from taking
+      // touches meant for the blocks above and below.
+      pointerEvents={hasRight ? 'box-none' : undefined}
+      onLayout={measures ? (e) => setHeaderWidth(e.nativeEvent.layout.width) : undefined}
     >
       <View style={styles.hudLines}>
         <View style={styles.hudLine} />
       </View>
       <Text
-        testID="hud-header-label"
+        testID={measures ? 'hud-header-label' : undefined}
         style={styles.hudLabel}
         accessibilityLabel={labelAccessibilityLabel}
-        onLayout={(e) => setLabelEnd(e.nativeEvent.layout.x + e.nativeEvent.layout.width)}
+        // With a control on the line, the label stops growing at 2.4x so the chevron
+        // always fits beside it (iOS AX4/AX5 on an SE-width screen).
+        maxFontSizeMultiplier={hasRight ? RIGHT_SLOT_LABEL_MAX_SCALE : undefined}
+        onLayout={
+          measures ? (e) => setLabelEnd(e.nativeEvent.layout.x + e.nativeEvent.layout.width) : undefined
+        }
       >
         {label}
       </Text>
@@ -162,8 +183,10 @@ export default function HudSectionHeader({
           <View style={styles.hudLine} />
         </View>
       )}
-      {isCenteredMode && rightContent != null && (
-        <View style={styles.rightSlot}>{rightContent}</View>
+      {hasRight && (
+        <View style={styles.rightSlot} pointerEvents="box-none">
+          {rightContent}
+        </View>
       )}
       {hasActionIcon && !isCenteredMode && (
         <GestureDetector gesture={tapGesture}>
@@ -219,6 +242,12 @@ const styles = StyleSheet.create({
   },
   hudHeaderWithSettings: {
     position: 'relative',
+  },
+  // 44pt touchable height for the right-slot control; margins cancel the padding.
+  hudHeaderWithRight: {
+    paddingVertical: RIGHT_SLOT_TOUCH_PAD,
+    marginTop: -RIGHT_SLOT_TOUCH_PAD,
+    marginBottom: 16 - RIGHT_SLOT_TOUCH_PAD,
   },
   hudLines: {
     flex: 1,

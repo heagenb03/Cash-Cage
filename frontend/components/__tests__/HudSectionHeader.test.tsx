@@ -79,3 +79,46 @@ describe('HudSectionHeader right slot as a function of space (bug-644)', () => {
     expect(right).toHaveBeenLastCalledWith(41);
   });
 });
+
+describe('HudSectionHeader right-slot minors', () => {
+  const { StyleSheet } = require('react-native');
+  const outer = (r: ReactTestRenderer) => {
+    // The header's outermost host-ish View: the first node carrying the header style.
+    return r.root.findAll((n: any) => {
+      const f = StyleSheet.flatten(n.props.style ?? {});
+      return f && f.flexDirection === 'row' && f.justifyContent === 'space-between';
+    })[0];
+  };
+  const label = (r: ReactTestRenderer, text: string) =>
+    r.root.findAll((n: any) => n.props.children === text && n.props.style)[0];
+
+  it('only measures layout when right is a function (M1)', () => {
+    const plain = render(<HudSectionHeader label="Stats" centered right={marker} />);
+    expect(outer(plain).props.onLayout).toBeUndefined();
+    expect(label(plain, 'Stats').props.onLayout).toBeUndefined();
+    const none = render(<HudSectionHeader label="Stats" centered />);
+    expect(outer(none).props.onLayout).toBeUndefined();
+    const fn = render(<HudSectionHeader label="Leaderboard" centered right={() => marker} />);
+    expect(typeof outer(fn).props.onLayout).toBe('function');
+    expect(typeof label(fn, 'Leaderboard').props.onLayout).toBe('function');
+  });
+
+  it('caps the label at 2.4x system text only when a right control shares the line (M5)', () => {
+    const withRight = render(<HudSectionHeader label="Leaderboard" centered right={() => marker} />);
+    expect(label(withRight, 'Leaderboard').props.maxFontSizeMultiplier).toBe(2.4);
+    const without = render(<HudSectionHeader label="Stats" centered />);
+    expect(label(without, 'Stats').props.maxFontSizeMultiplier).toBeUndefined();
+  });
+
+  it('gives a right-slot header 44pt of touchable height without moving anything (M6)', () => {
+    const r = render(<HudSectionHeader label="Leaderboard" centered right={() => marker} />);
+    const f = StyleSheet.flatten(outer(r).props.style);
+    expect(f.paddingVertical).toBe(14);
+    expect(f.marginTop).toBe(-14);
+    expect(f.marginBottom).toBe(2); // 16 - 14: the next block starts where it did
+    expect(outer(r).props.pointerEvents).toBe('box-none');
+    const plain = StyleSheet.flatten(outer(render(<HudSectionHeader label="Stats" centered />)).props.style);
+    expect(plain.paddingVertical).toBeUndefined();
+    expect(plain.marginBottom).toBe(16);
+  });
+});
