@@ -75,9 +75,18 @@ export function defaultNotifDeps(): NotifDeps {
         const items = await notifications().getAllScheduledNotificationsAsync();
         const parts = items.map((it) => {
           const t = it.trigger as unknown as Record<string, unknown> | null;
+          // iOS hands triggers back as `calendar` (fields in dateComponents) or `timeInterval`.
+          const dc = (t?.dateComponents ?? null) as Record<string, number> | null;
+          const pad = (n: unknown) => String(n).padStart(2, '0');
           const when =
             t && t.weekday !== undefined
-              ? `${t.weekday}/${t.hour}:${String(t.minute).padStart(2, '0')}`
+              ? `${t.weekday}/${t.hour}:${pad(t.minute)}`
+              : dc && dc.year !== undefined
+                ? `${dc.year}-${pad(dc.month)}-${pad(dc.day)} ${pad(dc.hour)}:${pad(dc.minute)}`
+              : dc && dc.weekday !== undefined
+                ? `${dc.weekday}/${dc.hour}:${pad(dc.minute)}`
+              : t && t.seconds !== undefined
+                ? `+${t.seconds}s`
               : t && t.value !== undefined
                 ? new Date(t.value as number).toISOString()
                 : t && t.date !== undefined

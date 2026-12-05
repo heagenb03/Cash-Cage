@@ -240,4 +240,35 @@ describe('dev scheduled log', () => {
     expect(log).toHaveBeenCalledWith('[reminders] scheduled: a1 weekly 6/18:00 "Game night"');
     log.mockRestore();
   });
+
+  it('the default logger reads iOS calendar and time-interval triggers', async () => {
+    const N = require('expo-notifications');
+    N.getAllScheduledNotificationsAsync = jest.fn(async () => [
+      {
+        identifier: 'w1',
+        content: { title: 'Game night?' },
+        trigger: { type: 'calendar', repeats: true, dateComponents: { weekday: 7, hour: 15, minute: 0 } },
+      },
+      {
+        identifier: 'd1',
+        content: { title: 'Been a while' },
+        trigger: {
+          type: 'calendar',
+          repeats: false,
+          dateComponents: { year: 2026, month: 12, day: 25, hour: 18, minute: 5 },
+        },
+      },
+      {
+        identifier: 't1',
+        content: { title: 'Been a while' },
+        trigger: { type: 'timeInterval', repeats: false, seconds: 90 },
+      },
+    ]);
+    const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+    await defaultNotifDeps().logScheduled!();
+    expect(log).toHaveBeenCalledWith(
+      '[reminders] scheduled: w1 calendar 7/15:00 "Game night?" | d1 calendar 2026-12-25 18:05 "Been a while" | t1 timeInterval +90s "Been a while"',
+    );
+    log.mockRestore();
+  });
 });
