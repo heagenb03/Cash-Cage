@@ -28,6 +28,6 @@ it('describes the 2, 4 and 8 week check-in series', () => {
     );
   });
   expect(JSON.stringify(r.toJSON())).toContain(
-    "We'll also check in if it's been 2 weeks since your last game, and again at 4 and 8 weeks.",
+    "We'll also check in with what's new every couple weeks after your last game.",
   );
 });
