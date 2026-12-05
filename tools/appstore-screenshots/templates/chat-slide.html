@@ -93,6 +93,23 @@
     .replace(/\(((?:[^()]|\([^()]*\))*)\)/g, '(<span class="handle">$1</span>)');
   group.appendChild(sent);
 
+  // The share link, as the chat client unfurls it: its own bubble, image on top,
+  // then title, description, domain. Never the raw URL (shareText ends before it).
+  if (SLIDE.linkPreview) {
+    const lp = SLIDE.linkPreview;
+    const el = document.createElement('div');
+    el.className = 'msg link';
+    el.innerHTML =
+      `<img alt="">` +
+      `<div class="lp-body">` +
+      `<span class="lp-title">${esc(lp.title)}</span>` +
+      (lp.description ? `<span class="lp-desc">${esc(lp.description)}</span>` : '') +
+      `<span class="lp-domain">${esc(lp.domain)}</span>` +
+      `</div>`;
+    el.querySelector('img').src = lp.image;
+    group.appendChild(el);
+  }
+
   if (SLIDE.reactions) {
     const el = document.createElement('div');
     el.className = 'reacts';
@@ -116,6 +133,20 @@
     el.className = r.side === 'sent' ? 'msg sent reply' : 'msg recv';
     el.innerHTML = `<span class="from">${esc(r.from)}</span>${esc(r.text)}`;
     msgs.appendChild(el);
+  }
+
+  // Chat-plus-phone: the chat shrinks to the upper part of the canvas and the
+  // friend's phone (Cash Cage, framed like the device slides) sits below it.
+  if (SLIDE.phone) {
+    document.body.classList.add('layout-chat-phone');
+    const stage = document.createElement('section');
+    stage.className = 'stage';
+    stage.innerHTML = '<div class="device iphone"><div class="island"></div><img class="capture" alt=""></div>';
+    const device = stage.querySelector('.device');
+    if (SLIDE.phone.deviceWidth) device.style.setProperty('--device-width', SLIDE.phone.deviceWidth);
+    if (SLIDE.phone.deviceY) device.style.setProperty('--device-y', SLIDE.phone.deviceY);
+    device.querySelector('.capture').src = SLIDE.phone.capture;
+    document.body.appendChild(stage);
   }
 </script>
 </body>

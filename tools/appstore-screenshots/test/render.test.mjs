@@ -129,6 +129,8 @@ test('no slide copy contains an em-dash', async () => {
       slide.timestamp ?? '',
       slide.preface ? `${slide.preface.from} ${slide.preface.text}` : '',
       ...(slide.replies ?? []).flatMap((r) => [r.from, r.text]),
+      slide.linkPreview?.title ?? '',
+      slide.linkPreview?.description ?? '',
     ].join(' ');
     assert.ok(!copy.includes('—'), `slide ${slide.n} contains an em-dash: ${copy}`);
   }
@@ -771,4 +773,149 @@ test('og card renders at 1200x630', async () => {
     await browser.close();
   }
   assert.deepEqual(pngSize(await readFile(out)), { width: 1200, height: 630 });
+});
+
+// ---- E1: two-phone (duo) and chat-plus-phone layouts ----
+
+const PLACEHOLDER = '../test/fixtures/placeholder-capture.png';
+const PLACEHOLDER_2 = '../test/fixtures/placeholder-capture.png?second';
+
+test('duo layout renders two framed captures', async () => {
+  const browser = await puppeteer.launch();
+  try {
+    const dom = await probeStyles(browser, {
+      tmpName: 'duo-probe',
+      data: { ...BASE_SLIDE, layout: 'duo', capture: PLACEHOLDER, capture2: PLACEHOLDER_2, deviceWidth2: '50%', deviceY2: '20%' },
+      evaluate: () => {
+        const devices = [...document.querySelectorAll('.device')];
+        const boxes = devices.map((d) => d.getBoundingClientRect());
+        return {
+          bodyDuo: document.body.classList.contains('layout-duo'),
+          devices: devices.length,
+          secondClass: devices[1]?.className ?? null,
+          srcs: [...document.querySelectorAll('.device .capture')].map((c) => c.getAttribute('src')),
+          w2: devices[1]?.style.getPropertyValue('--device-width-2') ?? null,
+          y2: devices[1]?.style.getPropertyValue('--device-y-2') ?? null,
+          centers: boxes.map((b) => b.left + b.width / 2),
+        };
+      },
+    });
+    assert.ok(dom.bodyDuo, 'body.layout-duo applied');
+    assert.equal(dom.devices, 2);
+    assert.match(dom.secondClass, /\bsecond\b/);
+    assert.deepEqual(dom.srcs, [PLACEHOLDER, PLACEHOLDER_2]);
+    assert.equal(dom.w2, '50%');
+    assert.equal(dom.y2, '20%');
+    // Two phones side by side or overlapped, never stacked on one centre line.
+    assert.ok(dom.centers[0] < dom.centers[1], `first phone left of second: ${dom.centers}`);
+  } finally {
+    await browser.close();
+  }
+  const css = await readFile(path.join(here, '..', 'templates', 'base.css'), 'utf8');
+  assert.ok(css.includes('body.layout-duo .device'), 'base.css has a body.layout-duo .device block');
+  assert.ok(css.includes('var(--device-width-2'), 'second phone sized from --device-width-2');
+  assert.ok(css.includes('var(--device-y-2'), 'second phone positioned from --device-y-2');
+});
+
+test('a device slide without capture2 has one device', async () => {
+  const browser = await puppeteer.launch();
+  try {
+    const n = await probeStyles(browser, {
+      tmpName: 'single-probe',
+      data: { ...BASE_SLIDE },
+      evaluate: () => document.querySelectorAll('.device').length,
+    });
+    assert.equal(n, 1);
+  } finally {
+    await browser.close();
+  }
+});
+
+const CHAT_BASE = {
+  device: 'iphone',
+  kicker: 'Share & Pay',
+  headline: ['Tap The Link,', 'Pay In One Tap'],
+  sentStyle: 'accent',
+  shareText: 'Friday Night Poker\n\nView the game and pay with a tap:',
+  chat: { title: 'The Fishes', members: ['D', 'M', 'P', 'W'], count: 6 },
+};
+const LINK = {
+  title: 'LINK-TITLE-MARK',
+  description: 'LINK-DESC-MARK',
+  domain: 'cashcage-app.web.app',
+  image: '../../../public/og-share.png',
+};
+
+test('linkPreview renders title, description and domain, and no raw URL', async () => {
+  const browser = await puppeteer.launch();
+  try {
+    const dom = await probeStyles(browser, {
+      template: 'chat-slide.html',
+      tmpName: 'link-probe',
+      data: { ...CHAT_BASE, linkPreview: LINK, reactions: { emoji: ['A'], count: 2 } },
+      evaluate: () => {
+        const group = document.querySelector('.sent-group');
+        const kids = [...group.children].map((c) => c.className);
+        return {
+          text: document.querySelector('.msgs').textContent,
+          kids,
+          img: group.querySelector('.link img')?.getAttribute('src') ?? null,
+        };
+      },
+    });
+    for (const s of [LINK.title, LINK.description, LINK.domain]) assert.ok(dom.text.includes(s), s);
+    assert.ok(!/https?:\/\//.test(dom.text), 'no raw URL in the thread');
+    assert.equal(dom.img, LINK.image);
+    // Order inside the group: share bubble, link card, reaction pill, receipt.
+    assert.deepEqual(dom.kids.map((k) => k.split(' ').pop()), ['sent', 'link', 'reacts', 'receipt']);
+  } finally {
+    await browser.close();
+  }
+});
+
+test('chat-phone layout renders a framed device below the chat', async () => {
+  const browser = await puppeteer.launch();
+  try {
+    const dom = await probeStyles(browser, {
+      template: 'chat-slide.html',
+      tmpName: 'chat-phone-probe',
+      data: { ...CHAT_BASE, linkPreview: LINK, phone: { capture: PLACEHOLDER } },
+      evaluate: () => {
+        const dev = document.querySelector('.device');
+        const s = document.querySelector('.surface').getBoundingClientRect();
+        return {
+          layout: document.body.classList.contains('layout-chat-phone'),
+          hasDevice: !!dev,
+          src: dev?.querySelector('.capture')?.getAttribute('src') ?? null,
+          deviceTop: dev ? dev.getBoundingClientRect().top : null,
+          deviceBottom: dev ? dev.getBoundingClientRect().bottom : null,
+          surfaceBottom: s.bottom,
+          h: window.innerHeight,
+        };
+      },
+    });
+    assert.ok(dom.layout, 'body.layout-chat-phone applied');
+    assert.ok(dom.hasDevice, 'a framed device is rendered');
+    assert.equal(dom.src, PLACEHOLDER);
+    assert.ok(dom.deviceTop >= dom.surfaceBottom - 0.1 * dom.h,
+      `device top ${dom.deviceTop} overlaps the chat (bottom ${dom.surfaceBottom}) by more than 10%`);
+    assert.ok(dom.deviceBottom > dom.h, 'device bleeds off the bottom edge');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('a chat slide without phone has no device', async () => {
+  const browser = await puppeteer.launch();
+  try {
+    const n = await probeStyles(browser, {
+      template: 'chat-slide.html',
+      tmpName: 'chat-nophone-probe',
+      data: { ...CHAT_BASE },
+      evaluate: () => [document.querySelectorAll('.device').length, document.querySelectorAll('.link').length],
+    });
+    assert.deepEqual(n, [0, 0]);
+  } finally {
+    await browser.close();
+  }
 });

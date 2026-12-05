@@ -46,6 +46,20 @@
   }
   document.querySelector('.capture').src = SLIDE.capture;
 
+  // Second phone (layout 'duo'). Built only when capture2 is set, so a slide
+  // without it renders exactly as before. It takes no zoom or cards: those
+  // belong to the first phone.
+  if (SLIDE.capture2) {
+    const second = device.cloneNode(true);
+    second.classList.add('second');
+    second.removeAttribute('style');
+    delete second.dataset.zoom;
+    if (SLIDE.deviceWidth2) second.style.setProperty('--device-width-2', SLIDE.deviceWidth2);
+    if (SLIDE.deviceY2) second.style.setProperty('--device-y-2', SLIDE.deviceY2);
+    second.querySelector('.capture').src = SLIDE.capture2;
+    device.after(second);
+  }
+
   const stage = document.querySelector('.stage');
   for (const c of SLIDE.cards ?? []) {
     const el = document.createElement('div');
