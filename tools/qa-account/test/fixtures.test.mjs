@@ -12,6 +12,7 @@ import {
   accountCurrencyFrom,
   fixtureGameCurrency,
   assertFixtureName,
+  readFixtureSpec,
 } from '../lib/fixtures.mjs';
 
 const now = new Date('2026-11-29T12:00:00Z');
@@ -34,14 +35,14 @@ for (const bad of ['garbage', '', '-1.5d', '5x', '-d']) {
   });
 }
 
-test('the eleven fixtures exist', () => {
+test('the twelve fixtures exist', () => {
   assert.deepEqual(
     [...FIXTURE_NAMES].sort(),
-    ['active-game', 'history-15', 'jpy-large', 'mixed-currency', 'net-crosses-zero', 'old-empty-games', 'one-game', 'payments', 'sparse-host', 'two-games', 'unstamped'],
+    ['active-game', 'history-15', 'jpy-large', 'mixed-currency', 'net-crosses-zero', 'old-empty-games', 'one-game', 'payments', 'sparse-host', 'store-demo', 'two-games', 'unstamped'],
   );
 });
 
-for (const name of ['one-game', 'two-games', 'history-15', 'mixed-currency', 'active-game', 'payments', 'unstamped', 'jpy-large', 'net-crosses-zero', 'sparse-host', 'old-empty-games']) {
+for (const name of ['one-game', 'two-games', 'history-15', 'mixed-currency', 'active-game', 'payments', 'unstamped', 'jpy-large', 'net-crosses-zero', 'sparse-host', 'old-empty-games', 'store-demo']) {
   test(`${name}: completed games balance, saved links resolve, ids unique, keys whitelisted`, () => {
     const { games, savedPlayers } = buildFixture(name, now);
     const savedIds = new Set(savedPlayers.map((p) => p.id));
@@ -456,4 +457,89 @@ test('done marks a cashed-out player in an active game', () => {
 test('toFirestoreGame keeps completedAt for a done player', () => {
   const [g] = buildFixtureFromSpec('t', doneSpec, now).games;
   assert.notEqual(toFirestoreGame(g).players[0].completedAt, undefined);
+});
+
+// ---- store-demo (2.1.0 store screenshots) ----
+const STORE_SIX = ['Daniel', 'Wolfgang', 'Phil', 'Doyle', 'Maria', 'Johnny'];
+const netsOf = (g) => {
+  const out = {};
+  for (const p of g.players) {
+    const mine = g.transactions.filter((t) => t.playerId === p.id);
+    out[p.name] = sum(mine, 'cashout') - sum(mine, 'buyin');
+  }
+  return out;
+};
+
+test('store-demo: every game balances and uses $5 units', () => {
+  const spec = readFixtureSpec('store-demo');
+  for (const g of spec.games) {
+    const b = g.players.reduce((s, p) => s + p.buyin, 0);
+    const c = g.players.reduce((s, p) => s + (p.cashout ?? 0), 0);
+    assert.equal(b, c, `${g.name} ${g.date} balances`);
+    for (const p of g.players) {
+      assert.equal(p.buyin % 5, 0);
+      assert.equal((p.cashout ?? 0) % 5, 0);
+    }
+  }
+});
+
+test('store-demo: 14 completed games, one active, six saved players with handles', () => {
+  const { games, savedPlayers } = buildFixture('store-demo', now);
+  assert.equal(games.filter((g) => g.status === 'completed').length, 14);
+  assert.equal(games.filter((g) => g.status === 'active').length, 1);
+  assert.deepEqual(savedPlayers.map((p) => p.name).sort(), [...STORE_SIX].sort());
+  assert.ok(savedPlayers.every((p) => p.defaultMethod !== undefined));
+});
+
+test('store-demo: Doyle leads and carries a win streak into Friday Night Poker', () => {
+  const { games } = buildFixture('store-demo', now);
+  const done = newestFirst(games);
+  const totals = {};
+  for (const g of done) for (const [n, v] of Object.entries(netsOf(g))) totals[n] = (totals[n] ?? 0) + v;
+  const leader = Object.entries(totals).sort((a, b) => b[1] - a[1])[0][0];
+  assert.equal(leader, 'Doyle');
+  for (const g of done.slice(0, 4)) assert.ok(netsOf(g).Doyle > 0, `Doyle wins ${g.date.toISOString()}`);
+  const others = Object.entries(totals).filter(([n]) => n !== 'Doyle').map(([, v]) => v);
+  assert.ok(others.some((v) => v < 0) && others.some((v) => v > 0));
+});
+
+test('store-demo: pot sizes vary', () => {
+  const pots = newestFirst(buildFixture('store-demo', now).games).map(pot);
+  assert.ok(Math.min(...pots) <= 600 && Math.max(...pots) >= 2000);
+  assert.ok(Math.max(...pots) - Math.min(...pots) >= 1400);
+});
+
+test('store-demo: active game matches the July settlements', () => {
+  const active = readFixtureSpec('store-demo').games.filter((g) => g.status === 'active');
+  assert.equal(active.length, 1);
+  const [g] = active;
+  assert.equal(g.name, 'Friday Night Poker');
+  assert.equal(g.date, '-3h');
+  assert.deepEqual(
+    g.players.map((p) => [p.name, p.buyin, p.cashout ?? null, p.done === true, p.saved === true]),
+    [
+      ['Daniel', 400, null, false, true],
+      ['Wolfgang', 300, null, false, true],
+      ['Phil', 200, 420, true, true],
+      ['Doyle', 500, 900, true, true],
+      ['Maria', 400, 780, true, true],
+      ['Johnny', 300, 0, true, true],
+    ],
+  );
+  const sp = Object.fromEntries(readFixtureSpec('store-demo').savedPlayers.map((p) => [p.name, p]));
+  const expect = {
+    Daniel: [{ venmo: '@daniel-poker' }, 'venmo'],
+    Wolfgang: [{ paypal: 'wolfgangpoker' }, 'paypal'],
+    Phil: [{ zelle: '(123)456-7890' }, 'zelle'],
+    Doyle: [{ venmo: '@doylethewhale' }, 'venmo'],
+    Maria: [{ venmo: '@mariahluvpoker' }, 'venmo'],
+    Johnny: [{ cash: '' }, 'cash'],
+  };
+  for (const [n, [methods, def]] of Object.entries(expect)) {
+    assert.deepEqual(sp[n].methods, methods, n);
+    assert.equal(sp[n].defaultMethod, def, n);
+    const gp = g.players.find((p) => p.name === n);
+    assert.deepEqual(gp.methods, methods, `${n} game player`);
+    assert.equal(gp.defaultMethod, def, `${n} game player`);
+  }
 });

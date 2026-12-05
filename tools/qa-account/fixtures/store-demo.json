@@ -1,0 +1,835 @@
+{
+  "savedPlayers": [
+    {
+      "name": "Daniel",
+      "methods": {
+        "venmo": "@daniel-poker"
+      },
+      "defaultMethod": "venmo"
+    },
+    {
+      "name": "Wolfgang",
+      "methods": {
+        "paypal": "wolfgangpoker"
+      },
+      "defaultMethod": "paypal"
+    },
+    {
+      "name": "Phil",
+      "methods": {
+        "zelle": "(123)456-7890"
+      },
+      "defaultMethod": "zelle"
+    },
+    {
+      "name": "Doyle",
+      "methods": {
+        "venmo": "@doylethewhale"
+      },
+      "defaultMethod": "venmo"
+    },
+    {
+      "name": "Maria",
+      "methods": {
+        "venmo": "@mariahluvpoker"
+      },
+      "defaultMethod": "venmo"
+    },
+    {
+      "name": "Johnny",
+      "methods": {
+        "cash": ""
+      },
+      "defaultMethod": "cash"
+    }
+  ],
+  "games": [
+    {
+      "name": "Friday Night Poker",
+      "date": "-3h",
+      "status": "active",
+      "players": [
+        {
+          "name": "Daniel",
+          "saved": true,
+          "methods": {
+            "venmo": "@daniel-poker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 400
+        },
+        {
+          "name": "Wolfgang",
+          "saved": true,
+          "methods": {
+            "paypal": "wolfgangpoker"
+          },
+          "defaultMethod": "paypal",
+          "buyin": 300
+        },
+        {
+          "name": "Phil",
+          "saved": true,
+          "methods": {
+            "zelle": "(123)456-7890"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 200,
+          "cashout": 420,
+          "done": true
+        },
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 500,
+          "cashout": 900,
+          "done": true
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 400,
+          "cashout": 780,
+          "done": true
+        },
+        {
+          "name": "Johnny",
+          "saved": true,
+          "methods": {
+            "cash": ""
+          },
+          "defaultMethod": "cash",
+          "buyin": 300,
+          "cashout": 0,
+          "done": true
+        }
+      ]
+    },
+    {
+      "name": "Friday Night Poker",
+      "date": "-7d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 520
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 150
+        },
+        {
+          "name": "Phil",
+          "saved": true,
+          "methods": {
+            "zelle": "(123)456-7890"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 200,
+          "cashout": 260
+        },
+        {
+          "name": "Daniel",
+          "saved": true,
+          "methods": {
+            "venmo": "@daniel-poker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 70
+        }
+      ]
+    },
+    {
+      "name": "Friday Night Poker",
+      "date": "-14d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 380
+        },
+        {
+          "name": "Johnny",
+          "saved": true,
+          "methods": {
+            "cash": ""
+          },
+          "defaultMethod": "cash",
+          "buyin": 200,
+          "cashout": 0
+        },
+        {
+          "name": "Wolfgang",
+          "saved": true,
+          "methods": {
+            "paypal": "wolfgangpoker"
+          },
+          "defaultMethod": "paypal",
+          "buyin": 300,
+          "cashout": 340
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 180
+        }
+      ]
+    },
+    {
+      "name": "Holiday Game",
+      "date": "-21d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 500,
+          "cashout": 900
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 400,
+          "cashout": 600
+        },
+        {
+          "name": "Phil",
+          "saved": true,
+          "methods": {
+            "zelle": "(123)456-7890"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 300,
+          "cashout": 100
+        },
+        {
+          "name": "Daniel",
+          "saved": true,
+          "methods": {
+            "venmo": "@daniel-poker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 400,
+          "cashout": 250
+        },
+        {
+          "name": "Wolfgang",
+          "saved": true,
+          "methods": {
+            "paypal": "wolfgangpoker"
+          },
+          "defaultMethod": "paypal",
+          "buyin": 300,
+          "cashout": 250
+        },
+        {
+          "name": "Johnny",
+          "saved": true,
+          "methods": {
+            "cash": ""
+          },
+          "defaultMethod": "cash",
+          "buyin": 200,
+          "cashout": 0
+        }
+      ]
+    },
+    {
+      "name": "Friday Night Poker",
+      "date": "-28d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 150,
+          "cashout": 260
+        },
+        {
+          "name": "Phil",
+          "saved": true,
+          "methods": {
+            "zelle": "(123)456-7890"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 150,
+          "cashout": 190
+        },
+        {
+          "name": "Johnny",
+          "saved": true,
+          "methods": {
+            "cash": ""
+          },
+          "defaultMethod": "cash",
+          "buyin": 150,
+          "cashout": 50
+        },
+        {
+          "name": "Daniel",
+          "saved": true,
+          "methods": {
+            "venmo": "@daniel-poker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 150,
+          "cashout": 100
+        }
+      ]
+    },
+    {
+      "name": "Friday Night Poker",
+      "date": "-35d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 100
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 420
+        },
+        {
+          "name": "Wolfgang",
+          "saved": true,
+          "methods": {
+            "paypal": "wolfgangpoker"
+          },
+          "defaultMethod": "paypal",
+          "buyin": 200,
+          "cashout": 230
+        },
+        {
+          "name": "Daniel",
+          "saved": true,
+          "methods": {
+            "venmo": "@daniel-poker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 150
+        }
+      ]
+    },
+    {
+      "name": "Friday Night Poker",
+      "date": "-42d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 330
+        },
+        {
+          "name": "Phil",
+          "saved": true,
+          "methods": {
+            "zelle": "(123)456-7890"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 300,
+          "cashout": 150
+        },
+        {
+          "name": "Johnny",
+          "saved": true,
+          "methods": {
+            "cash": ""
+          },
+          "defaultMethod": "cash",
+          "buyin": 200,
+          "cashout": 260
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 160
+        }
+      ]
+    },
+    {
+      "name": "Friday Night Poker",
+      "date": "-49d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 400,
+          "cashout": 150
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 520
+        },
+        {
+          "name": "Phil",
+          "saved": true,
+          "methods": {
+            "zelle": "(123)456-7890"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 300,
+          "cashout": 400
+        },
+        {
+          "name": "Daniel",
+          "saved": true,
+          "methods": {
+            "venmo": "@daniel-poker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 250
+        },
+        {
+          "name": "Wolfgang",
+          "saved": true,
+          "methods": {
+            "paypal": "wolfgangpoker"
+          },
+          "defaultMethod": "paypal",
+          "buyin": 300,
+          "cashout": 180
+        }
+      ]
+    },
+    {
+      "name": "Birthday Game",
+      "date": "-56d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 640
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 250
+        },
+        {
+          "name": "Phil",
+          "saved": true,
+          "methods": {
+            "zelle": "(123)456-7890"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 200,
+          "cashout": 80
+        },
+        {
+          "name": "Daniel",
+          "saved": true,
+          "methods": {
+            "venmo": "@daniel-poker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 280
+        },
+        {
+          "name": "Johnny",
+          "saved": true,
+          "methods": {
+            "cash": ""
+          },
+          "defaultMethod": "cash",
+          "buyin": 200,
+          "cashout": 50
+        },
+        {
+          "name": "Wolfgang",
+          "saved": true,
+          "methods": {
+            "paypal": "wolfgangpoker"
+          },
+          "defaultMethod": "paypal",
+          "buyin": 200,
+          "cashout": 200
+        }
+      ]
+    },
+    {
+      "name": "Friday Night Poker",
+      "date": "-63d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 120
+        },
+        {
+          "name": "Johnny",
+          "saved": true,
+          "methods": {
+            "cash": ""
+          },
+          "defaultMethod": "cash",
+          "buyin": 200,
+          "cashout": 330
+        },
+        {
+          "name": "Daniel",
+          "saved": true,
+          "methods": {
+            "venmo": "@daniel-poker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 250
+        },
+        {
+          "name": "Phil",
+          "saved": true,
+          "methods": {
+            "zelle": "(123)456-7890"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 200,
+          "cashout": 100
+        }
+      ]
+    },
+    {
+      "name": "Friday Night Poker",
+      "date": "-70d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 480
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 150
+        },
+        {
+          "name": "Wolfgang",
+          "saved": true,
+          "methods": {
+            "paypal": "wolfgangpoker"
+          },
+          "defaultMethod": "paypal",
+          "buyin": 200,
+          "cashout": 120
+        },
+        {
+          "name": "Daniel",
+          "saved": true,
+          "methods": {
+            "venmo": "@daniel-poker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 250
+        }
+      ]
+    },
+    {
+      "name": "Friday Night Poker",
+      "date": "-77d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 50
+        },
+        {
+          "name": "Phil",
+          "saved": true,
+          "methods": {
+            "zelle": "(123)456-7890"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 200,
+          "cashout": 310
+        },
+        {
+          "name": "Johnny",
+          "saved": true,
+          "methods": {
+            "cash": ""
+          },
+          "defaultMethod": "cash",
+          "buyin": 150,
+          "cashout": 240
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 150
+        }
+      ]
+    },
+    {
+      "name": "Friday Night Poker",
+      "date": "-84d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 400,
+          "cashout": 700
+        },
+        {
+          "name": "Daniel",
+          "saved": true,
+          "methods": {
+            "venmo": "@daniel-poker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 200
+        },
+        {
+          "name": "Wolfgang",
+          "saved": true,
+          "methods": {
+            "paypal": "wolfgangpoker"
+          },
+          "defaultMethod": "paypal",
+          "buyin": 300,
+          "cashout": 320
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 180
+        },
+        {
+          "name": "Phil",
+          "saved": true,
+          "methods": {
+            "zelle": "(123)456-7890"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 200,
+          "cashout": 100
+        }
+      ]
+    },
+    {
+      "name": "Home Game",
+      "date": "-91d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 420
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 300,
+          "cashout": 380
+        },
+        {
+          "name": "Phil",
+          "saved": true,
+          "methods": {
+            "zelle": "(123)456-7890"
+          },
+          "defaultMethod": "zelle",
+          "buyin": 200,
+          "cashout": 150
+        },
+        {
+          "name": "Johnny",
+          "saved": true,
+          "methods": {
+            "cash": ""
+          },
+          "defaultMethod": "cash",
+          "buyin": 200,
+          "cashout": 50
+        }
+      ]
+    },
+    {
+      "name": "Friday Night Poker",
+      "date": "-98d",
+      "status": "completed",
+      "players": [
+        {
+          "name": "Doyle",
+          "saved": true,
+          "methods": {
+            "venmo": "@doylethewhale"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 260
+        },
+        {
+          "name": "Daniel",
+          "saved": true,
+          "methods": {
+            "venmo": "@daniel-poker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 150
+        },
+        {
+          "name": "Wolfgang",
+          "saved": true,
+          "methods": {
+            "paypal": "wolfgangpoker"
+          },
+          "defaultMethod": "paypal",
+          "buyin": 200,
+          "cashout": 230
+        },
+        {
+          "name": "Maria",
+          "saved": true,
+          "methods": {
+            "venmo": "@mariahluvpoker"
+          },
+          "defaultMethod": "venmo",
+          "buyin": 200,
+          "cashout": 160
+        }
+      ]
+    }
+  ]
+}
