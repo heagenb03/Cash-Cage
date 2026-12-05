@@ -137,3 +137,14 @@ export function webhookPreflight(
   }
   return {ok: true, id: check.id, eventType: (event.type as string | undefined) ?? ''};
 }
+
+/** RevenueCat dashboard "Send test event" carries type TEST and a throwaway app_user_id. */
+export function isWebhookTestEvent(eventType: string): boolean {
+  return eventType === 'TEST';
+}
+
+/** True for Firestore's NOT_FOUND (gRPC code 5, or the string form 'not-found'). */
+export function isFirestoreNotFound(err: unknown): boolean {
+  const code = (err as {code?: unknown} | null | undefined)?.code;
+  return code === 5 || code === 'not-found';
+}

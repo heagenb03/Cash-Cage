@@ -7,6 +7,8 @@ const {
   lookupProEntitlementDetailed,
   checkWebhookAppUserId,
   webhookPreflight,
+  isWebhookTestEvent,
+  isFirestoreNotFound,
 } = require('../functions/lib/entitlement.js');
 
 const NOW = new Date('2026-11-27T12:00:00Z');
@@ -146,4 +148,15 @@ test('webhookPreflight', async (t) => {
     );
     assert.equal(webhookPreflight('secret', 'secret', { event: { app_user_id: UID } }).eventType, '');
   });
+});
+
+test('isWebhookTestEvent matches exactly TEST', () => {
+  assert.equal(isWebhookTestEvent('TEST'), true);
+  for (const t of ['INITIAL_PURCHASE', '', 'test']) assert.equal(isWebhookTestEvent(t), false);
+});
+
+test('isFirestoreNotFound recognises gRPC 5 and not-found only', () => {
+  assert.equal(isFirestoreNotFound({ code: 5 }), true);
+  assert.equal(isFirestoreNotFound({ code: 'not-found' }), true);
+  for (const e of [{ code: 7 }, new Error('x'), null, undefined]) assert.equal(isFirestoreNotFound(e), false);
 });

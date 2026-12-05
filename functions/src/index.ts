@@ -2,7 +2,12 @@ import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { deleteSharedGamesForOwner } from './sharedGamesCleanup';
-import { lookupProEntitlementDetailed, webhookPreflight } from './entitlement';
+import {
+  isFirestoreNotFound,
+  isWebhookTestEvent,
+  lookupProEntitlementDetailed,
+  webhookPreflight,
+} from './entitlement';
 
 admin.initializeApp();
 
@@ -95,6 +100,12 @@ export const revenuecatWebhook = onRequest(
     const { id: uid, eventType } = pre;
     logger.info(`revenuecatWebhook: event=${eventType} uid=${uid}`);
 
+    if (isWebhookTestEvent(eventType)) {
+      logger.info('revenuecatWebhook: TEST event acknowledged, no write');
+      res.status(200).json({ success: true, test: true });
+      return;
+    }
+
     try {
       // 2. Double-check with the RevenueCat REST API (defense in depth)
       const rcSecretKey = process.env.REVENUECAT_SECRET_API_KEY;
@@ -131,10 +142,20 @@ export const revenuecatWebhook = onRequest(
       // 3. Write tier to Firestore — only the Cloud Function can do this
       //    (enforced by Firestore security rules that block client tier writes)
       const newTier = isProFromRC ? 'pro' : 'free';
-      await admin.firestore().doc(`users/${uid}`).update({
-        tier: newTier,
-        tierUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
+      try {
+        await admin.firestore().doc(`users/${uid}`).update({
+          tier: newTier,
+          tierUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      } catch (err) {
+        if (isFirestoreNotFound(err)) {
+          // Never create the user doc here; a 200 stops RevenueCat retrying a doc that is not coming.
+          logger.warn(`revenuecatWebhook: no user doc for uid=${uid}, event=${eventType}; not writing`);
+          res.status(200).json({ success: true, skipped: 'no-user-doc' });
+          return;
+        }
+        throw err;
+      }
 
       logger.info(`revenuecatWebhook: set tier=${newTier} for uid=${uid}`);
       res.status(200).json({ success: true });
