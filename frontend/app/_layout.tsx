@@ -24,6 +24,7 @@ import { useLaunchActive } from '@/services/launchStage';
 import { consumePendingShare, hydratePendingShare } from '@/services/pendingShare';
 import { configureNotificationHandler } from '@/services/reminderScheduler';
 import { resolveAuthGateNavigation } from '@/utils/authRedirect';
+import { registerDevReviewReset } from '@/utils/devReviewReset';
 
 export {
   ErrorBoundary,
@@ -42,6 +43,11 @@ try {
   configureNotificationHandler();
 } catch (e) {
   console.warn('[reminders] notification handler setup failed', e);
+}
+
+// Dev builds only: "Reset review prompt (QA)" in the dev menu (release bundles skip it).
+if (__DEV__ && Platform.OS !== 'web') {
+  void registerDevReviewReset();
 }
 
 // ---------------------------------------------------------------------------
