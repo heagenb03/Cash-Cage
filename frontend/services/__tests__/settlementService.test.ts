@@ -4,6 +4,8 @@ import {
   getSettlements,
   calculateBankerSettlements,
   SOLVER_TIMEOUT_SENTINEL,
+  isNothingToSettle,
+  isFallbackSource,
 } from '../settlementService';
 import { PlayerBalance } from '@/types/game';
 
@@ -731,5 +733,70 @@ describe('local fallback pre-solve parity with the server', () => {
     expect(result.error).toBe(rejection);
     expect(result.warnings?.[0]).toBe(rejection);
     expect(result.warnings?.slice(1)).toEqual([SPREAD_WARNING, ROUND_WARNING]);
+  });
+});
+
+// ---- bug-664: nothing to settle is a normal result ----
+
+describe('nothing to settle (bug-664)', () => {
+  const bal = (name: string, net: number): PlayerBalance => ({
+    playerId: name,
+    playerName: name,
+    totalBuyins: 0,
+    totalCashouts: 0,
+    netBalance: net,
+  });
+
+  afterEach(() => {
+    delete process.env.EXPO_PUBLIC_API_BASE_URL;
+  });
+
+  it('isNothingToSettle: all zero, sub-half-cent, non-zero, empty', () => {
+    expect(isNothingToSettle([bal('a', 0), bal('b', 0)])).toBe(true);
+    expect(isNothingToSettle([bal('a', 0.004), bal('b', -0.004)])).toBe(true);
+    expect(isNothingToSettle([bal('a', 0.01), bal('b', -0.01)])).toBe(false);
+    expect(isNothingToSettle([])).toBe(false);
+  });
+
+  it('isFallbackSource is true only for client', () => {
+    expect(isFallbackSource('client')).toBe(true);
+    expect(isFallbackSource('server')).toBe(false);
+    expect(isFallbackSource('none')).toBe(false);
+  });
+
+  it('all-zero balances return a none result without calling fetch', async () => {
+    process.env.EXPO_PUBLIC_API_BASE_URL = 'https://example.test';
+    const original = global.fetch;
+    const fetchMock = jest.fn();
+    global.fetch = fetchMock as unknown as typeof global.fetch;
+    try {
+      const result = await getSettlements([bal('a', 0), bal('b', 0)]);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(result.settlements).toEqual([]);
+      expect(result.source).toBe('none');
+      expect(result.algorithm).toBe('none-v1');
+      expect(result.error).toBeUndefined();
+      expect(result.warnings).toBeUndefined();
+    } finally {
+      global.fetch = original;
+    }
+  });
+
+  it('a non-zero pair still calls fetch; an empty server list still falls back', async () => {
+    process.env.EXPO_PUBLIC_API_BASE_URL = 'https://example.test';
+    const original = global.fetch;
+    const fetchMock = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ settlements: [] }),
+    });
+    global.fetch = fetchMock as unknown as typeof global.fetch;
+    try {
+      const result = await getSettlements([bal('a', -10), bal('b', 10)]);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(result.source).toBe('client');
+    } finally {
+      global.fetch = original;
+    }
   });
 });

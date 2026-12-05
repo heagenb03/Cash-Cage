@@ -123,7 +123,7 @@ export interface Settlement {
   amount: number;
 }
 
-export type SettlementSource = 'server' | 'client';
+export type SettlementSource = 'server' | 'client' | 'none';
 
 export interface SettlementMeta {
   algorithm: string;

@@ -3,6 +3,7 @@ import {
   Settlement,
   SettlementRequestSettings,
   SettlementResult,
+  SettlementSource,
   Validation,
 } from '@/types/game';
 import { roundToUnit } from '@/utils/roundingUtils';
@@ -225,6 +226,16 @@ function toSerializableBalances(balances: PlayerBalance[]): PlayerBalance[] {
   }));
 }
 
+/** True when every player nets zero (so there is nothing to pay). */
+export function isNothingToSettle(balances: PlayerBalance[]): boolean {
+  return balances.length > 0 && balances.every(b => Math.abs(b.netBalance) < 0.005);
+}
+
+/** Only the on-device greedy fallback is a fallback; 'none' is a normal result. */
+export function isFallbackSource(source: SettlementSource): boolean {
+  return source === 'client';
+}
+
 /**
  * Server-first settlement resolver (POST /settlements/optimal):
  * Request body → { balances: PlayerBalance[], settings?: SettlementRequestSettings }
@@ -239,6 +250,15 @@ export async function getSettlements(
 
   if (options.forceLocal || balances.length === 0) {
     return createLocalSettlementResult(balances, fallbackReason, options.settings?.cashRoundingUnit);
+  }
+
+  if (isNothingToSettle(balances)) {
+    return {
+      settlements: [],
+      algorithm: 'none-v1',
+      source: 'none',
+      generatedAt: new Date().toISOString(),
+    };
   }
 
   const endpoint = resolveEndpoint(options.endpoint);

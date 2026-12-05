@@ -9,7 +9,7 @@ import HelpSheet from '@/components/HelpSheet';
 import { getSummaryTopicIds, getTopicsByIds } from '@/constants/helpTopics';
 import { GameService } from '@/services/gameService';
 import { reverseProfileStats } from '@/services/firebaseService';
-import { getSettlements, calculateBankerSettlements, SOLVER_TIMEOUT_SENTINEL } from '@/services/settlementService';
+import { getSettlements, calculateBankerSettlements, isFallbackSource, SOLVER_TIMEOUT_SENTINEL } from '@/services/settlementService';
 import { Game, PlayerBalance, SettlementResult } from '@/types/game';
 import { groupSettlementsByRecipient } from '@/utils/settlementUtils';
 import { GameCurrencyScope, useCurrency } from '@/contexts/CurrencyContext';
@@ -230,7 +230,7 @@ setSettlementResult(cachedResult);
       setIsLoadingSettlements(false);
 
       // If server result, we're done
-      if (cachedResult.source === 'server') {
+      if (!isFallbackSource(cachedResult.source)) {
         setLastError(undefined);
         setShowFallbackBanner(false);
         return;
@@ -272,7 +272,7 @@ setSettlementResult(cachedResult);
           await updateGame(game);
         }
 
-        if (result.source !== 'server') {
+        if (isFallbackSource(result.source)) {
           setLastError(result.error ?? 'Using on-device fallback');
           setShowFallbackBanner(true);
         } else {
@@ -330,7 +330,7 @@ setSettlementResult(cachedResult);
       GameService.cacheSettlements(game, result);
       await updateGame(game);
 
-      if (result.source !== 'server') {
+      if (isFallbackSource(result.source)) {
         setLastError(result.error ?? 'Using on-device fallback');
         setShowFallbackBanner(true);
       } else {
