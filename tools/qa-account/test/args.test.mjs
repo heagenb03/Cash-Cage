@@ -51,11 +51,11 @@ for (const state of ['free', 'pro', 'lapsed', 'trial-expired']) {
 }
 
 test('parseArgv: --account after the command', () => {
-  assert.deepEqual(parseArgv(['status', '--account', 'signup1']), { cmd: 'status', account: 'signup1', args: [] });
+  assert.deepEqual(parseArgv(['status', '--account', 'signup1']), { cmd: 'status', account: 'signup1', args: [], skipDevice: false });
 });
 test('parseArgv: --account between and after command args', () => {
-  assert.deepEqual(parseArgv(['tier', '--account', 'main', 'trial', '5']), { cmd: 'tier', account: 'main', args: ['trial', '5'] });
-  assert.deepEqual(parseArgv(['seed', 'one-game', '--account', 'main']), { cmd: 'seed', account: 'main', args: ['one-game'] });
+  assert.deepEqual(parseArgv(['tier', '--account', 'main', 'trial', '5']), { cmd: 'tier', account: 'main', args: ['trial', '5'], skipDevice: false });
+  assert.deepEqual(parseArgv(['seed', 'one-game', '--account', 'main']), { cmd: 'seed', account: 'main', args: ['one-game'], skipDevice: false });
 });
 const usage = (re) => (e) => e instanceof UsageError && re.test(e.message);
 test('missing --account is a usage error naming the accounts', () => {
@@ -93,4 +93,17 @@ for (const argv of [
 
 test('a negative integer token is not an option at parse time', () => {
   assert.doesNotThrow(() => parseArgv(['tier', 'trial', '-1', '--account', 'main']));
+});
+
+test('parseArgv: wipe takes --skip-device (for a capture device that is not the emulator)', () => {
+  assert.deepEqual(parseArgv(['wipe', '--account', 'main', '--skip-device']), {
+    cmd: 'wipe', account: 'main', args: [], skipDevice: true,
+  });
+  assert.equal(parseArgv(['wipe', '--account', 'main']).skipDevice, false);
+});
+
+test('parseArgv: --skip-device is refused on every command but wipe', () => {
+  for (const argv of [['status', '--skip-device'], ['seed', 'one-game', '--skip-device'], ['tier', 'pro', '--skip-device']]) {
+    assert.throws(() => parseArgv([...argv, '--account', 'main']), UsageError, argv.join(' '));
+  }
 });

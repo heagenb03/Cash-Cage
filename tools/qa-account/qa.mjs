@@ -8,7 +8,7 @@ import { parseArgv } from './lib/args.mjs';
 import { tierFields, parseDays, DELETE } from './lib/tier.mjs';
 import { seed } from './lib/seed.mjs';
 import { wipeDevice, preflightDevice } from './lib/deviceStorage.mjs';
-import { runWipe, wipeUserDocUpdate } from './lib/wipe.mjs';
+import { runWipe, wipeUserDocUpdate, withoutDeviceSteps } from './lib/wipe.mjs';
 import { sharedGamesQuery, deleteSharedGamesForOwner } from './lib/sharedGames.mjs';
 
 const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v ?? null);
@@ -64,9 +64,10 @@ async function tier(ctx, [state, daysArg]) {
 const log = (msg) => process.stderr.write(`wipe: ${msg}\n`);
 
 async function wipe(ctx) {
-  const { db, uid, FieldValue, label } = ctx;
+  const { db, uid, FieldValue, label, skipDevice } = ctx;
   const userRef = db.collection('users').doc(uid);
-  const steps = [
+  if (skipDevice) log('--skip-device: no emulator steps; the capture device must be signed out of this account');
+  const steps = withoutDeviceSteps([
     // First: refuse before deleting anything if the device is unreachable or signed in to another account.
     ['device preflight', async () => preflightDevice(uid, { log, label })],
     [
@@ -93,7 +94,7 @@ async function wipe(ctx) {
     // Last: with Firestore empty, a device copy left behind would keep showing the games on this device
     // (and push them back on the next edit), so this must not fail quietly.
     ['device storage', async () => wipeDevice(uid, { log, label })],
-  ];
+  ], skipDevice);
   let final;
   await runWipe(steps, {
     log,
@@ -120,12 +121,12 @@ const COMMANDS = {
 
 async function main(argv) {
   // Rejects unknown commands, a missing or unknown --account, and wrong argument counts before anything connects.
-  const { cmd, account, args } = parseArgv(argv);
+  const { cmd, account, args, skipDevice } = parseArgv(argv);
   const email = QA_ACCOUNTS[account];
   const run = COMMANDS[cmd];
   const admin = getAdmin();
   const uid = await resolveQaUid(admin.auth, admin.projectId, account);
-  const result = await run({ ...admin, uid, account, email, label: `${account} (${email})`, status }, args);
+  const result = await run({ ...admin, uid, account, email, label: `${account} (${email})`, status, skipDevice }, args);
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');
 }
 

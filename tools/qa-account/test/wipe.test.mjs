@@ -51,3 +51,11 @@ test('wipeUserDocUpdate resets prefs and zeroes the stat counters', async () => 
     sampleOpenedAt: 'DEL',
   });
 });
+
+test('withoutDeviceSteps drops only the steps that touch the device', async () => {
+  const { withoutDeviceSteps, DEVICE_STEPS } = await import('../lib/wipe.mjs');
+  const steps = [['device preflight', () => {}], ['firestore games', () => {}], ['device storage', () => {}]];
+  assert.deepEqual(DEVICE_STEPS, ['device preflight', 'device storage']);
+  assert.deepEqual(withoutDeviceSteps(steps, true).map(([n]) => n), ['firestore games']);
+  assert.equal(withoutDeviceSteps(steps, false), steps);
+});

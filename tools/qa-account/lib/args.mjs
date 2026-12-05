@@ -6,7 +6,7 @@ export const COMMAND_ARITY = { wipe: [0, 0], seed: [1, 1], status: [0, 0], tier:
 const ACCOUNT_FLAG = `--account <${QA_ACCOUNT_NAMES.join('|')}>`;
 
 const USAGE = {
-  wipe: `usage: qa.mjs wipe ${ACCOUNT_FLAG}`,
+  wipe: `usage: qa.mjs wipe ${ACCOUNT_FLAG} [--skip-device]`,
   seed: `usage: qa.mjs seed <fixture> ${ACCOUNT_FLAG}`,
   status: `usage: qa.mjs status ${ACCOUNT_FLAG}`,
   tier: `usage: qa.mjs tier <state> [days] ${ACCOUNT_FLAG}`,
@@ -39,6 +39,7 @@ export function parseArgv(argv) {
   // An unknown command gets the command list first, whatever else is on the line.
   if (!Object.hasOwn(COMMAND_ARITY, cmd ?? '')) checkArgs(cmd, []);
   let account;
+  let skipDevice = false;
   const args = [];
   for (let i = 0; i < rest.length; i++) {
     const tok = rest[i];
@@ -46,6 +47,9 @@ export function parseArgv(argv) {
       if (account !== undefined) throw new UsageError(`--account given twice; ${USAGE[cmd]}`);
       if (i + 1 >= rest.length) throw new UsageError(`--account needs a value; ${USAGE[cmd]}`);
       account = rest[++i];
+    } else if (tok === '--skip-device' && cmd === 'wipe') {
+      // The capture device is not the emulator (e.g. a signed-out iPhone): skip the adb steps.
+      skipDevice = true;
     } else if (tok.startsWith('--') || /^-(?!\d+$)/.test(tok)) {
       throw new UsageError(`unknown option "${tok}"; ${USAGE[cmd]}`);
     } else {
@@ -58,5 +62,5 @@ export function parseArgv(argv) {
     throw new UsageError(`unknown account "${account}"; expected ${QA_ACCOUNT_NAMES.join('|')}`);
   }
   checkArgs(cmd, args);
-  return { cmd, account, args };
+  return { cmd, account, args, skipDevice };
 }
