@@ -1274,7 +1274,7 @@ function ActiveGameScreenBody() {
       // Fire-and-forget: flag that a game just completed so Home may ask for a review
       markReviewPending();
 
-      // Fire-and-forget profile stat increment — only on first completion
+      // Fire-and-forget profile stat increment — only when not already counted
       if (!alreadyCounted && user?.uid) {
         // Reminders: record the first completion only. Reopening clears
         // statsCounted, so a re-completion reaches this branch; the reopened

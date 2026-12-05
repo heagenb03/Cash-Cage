@@ -141,7 +141,7 @@ export default function PlayerStatsSheet({
   const coldStreak = stats?.longestLossStreak ?? null;
   const streakTitle = (s: Streak | null): string | undefined => {
     const net = streakNet(stats?.rows ?? [], s);
-    return net == null ? undefined : `${net > 0 ? '+' : ''}${formatAmount(net)} over the run`;
+    return net == null ? undefined : `${netBalanceDisplay(net, formatAmount)} over the run`;
   };
 
   return (
