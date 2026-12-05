@@ -235,7 +235,43 @@ describe('PlayerStatsSheet', () => {
   it('Avg buy-in card detail is "$X total"', async () => {
     const rows = [row('a', 'A', new Date(2026, 9, 1), 10), row('b', 'B', new Date(2026, 9, 8), -5)];
     const r = await render({ ...base, games: 2, rows, avgBuyIn: 50 });
-    expect(blockTexts(r, 'AVG BUY-IN')).toEqual(['AVG BUY-IN', '$100 total', '$50']);
+    expect(blockTexts(r, 'AVG BUY-IN')).toEqual(['AVG BUY-IN', 'Over 2 games', '$100 total', '$50']);
+  });
+
+  it('Avg buy-in title counts the games behind the average', async () => {
+    const five = Array.from({ length: 5 }, (_, i) => row(`g${i}`, `G${i}`, new Date(2026, 9, i + 1), 0));
+    const r5 = await render({ ...base, games: 5, rows: five, avgBuyIn: 50 });
+    expect(blockTexts(r5, 'AVG BUY-IN')[1]).toBe('Over 5 games');
+    const r1 = await render({ ...base, games: 1, rows: five.slice(0, 1), avgBuyIn: 50 });
+    expect(blockTexts(r1, 'AVG BUY-IN')[1]).toBe('Over 1 game');
+  });
+
+  it('streak titles show the net over the run; no streak has no title', async () => {
+    const rows = [
+      row('a', 'A', new Date(2026, 6, 1), -10),
+      row('b', 'B', new Date(2026, 6, 2), -300),
+      row('c', 'C', new Date(2026, 6, 3), 100),
+      row('d', 'D', new Date(2026, 6, 4), 50),
+      row('e', 'E', new Date(2026, 6, 5), 270),
+    ];
+    const r = await render({
+      ...base,
+      games: 5,
+      rows,
+      longestWinStreak: { kind: 'up', length: 3, endIndex: 4 },
+      longestLossStreak: { kind: 'down', length: 2, endIndex: 1 },
+    });
+    expect(blockTexts(r, 'HOT STREAK')[1]).toBe('+$420 over the run');
+    expect(blockTexts(r, 'COLD STREAK')[1]).toBe(`${'$' + -310} over the run`);
+    const none = await render({ ...base, games: 5, rows });
+    expect(blockTexts(none, 'HOT STREAK')).toEqual(['HOT STREAK', '—']);
+    expect(blockTexts(none, 'COLD STREAK')).toEqual(['COLD STREAK', '—']);
+  });
+
+  it("a 1-game streak title is that game's net", async () => {
+    const rows = [row('a', 'A', new Date(2026, 6, 1), 75)];
+    const r = await render({ ...base, games: 1, rows, longestWinStreak: streakOf('up', 1) });
+    expect(blockTexts(r, 'HOT STREAK')[1]).toBe('+$75 over the run');
   });
 
   it('sheet HOT STREAK card reads "W<n>" like the STREAK tile', async () => {
@@ -248,7 +284,7 @@ describe('PlayerStatsSheet', () => {
       longestWinStreak: streakOf('up', 2),
     });
     expect(blockTexts(r, 'STREAK')).toEqual(['STREAK', 'W2']);
-    expect(blockTexts(r, 'HOT STREAK')[2]).toBe('W2');
+    expect(blockTexts(r, 'HOT STREAK')).toContain('W2');
   });
 
   it('sheet COLD STREAK card reads "L<n>"', async () => {
@@ -258,13 +294,13 @@ describe('PlayerStatsSheet', () => {
       row('c', 'C', new Date(2026, 6, 25), -5),
     ];
     const r = await render({ ...base, games: 3, rows, longestLossStreak: streakOf('down', 3) });
-    expect(blockTexts(r, 'COLD STREAK')[2]).toBe('L3');
+    expect(blockTexts(r, 'COLD STREAK')).toContain('L3');
   });
 
   it('a 1-game hot streak reads "W1" in statUp', async () => {
     const rows = [row('a', 'A', new Date(2026, 6, 18), 10)];
     const r = await render({ ...base, games: 1, rows, longestWinStreak: streakOf('up', 1) });
-    expect(blockTexts(r, 'HOT STREAK')[2]).toBe('W1');
+    expect(blockTexts(r, 'HOT STREAK')).toContain('W1');
     expect(colorOf(r, 'HOT STREAK', 'W1')).toBe(Colors.dark.statUp);
   });
 
@@ -283,9 +319,9 @@ describe('PlayerStatsSheet', () => {
       longestLossStreak: { kind: 'down', length: 1, endIndex: 0 },
     });
     const d = (i: number) => formatShortDate(rows[i].date);
-    expect(blockTexts(r, 'HOT STREAK')).toEqual(['HOT STREAK', `${d(1)} – ${d(3)}`, 'W3']);
+    expect(blockTexts(r, 'HOT STREAK')).toEqual(['HOT STREAK', '+$140 over the run', `${d(1)} – ${d(3)}`, 'W3']);
     expect(colorOf(r, 'HOT STREAK', 'W3')).toBe(Colors.dark.statUp);
-    expect(blockTexts(r, 'COLD STREAK')).toEqual(['COLD STREAK', d(0), 'L1']);
+    expect(blockTexts(r, 'COLD STREAK')).toEqual(['COLD STREAK', '$-20 over the run', d(0), 'L1']);
     expect(colorOf(r, 'COLD STREAK', 'L1')).toBe(Colors.dark.statDown);
   });
 

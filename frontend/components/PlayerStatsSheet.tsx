@@ -22,7 +22,7 @@ import { useCurrency } from '@/contexts/CurrencyContext';
 import { formatStreakLabel } from '@/utils/recordFormat';
 import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import { statAccess, StatId } from '@/utils/statGate';
-import { outcomeOf, PlayerGameRow, PlayerStats, Streak } from '@/utils/tableStats';
+import { outcomeOf, PlayerGameRow, PlayerStats, round2, Streak } from '@/utils/tableStats';
 import {
   formatDayRange,
   formatShortDate,
@@ -61,6 +61,15 @@ const streakRange = (rows: PlayerGameRow[], s: Streak | null): string | undefine
   const start = s ? rows[s.endIndex - s.length + 1] : undefined;
   if (!s || !end || !start) return undefined;
   return formatDayRange(start.date, end.date, DASH);
+};
+
+/** Net of the games inside a streak over the oldest-first rows; null when there is no streak. */
+const streakNet = (rows: PlayerGameRow[], s: Streak | null): number | null => {
+  if (!s) return null;
+  const start = s.endIndex - s.length + 1;
+  const run = rows.slice(start, s.endIndex + 1);
+  if (start < 0 || run.length !== s.length) return null;
+  return round2(run.reduce((sum, r) => sum + r.net, 0));
 };
 
 const outcomeColor = (net: number): string => {
@@ -130,6 +139,10 @@ export default function PlayerStatsSheet({
   const streak = stats?.currentStreak ?? null;
   const hotStreak = stats?.longestWinStreak ?? null;
   const coldStreak = stats?.longestLossStreak ?? null;
+  const streakTitle = (s: Streak | null): string | undefined => {
+    const net = streakNet(stats?.rows ?? [], s);
+    return net == null ? undefined : `${net > 0 ? '+' : ''}${formatAmount(net)} over the run`;
+  };
 
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose} onDismiss={onDismiss}>
@@ -238,6 +251,7 @@ export default function PlayerStatsSheet({
                         <StatCard
                           label="AVG BUY-IN"
                           value={formatAmount(stats.avgBuyIn)}
+                          title={`Over ${stats.games} ${stats.games === 1 ? 'game' : 'games'}`}
                           detail={`${formatAmount(
                             stats.rows.reduce((sum, r) => sum + r.buyIn, 0),
                           )} total`}
@@ -261,12 +275,14 @@ export default function PlayerStatsSheet({
                         label="HOT STREAK"
                         value={formatStreak(hotStreak)}
                         valueColor={hotStreak ? Colors.dark.statUp : undefined}
+                        title={streakTitle(hotStreak)}
                         detail={streakRange(stats.rows, hotStreak)}
                       />
                       <StatCard
                         label="COLD STREAK"
                         value={formatStreak(coldStreak)}
                         valueColor={coldStreak ? Colors.dark.statDown : undefined}
+                        title={streakTitle(coldStreak)}
                         detail={streakRange(stats.rows, coldStreak)}
                       />
                       </>
