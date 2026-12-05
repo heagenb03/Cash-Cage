@@ -220,33 +220,24 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
         </GestureDetector>
       </View>
       <View style={styles.rangeRow} testID="pot-range-row">
-        {rows.length > 1 ? (
-          CHART_RANGES.map((r) => {
-            const disabled = windowRows(rows, r, clock).length === 0;
-            const active = r === effectiveRange;
-            return (
-              <Pressable
-                key={r}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active, disabled }}
-                disabled={disabled}
-                onPress={() => changeRange(r)}
-                style={[styles.rangeBtn, disabled && styles.rangeBtnOff]}
-              >
-                <Text style={[styles.rangeText, active && styles.rangeTextActive]}>
-                  {RANGE_BUTTON_LABEL[r]}
-                </Text>
-              </Pressable>
-            );
-          })
-        ) : (
-          // One game: no range to pick, but keep the row's height so the tiles below don't jump.
-          <View
-            style={[styles.rangeBtn, styles.rangeBtnBlank]}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          />
-        )}
+        {CHART_RANGES.map((r) => {
+          const disabled = windowRows(rows, r, clock).length === 0;
+          const active = r === effectiveRange;
+          return (
+            <Pressable
+              key={r}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active, disabled }}
+              disabled={disabled}
+              onPress={() => changeRange(r)}
+              style={[styles.rangeBtn, disabled && styles.rangeBtnOff]}
+            >
+              <Text style={[styles.rangeText, active && styles.rangeTextActive]}>
+                {RANGE_BUTTON_LABEL[r]}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );

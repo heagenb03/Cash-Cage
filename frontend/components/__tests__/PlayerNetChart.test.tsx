@@ -441,9 +441,10 @@ describe('PlayerNetChart', () => {
     expect(all(r).some((t) => t.includes('·'))).toBe(false);
   });
 
-  it('range buttons are hidden for a 1-game player', () => {
-    const r = render([rows12[0]]);
-    expect(buttons(r)).toHaveLength(0);
+  it('range buttons stay live for a 1-game player', () => {
+    const r = render([{ ...rows12[0], date: new Date(2025, 8, 24) }]);
+    expect(buttons(r)).toHaveLength(3);
+    expect(buttons(r).map((b: any) => b.props.accessibilityState.disabled)).toEqual([false, false, false]);
     expect(has(r, '+$10')).toBe(true);
   });
 
@@ -664,8 +665,8 @@ describe('PlayerNetChart access states', () => {
     expect(icons[0].props.name).toBe('lock-closed');
   });
 
-  it('reserves the range row only for 2+ games', () => {
-    expect(spacers(renderAccess([10], 'locked'))).toHaveLength(0);
+  it('reserves the range row from 1 game up', () => {
+    expect(spacers(renderAccess([10], 'locked'))).toHaveLength(1);
     expect(spacers(renderAccess([10, 5], 'locked'))).toHaveLength(1);
   });
 

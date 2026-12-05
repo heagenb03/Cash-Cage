@@ -237,14 +237,34 @@ describe('TablePotChart', () => {
     expect(has(render(), 'avg $200')).toBe(true);
   });
 
-  it('one game: one bar, no range buttons, no average label, caption "1 game · <date>"', () => {
+  it('one game: one bar, no average label, caption "1 game · <date>"', () => {
     const r = render([row(0, 150)]);
     expect(bars(r)).toHaveLength(1);
-    expect(buttons(r)).toHaveLength(0);
     expect(r.root.findAll((n: any) => n.props.testID === 'pot-range-row').length).toBeGreaterThan(0);
     expect(all(r).some((t) => t.startsWith('avg'))).toBe(false);
     expect(r.root.findAllByType('Line' as any)).toHaveLength(0);
     expect(caption(r)).toBe('1 game · Jan 10, 2025');
+  });
+
+  it('one game last week: all three range buttons render, All is selected, none is disabled', () => {
+    const r = render([row(0, 150, 5, new Date(2025, 8, 24))]);
+    const btns = rangeButtons(r);
+    expect(btns).toHaveLength(3);
+    expect(btns.map((b: any) => texts(b.children.map((c: any) => c.children ?? c)).join(''))).toEqual([
+      'Last 10',
+      '1 year',
+      'All',
+    ]);
+    expect(btns.map((b: any) => b.props.accessibilityState)).toEqual([
+      { selected: false, disabled: false },
+      { selected: false, disabled: false },
+      { selected: true, disabled: false },
+    ]);
+  });
+
+  it('one game two years ago: 1 year is disabled, Last 10 and All stay live', () => {
+    const r = render([row(0, 150, 5, new Date(2023, 8, 24))]);
+    expect(rangeButtons(r).map((b: any) => b.props.accessibilityState.disabled)).toEqual([false, true, false]);
   });
 
   it('tap selects: headline is that pot with "pot", caption date · name · N players, View game shows', () => {
@@ -581,19 +601,6 @@ describe('TablePotChart', () => {
       expect(has(r, '—')).toBe(true);
       expect(has(r, 'tracked')).toBe(true);
       expect(bars(r)).toHaveLength(0);
-    });
-
-    it('one-game chart reserves the range row with the placeholder spacer, hidden from screen readers', () => {
-      const p = renderPlaceholder(WIDTH);
-      const c = render([row(0, 150)]);
-      const rowOf = (r: ReactTestRenderer) => r.root.findAll((n: any) => n.props.testID === 'pot-range-row')[0];
-      const spacerOf = (r: ReactTestRenderer) =>
-        rowOf(r).findAll((n: any) => StyleSheet.flatten(n.props.style)?.minHeight === 44)[0];
-      const spacer = spacerOf(c);
-      expect(StyleSheet.flatten(spacer.props.style)).toEqual(StyleSheet.flatten(spacerOf(p).props.style));
-      expect(spacer.props.accessibilityElementsHidden).toBe(true);
-      expect(spacer.props.importantForAccessibility).toBe('no-hide-descendants');
-      expect(c.root.findAllByType(Pressable)).toHaveLength(0);
     });
 
     it('placeholder and one-game chart share the frame styles', () => {

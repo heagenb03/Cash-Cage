@@ -128,7 +128,7 @@ export default function PlayerNetChart({ rows, width, now, access = 'open', onLo
       <LockedChart
         total={allTotal}
         width={width}
-        showRangeSpacer={rows.length > 1}
+        showRangeSpacer={rows.length >= 1}
         signedText={signed(allTotal)}
         onPress={onLockedPress}
       />
@@ -187,7 +187,7 @@ export default function PlayerNetChart({ rows, width, now, access = 'open', onLo
           </View>
         </GestureDetector>
       </View>
-      {rows.length > 1 && (
+      {rows.length >= 1 && (
         <View style={styles.rangeRow}>
           {CHART_RANGES.map((r) => {
             const disabled = windowRows(rows, r, clock).length === 0;
