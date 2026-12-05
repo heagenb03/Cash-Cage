@@ -49,6 +49,12 @@ const SLOT_PAD = 8;
 const CHEVRON_W = 15;
 
 /**
+ * The label box's rendered width for a measured label: rounded up, plus 1 for sub-pixel
+ * rounding. The fit check and the label's minWidth both use it, so they cannot disagree.
+ */
+const labelBoxWidth = (measured: number): number => Math.ceil(measured) + 1;
+
+/**
  * True when the full "<Label> ⌄" trigger would run into the header label, so only the
  * chevron should show (bug-644). Unknown space or width keeps the full form.
  */
@@ -88,9 +94,10 @@ export function estimatedCardHeight(count: number): number {
  * window but not for the Modal's window, so the trigger read 54dp high while the Modal
  * root read y 0. measure()'s pageX/pageY count from the screen top for both on Android
  * and from the root window for both on iOS. The trigger is still translated by the
- * Modal root's page origin rather than assuming it is 0. The card is right-aligned with
- * the trigger and sits MENU_GAP below it, or flips above it (bottom edge MENU_GAP over
- * the trigger's top) when below would run within BOTTOM_MARGIN of the Modal's bottom.
+ * Modal root's page origin rather than assuming it is 0. The card aligns to the trigger's
+ * right edge by default (its left edge when align is 'left') and sits MENU_GAP below it,
+ * or flips above it (bottom edge MENU_GAP over the trigger's top) when below would run
+ * within BOTTOM_MARGIN of the Modal's bottom.
  */
 export function menuPosition(
   trigger: MeasuredRect,
@@ -136,7 +143,8 @@ export function menuPosition(
 /**
  * A generic header sort trigger and its floating menu (the Leaderboard and the active
  * game's Players and Completed headers). The menu is a transparent Modal whose card sits
- * right-aligned under the trigger, measured on open.
+ * under the trigger, measured on open: right-aligned by default, left-aligned when
+ * align="left".
  */
 export default function SortControl<K extends string>({
   options,
@@ -160,7 +168,7 @@ export default function SortControl<K extends string>({
   // sort change decides from a known width and never flashes the full form.
   const [labelWidths, setLabelWidths] = useState<Partial<Record<K, number>>>({});
   const measuredLabel = labelWidths[value];
-  const fullWidth = measuredLabel == null ? null : measuredLabel + CHEVRON_W;
+  const fullWidth = measuredLabel == null ? null : labelBoxWidth(measuredLabel) + CHEVRON_W;
   const compact = sortTriggerCompact(space, fullWidth);
 
   const openMenu = useCallback(() => {
@@ -223,7 +231,7 @@ export default function SortControl<K extends string>({
               styles.triggerLabel,
               // Never narrower than the hidden copy that decided this form fits (+1 for
               // sub-pixel rounding), so the glyphs cannot be clipped by a short box.
-              measuredLabel == null ? null : { minWidth: Math.ceil(measuredLabel) + 1 },
+              measuredLabel == null ? null : { minWidth: labelBoxWidth(measuredLabel) },
             ]}
             maxFontSizeMultiplier={1.3}
             numberOfLines={1}

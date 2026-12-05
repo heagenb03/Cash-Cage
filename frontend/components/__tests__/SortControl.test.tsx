@@ -445,6 +445,12 @@ describe('chevron-only trigger when it would cover the label (bug-644)', () => {
     }
   });
 
+  it('decides fit from the same ceil+1 width the label box renders at', () => {
+    const r = renderSpace('lastPlayed', 97);
+    measure(r, 'lastPlayed', 73.4); // raw 73.4 + 15 + 8 = 96.4 <= 97, but the box is 75 wide: 98 > 97
+    expect(triggerTexts(r)).not.toContain('Last played');
+  });
+
   const measureAll = (r: TestRenderer.ReactTestRenderer) => {
     measure(r, 'net', 25); // 25 + 15 + 8 = 48 <= 61: fits
     measure(r, 'games', 40); // 63 > 61
