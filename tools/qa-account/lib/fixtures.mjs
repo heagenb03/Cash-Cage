@@ -125,7 +125,12 @@ export function buildFixtureFromSpec(name, spec, now, accountCurrency = 'USD') {
       players.push({
         id: playerId,
         name: p.name,
-        completedAt: completed ? new Date(date.getTime() + 4 * UNIT_MS.h) : undefined,
+        // done: a player who cashed out while the game runs (active games only), at their cashout time.
+        completedAt: completed
+          ? new Date(date.getTime() + 4 * UNIT_MS.h)
+          : p.done === true
+            ? new Date(date.getTime() + 3 * UNIT_MS.h + pi * 60000)
+            : undefined,
         ...paymentFields(name, p),
         savedPlayerId,
       });

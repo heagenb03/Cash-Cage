@@ -435,3 +435,25 @@ test('sparse-host: one completed game 600 to 730 days back', () => {
   assert.ok(age >= 600 && age <= 730, `age ${age}`);
   assert.equal(savedPlayers.length, 3);
 });
+
+const doneSpec = {
+  savedPlayers: [],
+  games: [{
+    name: 'Live', date: '-3h', status: 'active',
+    players: [{ name: 'A', buyin: 100, cashout: 150, done: true }, { name: 'B', buyin: 100 }],
+  }],
+};
+
+test('done marks a cashed-out player in an active game', () => {
+  const [g] = buildFixtureFromSpec('t', doneSpec, now).games;
+  const [a, b] = g.players;
+  const cashout = g.transactions.find((t) => t.playerId === a.id && t.type === 'cashout');
+  assert.ok(a.completedAt instanceof Date);
+  assert.equal(a.completedAt.getTime(), cashout.timestamp.getTime());
+  assert.equal(b.completedAt, undefined);
+});
+
+test('toFirestoreGame keeps completedAt for a done player', () => {
+  const [g] = buildFixtureFromSpec('t', doneSpec, now).games;
+  assert.notEqual(toFirestoreGame(g).players[0].completedAt, undefined);
+});
