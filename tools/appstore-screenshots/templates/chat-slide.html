@@ -135,8 +135,8 @@
     msgs.appendChild(el);
   }
 
-  // Chat-plus-phone: the chat shrinks to the upper part of the canvas and the
-  // friend's phone (Cash Cage, framed like the device slides) sits below it.
+  // Chat-plus-phone: the friend's phone (Cash Cage, framed like the device
+  // slides) sits in front of the chat's lower half (see layout-chat-phone).
   if (SLIDE.phone) {
     document.body.classList.add('layout-chat-phone');
     const stage = document.createElement('section');
@@ -145,6 +145,8 @@
     const device = stage.querySelector('.device');
     if (SLIDE.phone.deviceWidth) device.style.setProperty('--device-width', SLIDE.phone.deviceWidth);
     if (SLIDE.phone.deviceY) device.style.setProperty('--device-y', SLIDE.phone.deviceY);
+    if (SLIDE.phone.x) device.style.setProperty('--phone-x', SLIDE.phone.x);
+    if (SLIDE.phone.tilt) device.style.setProperty('--phone-tilt', SLIDE.phone.tilt);
     device.querySelector('.capture').src = SLIDE.phone.capture;
     document.body.appendChild(stage);
   }

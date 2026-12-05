@@ -346,37 +346,43 @@ body.layout-top .device {
 .msg.sent.reply { max-width: 62%; }
 
 /* Link-preview card (slide 3): the chat client's unfurl of the share link, its
-   own bubble under the share text. Neutral grey like a received bubble, never
-   brand purple: it is the messaging app's chrome. Copy its look from a real
-   iMessage capture of the link, not from memory. */
+   own bubble under the share text. Copied from a real iMessage capture of the
+   link (2026-12-05): as wide as the share bubble, the og image on top, then a
+   lighter grey footer with the bold title and the grey domain; iMessage shows no
+   description on this large card. Neutral greys, never brand purple: it is the
+   messaging app's chrome. */
 .msg.link {
-  align-self: flex-end; width: 74%;
+  align-self: flex-end; width: 82%;
   margin-top: 14px; padding: 0; overflow: hidden;
   border-radius: 40px;
-  background: #232326; white-space: normal;
+  background: #2C2C2E; white-space: normal;
 }
 .msg.link img { display: block; width: 100%; aspect-ratio: 1200 / 630; object-fit: cover; }
-.msg.link .lp-body { display: flex; flex-direction: column; gap: 6px; padding: 26px 38px 32px; }
+.msg.link .lp-body { display: flex; flex-direction: column; gap: 4px; padding: 24px 38px 28px; }
 .msg.link .lp-title { color: #f2f2f4; font-size: 38px; font-weight: 700; line-height: 1.25; }
-.msg.link .lp-desc { color: var(--kicker); font-size: 32px; line-height: 1.3; }
-.msg.link .lp-domain { color: var(--kicker); font-size: 30px; line-height: 1.3; }
+.msg.link .lp-desc { color: #98989D; font-size: 32px; line-height: 1.3; }
+.msg.link .lp-domain { color: #98989D; font-size: 32px; line-height: 1.3; }
 
-/* ---- Layout: chat-phone (slide 3: chat on top, friend's phone below) ---- */
-/* The chat no longer bleeds off the bottom: it ends mid-canvas, so it gets its
-   lower corners and border back, and the bleed padding (60px) drops out of its
-   bottom padding. The phone below follows the device-slide CONTRACT (left AND
-   a complete transform) and bleeds off the bottom edge instead. */
-body.layout-chat-phone .surface {
-  top: 19%; bottom: auto; height: 39%;
-  padding-bottom: 44px;
-  border-bottom: 1px solid var(--surface-line);
-  border-radius: 56px;
-}
-body.layout-chat-phone .stage { top: 56%; z-index: 3; }
+/* ---- Layout: chat-phone (slide 3: chat behind, friend's phone in front) ---- */
+/* Heagen's pick (2026-12-05): the chat keeps its full-height bleeding panel and
+   the whole share message reads at the top; the friend's phone sits IN FRONT of
+   the panel's lower half, tilted, down to the Pay button, and is allowed to
+   cover part of the preview card. The thread is TOP-anchored here (the default
+   bottom anchor would hide the newest messages behind the phone) and set a
+   little tighter than the full chat so the message ends above the phone.
+   The phone follows the device-slide CONTRACT (left AND a complete transform);
+   its position and tilt come from --phone-x / --device-y / --phone-tilt. */
+body.layout-chat-phone .surface { top: 15%; }
+body.layout-chat-phone .msgs { justify-content: flex-start; gap: 20px; }
+body.layout-chat-phone .msg { font-size: 38px; padding: 34px 44px; border-radius: 46px; }
+body.layout-chat-phone .msg.link { padding: 0; border-radius: 38px; }
+body.layout-chat-phone .stage { top: 0; z-index: 3; }
 body.layout-chat-phone .device {
-  left: 50%;
-  transform: translateX(-50%);
-  width: var(--device-width, 64%);
+  left: var(--phone-x, -4%);
+  top: var(--device-y, 58%);
+  transform-origin: left top;
+  transform: rotateZ(var(--phone-tilt, -6deg));
+  width: var(--device-width, 60%);
 }
 
 /* ---- Layout: duo (two phones; caption top-center) ---- */
