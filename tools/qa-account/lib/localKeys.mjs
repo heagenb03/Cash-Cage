@@ -23,6 +23,7 @@ export function localWipeKeys(uid) {
     `cc.tierCache:${uid}`,
     `@cashcage:lastOfferedShare:${uid}`,
     `cc.leftoverDismissed:${uid}`,
+    `cc.reminders:${uid}`,
     // Retired and unread, but older installs may still hold it.
     `cc.accountSectionsExpanded:${uid}`,
   ];

@@ -10,7 +10,7 @@ const readTs = (rel) => readFileSync(join(FRONTEND, rel), 'utf8');
 
 // Checked 2026-12-01 against frontend/services/accountKeys.ts (per-account bases) and
 // storageService.ts (device-wide game keys). syncService has no keys of its own.
-test('localWipeKeys lists the 15 account and game keys for the uid', () => {
+test('localWipeKeys lists the 16 account and game keys for the uid', () => {
   assert.deepEqual(localWipeKeys('u1'), [
     '@cashcage:games',
     '@cashcage:activeGameId',
@@ -26,6 +26,7 @@ test('localWipeKeys lists the 15 account and game keys for the uid', () => {
     'cc.tierCache:u1',
     '@cashcage:lastOfferedShare:u1',
     'cc.leftoverDismissed:u1',
+    'cc.reminders:u1',
     'cc.accountSectionsExpanded:u1',
   ]);
 });
@@ -71,7 +72,7 @@ function accountKeyBases() {
   return bases;
 }
 
-test('the resolver reads the 11 known ACCOUNT_KEY_BASES', () => {
+test('the resolver reads the 12 known ACCOUNT_KEY_BASES', () => {
   assert.deepEqual([...accountKeyBases()].sort(), [
     '@cashcage:lastOfferedShare',
     'cc.accountSectionsExpanded',
@@ -81,6 +82,7 @@ test('the resolver reads the 11 known ACCOUNT_KEY_BASES', () => {
     'cc.defaultSettlementMode',
     'cc.defaultTolerance',
     'cc.leftoverDismissed',
+    'cc.reminders',
     'cc.tierCache',
     'saved_player_names',
     'saved_player_tombstones',

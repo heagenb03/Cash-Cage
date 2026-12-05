@@ -23,8 +23,12 @@ const fakeAuth = (impl) => {
   };
 };
 
-test('QA_ACCOUNTS is frozen with exactly main and signup1', () => {
-  assert.deepEqual({ ...QA_ACCOUNTS }, { main: 'cashcageapp@gmail.com', signup1: 'cashcageapp+signup1@gmail.com' });
+test('QA_ACCOUNTS is frozen with exactly main, signup1 and sandbox', () => {
+  assert.deepEqual({ ...QA_ACCOUNTS }, {
+    main: 'cashcageapp@gmail.com',
+    signup1: 'cashcageapp+signup1@gmail.com',
+    sandbox: 'bellheagen@outlook.com',
+  });
   assert.ok(Object.isFrozen(QA_ACCOUNTS));
   assert.equal(QA_PROJECT, 'cashcage-app');
 });

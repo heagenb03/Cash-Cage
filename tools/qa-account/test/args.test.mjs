@@ -59,7 +59,7 @@ test('parseArgv: --account between and after command args', () => {
 });
 const usage = (re) => (e) => e instanceof UsageError && re.test(e.message);
 test('missing --account is a usage error naming the accounts', () => {
-  assert.throws(() => parseArgv(['wipe']), usage(/--account <main\|signup1>/));
+  assert.throws(() => parseArgv(['wipe']), usage(/--account <main\|signup1\|sandbox>/));
 });
 test('duplicate --account is a usage error', () => {
   assert.throws(() => parseArgv(['status', '--account', 'main', '--account', 'signup1']), UsageError);
@@ -69,11 +69,11 @@ test('--account with no value is a usage error', () => {
 });
 for (const name of ['other', 'toString', '__proto__', 'MAIN']) {
   test(`rejects --account ${name}`, () => {
-    assert.throws(() => parseArgv(['status', '--account', name]), usage(/main\|signup1/));
+    assert.throws(() => parseArgv(['status', '--account', name]), usage(/main\|signup1\|sandbox/));
   });
 }
 test('--account takes exactly the next token (tier --account pro is an unknown account)', () => {
-  assert.throws(() => parseArgv(['tier', '--account', 'pro']), usage(/main\|signup1/));
+  assert.throws(() => parseArgv(['tier', '--account', 'pro']), usage(/main\|signup1\|sandbox/));
 });
 test('--account=signup1 is a usage error, not a positional arg', () => {
   assert.throws(() => parseArgv(['status', '--account=signup1']), UsageError);

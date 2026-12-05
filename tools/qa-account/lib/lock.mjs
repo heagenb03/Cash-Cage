@@ -2,6 +2,8 @@
 export const QA_ACCOUNTS = Object.freeze({
   main: 'cashcageapp@gmail.com',
   signup1: 'cashcageapp+signup1@gmail.com',
+  // Heagen's sandbox-purchase test account (added 2026-12-05, guided iPhone QA).
+  sandbox: 'bellheagen@outlook.com',
 });
 export const QA_ACCOUNT_NAMES = Object.freeze(Object.keys(QA_ACCOUNTS));
 export const QA_PROJECT = 'cashcage-app';

@@ -2,7 +2,7 @@
   "name": "qa-account",
   "private": true,
   "type": "module",
-  "description": "Admin tool for the two Cash Cage QA accounts (main: cashcageapp@gmail.com, signup1: cashcageapp+signup1@gmail.com) only: tier, seed, wipe, status.",
+  "description": "Admin tool for the three Cash Cage QA accounts (main: cashcageapp@gmail.com, signup1: cashcageapp+signup1@gmail.com, sandbox: bellheagen@outlook.com) only: tier, seed, wipe, status.",
   "scripts": {
     "test": "node --test"
   },
