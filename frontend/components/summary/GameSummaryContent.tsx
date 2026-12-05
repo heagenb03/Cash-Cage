@@ -9,7 +9,7 @@ import HelpSheet from '@/components/HelpSheet';
 import { getSummaryTopicIds, getTopicsByIds } from '@/constants/helpTopics';
 import { GameService } from '@/services/gameService';
 import { reverseProfileStats } from '@/services/firebaseService';
-import { getSettlements, calculateBankerSettlements, isFallbackSource, SOLVER_TIMEOUT_SENTINEL } from '@/services/settlementService';
+import { getSettlements, calculateBankerSettlements, isFallbackSource, isNothingToSettle, SOLVER_TIMEOUT_SENTINEL } from '@/services/settlementService';
 import { Game, PlayerBalance, SettlementResult } from '@/types/game';
 import { groupSettlementsByRecipient } from '@/utils/settlementUtils';
 import { GameCurrencyScope, useCurrency } from '@/contexts/CurrencyContext';
@@ -225,8 +225,14 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
       ? GameService.getCachedSettlements(game)
       : null;
 
-    if (cachedResult) {
-setSettlementResult(cachedResult);
+    // A 'client' fallback cached for a nothing-to-settle table is stale: builds before
+    // 'none' existed threw on the server's empty list and cached the greedy fallback.
+    // Drop it so getSettlements returns 'none' locally (and the normal path re-caches).
+    if (
+      cachedResult &&
+      !(isFallbackSource(cachedResult.source) && isNothingToSettle(summary.balances))
+    ) {
+      setSettlementResult(cachedResult);
       setIsLoadingSettlements(false);
 
       // If server result, we're done
