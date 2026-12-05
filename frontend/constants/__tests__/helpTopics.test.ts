@@ -142,6 +142,24 @@ describe('approved wording (2026-12-04)', () => {
     );
   });
 
+  it('the settlement-modes body no longer promises a time-limited search', () => {
+    const body = HELP_TOPICS.find((t) => t.id === 'settlement-modes')!.paragraphs.join(' ');
+    expect(body).not.toContain('few seconds');
+    expect(body).toContain('The summary shows exactly who owes who, and how much.');
+  });
+
+  it('the rounding topic is titled "Rounding"', () => {
+    const rounding = HELP_TOPICS.find((t) => t.id === 'rounding')!;
+    expect(rounding.title).toBe('Rounding');
+  });
+
+  it('no How It Works topic title ends with a question mark', () => {
+    const byId = new Map(HELP_TOPICS.map((t) => [t.id, t]));
+    GUIDE_SECTIONS.flatMap((s) => s.ids).forEach((id) => {
+      expect(byId.get(id)!.title.endsWith('?')).toBe(false);
+    });
+  });
+
   it('drops the old phrasings', () => {
     const all = HELP_TOPICS.flatMap((t) => t.paragraphs).join(' ');
     for (const s of ['Player-to-Player', 'friendly desired', 'warns before game completion', 'warning as you can']) {

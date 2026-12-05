@@ -34,13 +34,13 @@ export const HELP_TOPICS: HelpTopic[] = [
     visual: 'modes',
     paragraphs: [
       'Cash Cage can settle any game in two ways.',
-      'Direct: the app works out the fewest payments it can find between the playing players, where winners get paid directly by the losers. The summary shows exactly who owes who, and how much. On big games it returns the best arrangement it found within a few seconds rather than proving no shorter one exists.',
+      'Direct: the app works out the fewest payments it can find between the playing players, where winners get paid directly by the losers. The summary shows exactly who owes who, and how much.',
       "Banker: one person, playing or not, is the designated banker and handles all the cash. The summary shows who the banker needs to pay and how much, linked to each player's preferred payment method, just like at a real table. It assumes the banker has received all buy-ins before the game ends.",
     ],
   },
   {
     id: 'rounding',
-    title: 'What does rounding mean?',
+    title: 'Rounding',
     icon: 'cash-outline',
     paragraphs: [
       'Rounding sets each payment to a round, easy amount so nobody is stuck making change.',
