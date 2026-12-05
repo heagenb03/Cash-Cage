@@ -5,6 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>A Cash Cage game was shared with you</title>
   <meta name="robots" content="noindex" />
+  <!-- Link-preview card for chat apps. They fetch og:image from a server, so it
+       must be an absolute URL. Copy must stay true: a friend needs the app and an
+       account to see the game, so never claim otherwise here. Image source:
+       tools/appstore-screenshots/og.mjs. -->
+  <meta property="og:title" content="Cash Cage: see who owes what" />
+  <meta property="og:description" content="See who owes what and pay in a tap with Cash Cage." />
+  <meta property="og:image" content="https://cashcage-app.web.app/og-share.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:site_name" content="Cash Cage" />
   <!-- The URL itself is the credential (~119 bits). Both iOS exits below are
        cross-origin (App Store, and the plain fallback <a>). Modern browsers
        already default to origin-only referrers, so this is not a live leak,

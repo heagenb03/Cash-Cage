@@ -743,17 +743,32 @@ test('chat slide content fits the canvas', async () => {
     // the last bubble still ended at y=2581, while the preface moved from y=838 to
     // y=34 and the share bubble's top from 1139 to 335, both above the list top
     // (795). So the check is both edges of the list, plus the canvas bottom.
+    // Layout coordinates are floats: a bubble flush with the list edge measured
+    // 0.0001px past it (2582.40015 vs 2582.40002), so allow half a pixel.
+    const EPS = 0.5;
     for (const msg of m.msgs) {
       assert.ok(
-        msg.top >= m.list.top,
+        msg.top >= m.list.top - EPS,
         `"${msg.text}" starts at y=${msg.top}, above the message list's top edge (${m.list.top}): clipped`,
       );
       assert.ok(
-        msg.bottom <= Math.min(m.list.bottom, m.innerHeight),
+        msg.bottom <= Math.min(m.list.bottom, m.innerHeight) + EPS,
         `"${msg.text}" ends at y=${msg.bottom}, past the list (${m.list.bottom}) or canvas (${m.innerHeight})`,
       );
     }
   } finally {
     await browser.close();
   }
+});
+
+test('og card renders at 1200x630', async () => {
+  const { renderOgCard } = await import('../og.mjs');
+  const out = path.join(here, 'out', 'og.png');
+  const browser = await puppeteer.launch();
+  try {
+    await renderOgCard(browser, out);
+  } finally {
+    await browser.close();
+  }
+  assert.deepEqual(pngSize(await readFile(out)), { width: 1200, height: 630 });
 });

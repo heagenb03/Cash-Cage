@@ -157,4 +157,18 @@ describe('doormat drift guard', () => {
     // while every shared link silently stopped reporting its expiry.
     expect(doormatSource).toContain(`get('${EXPIRY_PARAM}')`);
   });
+
+  it('carries an absolute og:image that exists in public/', () => {
+    expect(doormatSource).toContain('property="og:image" content="https://cashcage-app.web.app/og-share.png"');
+    expect(fs.existsSync(path.join(__dirname, '..', '..', '..', 'public', 'og-share.png'))).toBe(true);
+  });
+
+  it('og copy makes no no-app claim', () => {
+    const og = (prop: string) =>
+      new RegExp('property="og:' + prop + '" content="([^"]*)"').exec(doormatSource)?.[1];
+    const copy = [og('title'), og('description')];
+    expect(copy.every((c) => typeof c === 'string' && c.length > 0)).toBe(true);
+    for (const c of copy) expect(c).not.toMatch(/no app|without the app/i);
+  });
 });
+

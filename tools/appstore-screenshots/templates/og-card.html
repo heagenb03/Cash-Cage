@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="base.css">
+<style>
+  /* Link-preview card for public/g/index.html (og:image, 1200x630).
+     The app's own #0A0A0A, not the slides' purple canvas: the card stands for
+     the share page, which is #0A0A0A. Same suit watermark as the slides. */
+  body { background: #0A0A0A; }
+  .og {
+    position: relative; z-index: 1; height: 100%;
+    display: flex; align-items: center; justify-content: center; gap: 64px;
+  }
+  .og img { width: 360px; height: 360px; border-radius: 80px; box-shadow: 0 0 0 2px rgba(255,255,255,.08); }
+  .og .name {
+    font-weight: 800; font-size: 120px; letter-spacing: -2px; line-height: 1;
+    background: linear-gradient(100deg, var(--headline-grad-a), var(--headline-grad-b));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    padding-bottom: 8px;
+  }
+</style>
+</head>
+<body>
+<script>const SLIDE = /*__SLIDE_JSON__*/null;</script>
+<div class="suits"></div>
+<main class="og">
+  <img src="../../../frontend/assets/images/icon.png" alt="">
+  <div class="name">Cash Cage</div>
+</main>
+</body>
+</html>
