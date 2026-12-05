@@ -39,7 +39,7 @@ export default function ReminderAskSheet({ visible, suggestion, onAccept, onNotN
     >
       <ReminderTimePicker value={times} onChange={setTimes} fallbackHour={suggestion.hour} />
       <Text style={styles.note}>
-        We'll also check in once if it's been a few weeks since your last game.
+        We'll also check in if it's been 2 weeks since your last game, and again at 4 and 8 weeks.
       </Text>
     </AppModal>
   );
