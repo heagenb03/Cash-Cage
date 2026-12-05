@@ -347,6 +347,18 @@ describe('align="left"', () => {
     expect(flat(renderLeft(), 'leaderboard-sort-measure').right).toBe(0);
   });
 
+  it('the visible label renders with the same text props as the hidden measuring copy, and a box at least as wide', () => {
+    const r = renderLeft('left', 200);
+    measureLast(r);
+    const visible = r.root.findAll(
+      (n: any) => n.props.maxFontSizeMultiplier === 1.3 && n.props.children === 'Last played' && !n.props.testID,
+    )[0];
+    const copy = r.root.findAll((n: any) => n.props.testID === 'leaderboard-sort-measure-text-lastPlayed')[0];
+    expect(visible.props.numberOfLines).toBe(copy.props.numberOfLines);
+    expect(visible.props.maxFontSizeMultiplier).toBe(copy.props.maxFontSizeMultiplier);
+    expect(StyleSheet.flatten(visible.props.style).minWidth).toBe(74);
+  });
+
   it('keeps the slot padding in the compact decision', () => {
     expect(sortTriggerCompact(95, 88)).toBe(true);
   });

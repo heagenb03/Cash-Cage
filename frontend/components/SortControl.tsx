@@ -218,7 +218,16 @@ export default function SortControl<K extends string>({
         ]}
       >
         {compact ? null : (
-          <Text style={styles.triggerLabel} maxFontSizeMultiplier={1.3}>
+          <Text
+            style={[
+              styles.triggerLabel,
+              // Never narrower than the hidden copy that decided this form fits (+1 for
+              // sub-pixel rounding), so the glyphs cannot be clipped by a short box.
+              measuredLabel == null ? null : { minWidth: Math.ceil(measuredLabel) + 1 },
+            ]}
+            maxFontSizeMultiplier={1.3}
+            numberOfLines={1}
+          >
             {label}
           </Text>
         )}
