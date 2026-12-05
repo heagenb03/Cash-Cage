@@ -7,7 +7,8 @@ import type { Game } from '@/types/game';
 /** weekday is 1-7 with 1 = Sunday (expo-notifications calendar convention). */
 export type ReminderTime = { weekday: number; hour: number; minute: number };
 
-export const NUDGE_DELAY_DAYS = 21;
+/** Check-ins after the last game: 2, 4 and 8 weeks. Nothing after the last one. */
+export const NUDGE_DELAYS_DAYS = [14, 28, 56] as const;
 export const NEWEST_FEATURE_LINE = 'New: stats for your regulars.';
 
 const RECENT_GAMES = 8;
@@ -156,24 +157,28 @@ export function suggestReminderTime(games: Game[]): ReminderTime {
   return { weekday: bestDay + 1, hour, minute: 0 };
 }
 
-/** When to fire the one-off nudge, or null if it should not be scheduled. */
-export function nudgeFireDate(
+/** When to fire each check-in; entries already in the past are dropped. */
+export function nudgeFireDates(
   lastCompletionAt: number | null,
   reminderOn: boolean,
   reminderTime: ReminderTime | null,
   now: number,
-): Date | null {
-  if (reminderOn || lastCompletionAt === null) return null;
+): { date: Date; delayDays: number }[] {
+  if (reminderOn || lastCompletionAt === null) return [];
   const last = new Date(lastCompletionAt);
-  if (Number.isNaN(last.getTime())) return null;
-  const fire = new Date(
-    last.getFullYear(),
-    last.getMonth(),
-    last.getDate() + NUDGE_DELAY_DAYS,
-    reminderTime?.hour ?? DEFAULT_NUDGE_HOUR,
-    reminderTime?.minute ?? 0,
-  );
-  return fire.getTime() <= now ? null : fire;
+  if (Number.isNaN(last.getTime())) return [];
+  const out: { date: Date; delayDays: number }[] = [];
+  for (const delayDays of NUDGE_DELAYS_DAYS) {
+    const date = new Date(
+      last.getFullYear(),
+      last.getMonth(),
+      last.getDate() + delayDays,
+      reminderTime?.hour ?? DEFAULT_NUDGE_HOUR,
+      reminderTime?.minute ?? 0,
+    );
+    if (date.getTime() > now) out.push({ date, delayDays });
+  }
+  return out;
 }
 
 const MANY_BODIES = [
@@ -196,9 +201,16 @@ export function reminderBody(
   return { title: 'Game night?', body };
 }
 
-export function nudgeBody(): { title: string; body: string } {
+function nudgeSpan(delayDays: number): string {
+  if (delayDays === 14) return '2 weeks';
+  if (delayDays === 28) return '4 weeks';
+  if (delayDays === 56) return '2 months';
+  return 'a few weeks';
+}
+
+export function nudgeBody(delayDays: number): { title: string; body: string } {
   return {
     title: 'Been a while',
-    body: `It's been a few weeks since your last game. ${NEWEST_FEATURE_LINE}`,
+    body: `It's been ${nudgeSpan(delayDays)} since your last game. ${NEWEST_FEATURE_LINE}`,
   };
 }

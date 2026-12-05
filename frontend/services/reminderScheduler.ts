@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import type { ReminderState } from '@/services/reminderPrefs';
 import {
   nudgeBody,
-  nudgeFireDate,
+  nudgeFireDates,
   reminderBody,
   type ReminderTime,
 } from '@/utils/reminderSchedule';
@@ -146,13 +146,19 @@ export async function rebuildReminders(
       return;
     }
     if (!state.weeklyOn && !state.checkInOptOut) {
-      const fire = nudgeFireDate(
+      const fires = nudgeFireDates(
         state.lastCompletionAt,
         false,
         state.reminderTimes[0] ?? null,
         now,
       );
-      if (fire) await d.scheduleAt(fire, nudgeBody());
+      for (const { date, delayDays } of fires) {
+        try {
+          await d.scheduleAt(date, nudgeBody(delayDays));
+        } catch (e) {
+          console.warn('[reminders] scheduling one check-in failed', e);
+        }
+      }
     }
   } catch (e) {
     console.warn('[reminders] rebuild failed', e);

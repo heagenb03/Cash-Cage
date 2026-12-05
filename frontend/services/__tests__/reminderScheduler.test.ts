@@ -5,7 +5,7 @@ import {
   defaultNotifDeps,
   rebuildReminders,
 } from '@/services/reminderScheduler';
-import { nudgeBody, nudgeFireDate, reminderBody } from '@/utils/reminderSchedule';
+import { nudgeBody, nudgeFireDates, reminderBody } from '@/utils/reminderSchedule';
 
 jest.mock('expo-notifications', () => ({}));
 
@@ -72,15 +72,31 @@ describe('rebuildReminders', () => {
     expect(at).not.toHaveBeenCalled();
   });
 
-  it('schedules the nudge when reminder is off', async () => {
+  it('schedules the three check-ins when reminder is off', async () => {
     const last = new Date(2026, 11, 2, 22, 0).getTime();
     const s = state({ notificationsOn: true, lastCompletionAt: last });
-    const expected = nudgeFireDate(last, false, null, NOW);
-    expect(expected).not.toBeNull();
-    const at = jest.fn(async () => {});
+    const expected = nudgeFireDates(last, false, null, NOW);
+    expect(expected).toHaveLength(3);
+    const at = jest.fn(async (_d: Date, _c: unknown) => {});
     const { deps } = makeDeps({ scheduleAt: at });
     await rebuildReminders(input(s), deps);
-    expect(at).toHaveBeenCalledWith(expected, nudgeBody());
+    expect(at).toHaveBeenCalledTimes(3);
+    expected.forEach((e, i) => {
+      expect(at).toHaveBeenNthCalledWith(i + 1, e.date, nudgeBody(e.delayDays));
+    });
+  });
+
+  it('still schedules the other check-ins when one fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const last = new Date(2026, 11, 2, 22, 0).getTime();
+    const s = state({ notificationsOn: true, lastCompletionAt: last });
+    const at = jest
+      .fn(async (_d: Date, _c: unknown) => {})
+      .mockRejectedValueOnce(new Error('boom'));
+    const { deps } = makeDeps({ scheduleAt: at });
+    await rebuildReminders(input(s), deps);
+    expect(at).toHaveBeenCalledTimes(3);
+    warn.mockRestore();
   });
 
   it('schedules nothing when the nudge date is past', async () => {
@@ -150,7 +166,7 @@ describe('rebuildReminders', () => {
     const at = jest.fn(async () => {});
     const { deps } = makeDeps({ scheduleAt: at });
     await rebuildReminders(input(state({ notificationsOn: true, lastCompletionAt: last })), deps);
-    expect(at).toHaveBeenCalledTimes(1);
+    expect(at).toHaveBeenCalledTimes(3);
     at.mockClear();
     await rebuildReminders(
       input(state({ notificationsOn: true, checkInOptOut: true, lastCompletionAt: last })),

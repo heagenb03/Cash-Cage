@@ -1,10 +1,10 @@
 import type { Game } from '@/types/game';
 import {
   NEWEST_FEATURE_LINE,
-  NUDGE_DELAY_DAYS,
+  NUDGE_DELAYS_DAYS,
   nudgeBody,
   formatReminderSummary,
-  nudgeFireDate,
+  nudgeFireDates,
   normalizeReminderTimes,
   reminderBody,
   setReminderHour,
@@ -72,25 +72,47 @@ describe('suggestReminderTime', () => {
   });
 });
 
-describe('nudgeFireDate', () => {
+describe('nudgeFireDates', () => {
   const T = new Date(2026, 10, 3, 12, 0).getTime();
-  const now = T;
+  const now = new Date(2026, 10, 4, 12, 0).getTime();
 
-  it('fires 21 days later at 18:00 local by default', () => {
-    const d = nudgeFireDate(T, false, null, now)!;
-    const e = new Date(2026, 10, 3 + NUDGE_DELAY_DAYS, 18, 0);
-    expect(d.getTime()).toBe(e.getTime());
+  it('exposes the 2, 4 and 8 week delays', () => {
+    expect([...NUDGE_DELAYS_DAYS]).toEqual([14, 28, 56]);
+  });
+
+  it('fires 14, 28 and 56 days later at 18:00 local by default', () => {
+    const r = nudgeFireDates(T, false, null, now);
+    expect(r.map((x) => x.delayDays)).toEqual([14, 28, 56]);
+    expect(r.map((x) => x.date.getTime())).toEqual([
+      new Date(2026, 10, 17, 18, 0).getTime(),
+      new Date(2026, 11, 1, 18, 0).getTime(),
+      new Date(2026, 11, 29, 18, 0).getTime(),
+    ]);
   });
 
   it('uses the reminder time when set', () => {
-    const d = nudgeFireDate(T, false, { weekday: 6, hour: 17, minute: 15 }, now)!;
-    expect(d.getTime()).toBe(new Date(2026, 10, 24, 17, 15).getTime());
+    const r = nudgeFireDates(T, false, { weekday: 6, hour: 17, minute: 15 }, now);
+    expect(r.map((x) => x.date.getTime())).toEqual([
+      new Date(2026, 10, 17, 17, 15).getTime(),
+      new Date(2026, 11, 1, 17, 15).getTime(),
+      new Date(2026, 11, 29, 17, 15).getTime(),
+    ]);
   });
 
-  it('returns null when reminder is on, no completion, or already past', () => {
-    expect(nudgeFireDate(T, true, null, now)).toBeNull();
-    expect(nudgeFireDate(null, false, null, now)).toBeNull();
-    expect(nudgeFireDate(T, false, null, new Date(2026, 11, 30).getTime())).toBeNull();
+  it('drops dates already past', () => {
+    const later = new Date(2026, 11, 3, 12, 0).getTime();
+    const r = nudgeFireDates(T, false, null, later);
+    expect(r.map((x) => x.delayDays)).toEqual([56]);
+  });
+
+  it('returns nothing after the 56 day mark', () => {
+    expect(nudgeFireDates(T, false, null, new Date(2026, 11, 30).getTime())).toEqual([]);
+  });
+
+  it('returns nothing when reminder is on or the last completion is missing or invalid', () => {
+    expect(nudgeFireDates(T, true, null, now)).toEqual([]);
+    expect(nudgeFireDates(null, false, null, now)).toEqual([]);
+    expect(nudgeFireDates(NaN, false, null, now)).toEqual([]);
   });
 });
 
@@ -109,8 +131,16 @@ describe('copy', () => {
     expect(reminderBody(6, 3).body).toBe(bodies[0]);
   });
 
-  it('nudgeBody ends with the newest feature line', () => {
-    expect(nudgeBody().body.endsWith(NEWEST_FEATURE_LINE)).toBe(true);
+  it('nudgeBody names the span and ends with the newest feature line', () => {
+    for (const d of [14, 28, 56]) {
+      const r = nudgeBody(d);
+      expect(r.title).toBe('Been a while');
+      expect(r.body.endsWith(NEWEST_FEATURE_LINE)).toBe(true);
+    }
+    expect(nudgeBody(14).body).toBe(`It's been 2 weeks since your last game. ${NEWEST_FEATURE_LINE}`);
+    expect(nudgeBody(28).body).toBe(`It's been 4 weeks since your last game. ${NEWEST_FEATURE_LINE}`);
+    expect(nudgeBody(56).body).toBe(`It's been 2 months since your last game. ${NEWEST_FEATURE_LINE}`);
+    expect(nudgeBody(7).body).toBe(`It's been a few weeks since your last game. ${NEWEST_FEATURE_LINE}`);
   });
 });
 

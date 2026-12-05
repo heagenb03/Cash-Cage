@@ -37,7 +37,7 @@ const EMPTY_STATE: ReminderState = {
   variant: 0,
 };
 
-const CAPTION = "If it's been 3 weeks since your last game, we'll send one check-in.";
+const CAPTION = "If it's been 2 weeks since your last game, we'll send a reminder with what's new, and again at 4 and 8 weeks.";
 
 const blockedVisible = (root: ReactTestInstance) =>
   root.findAllByType(NotificationsBlockedModal)[0].props.visible === true;

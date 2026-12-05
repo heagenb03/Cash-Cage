@@ -21,7 +21,7 @@ import {
   type ReminderTime,
 } from '@/utils/reminderSchedule';
 
-const CHECK_IN_CAPTION = "If it's been 3 weeks since your last game, we'll send one check-in.";
+const CHECK_IN_CAPTION = "If it's been 2 weeks since your last game, we'll send a reminder with what's new, and again at 4 and 8 weeks.";
 
 interface Props {
   uid: string;
