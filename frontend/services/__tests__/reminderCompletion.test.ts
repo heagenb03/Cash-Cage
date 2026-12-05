@@ -1,4 +1,4 @@
-import { recordFirstCompletion } from '@/services/reminderCompletion';
+import { recordFirstCompletion, shouldRecordFirstCompletion } from '@/services/reminderCompletion';
 import { updateReminderState } from '@/hooks/useReminderSync';
 
 jest.mock('@/hooks/useReminderSync', () => ({ updateReminderState: jest.fn() }));
@@ -42,4 +42,11 @@ describe('recordFirstCompletion', () => {
     await expect(recordFirstCompletion('u1', [], 'ios', () => 1)).resolves.toBeUndefined();
     warn.mockRestore();
   });
+});
+
+describe('shouldRecordFirstCompletion', () => {
+  it('is false for a reopened game even when not counted yet',()=>{ expect(shouldRecordFirstCompletion({ reopened: true }, false)).toBe(false); });
+  it('is true for a never-reopened, uncounted game',()=>{ expect(shouldRecordFirstCompletion({}, false)).toBe(true); });
+  it('is true when reopened is false',()=>{ expect(shouldRecordFirstCompletion({ reopened: false }, false)).toBe(true); });
+  it('is false when already counted',()=>{ expect(shouldRecordFirstCompletion({}, true)).toBe(false); });
 });

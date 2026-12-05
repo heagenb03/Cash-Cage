@@ -72,7 +72,7 @@ import Colors from '@/constants/Colors';
 import { useFirstGamePending } from '@/hooks/useFirstGamePending';
 import { showEmptyGameSampleCard } from '@/utils/firstGame';
 import { markReviewPending } from '@/utils/reviewPrompt';
-import { recordFirstCompletion } from '@/services/reminderCompletion';
+import { recordFirstCompletion, shouldRecordFirstCompletion } from '@/services/reminderCompletion';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -1259,9 +1259,10 @@ function ActiveGameScreenBody() {
               },
             });
 
-      // Count profile stats only on the FIRST completion. Reopening a game
-      // leaves statsCounted set, so a re-completion won't double-count. Set the
-      // flag before this persist so the existing updateGame writes it.
+      // Count profile stats only when not already counted. Reopening a game
+      // CLEARS statsCounted (after reverseProfileStats), so a re-completion
+      // re-counts the corrected values. Set the flag before this persist so
+      // the existing updateGame writes it.
       const alreadyCounted = activeGame.statsCounted === true;
       if (!alreadyCounted) activeGame.statsCounted = true;
 
@@ -1273,9 +1274,12 @@ function ActiveGameScreenBody() {
 
       // Fire-and-forget profile stat increment — only on first completion
       if (!alreadyCounted && user?.uid) {
-        // Reminders: record the first completion only; a re-completion has
-        // statsCounted set and never reaches this branch.
-        void recordFirstCompletion(user.uid, games);
+        // Reminders: record the first completion only. Reopening clears
+        // statsCounted, so a re-completion reaches this branch; the reopened
+        // flag keeps it out of the reminder ask (bug-658).
+        if (shouldRecordFirstCompletion(activeGame, alreadyCounted)) {
+          void recordFirstCompletion(user.uid, games);
+        }
         const totalPot = balances.reduce((sum, b) => sum + b.totalBuyins, 0);
         const playerCount = activeGame.players.length;
         if (Number.isFinite(totalPot) && totalPot > 0 && playerCount > 0) {

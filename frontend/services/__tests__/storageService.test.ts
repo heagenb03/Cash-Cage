@@ -92,6 +92,12 @@ describe('StorageService.loadGames — player field fidelity', () => {
     expect(raw[0].players[0].preferredPayment).toEqual({ method: 'cash' });
   });
 
+  it('keeps reopened through save and load', async () => {
+    await StorageService.saveGames([makeGame({ reopened: true })]);
+    const [loaded] = await StorageService.loadGames();
+    expect(loaded.reopened).toBe(true);
+  });
+
   it('still deserializes completedAt into a Date and leaves it undefined when absent', async () => {
     const game = makeGame({
       players: [

@@ -214,6 +214,11 @@ describe('deserializeFirestoreGame', () => {
     expect(game.statsCounted).toBe(true);
   });
 
+  it('round-trips reopened (must be in the deserialize whitelist)', () => {
+    expect(deserializeFirestoreGame({ ...baseDoc, reopened: true }).reopened).toBe(true);
+    expect(deserializeFirestoreGame(baseDoc).reopened).toBeUndefined();
+  });
+
   it('leaves statsCounted undefined when absent in the document', () => {
     const game = deserializeFirestoreGame(baseDoc);
     expect(game.statsCounted).toBeUndefined();

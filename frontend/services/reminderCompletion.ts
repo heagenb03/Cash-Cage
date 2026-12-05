@@ -21,3 +21,15 @@ export async function recordFirstCompletion(
     console.warn('[reminders] recording completion failed', e);
   }
 }
+
+/**
+ * Whether a completion should feed the reminder ask: only a game's first
+ * completion. A reopened game never counts again (bug-658), even though
+ * reopening clears statsCounted.
+ */
+export function shouldRecordFirstCompletion(
+  game: Pick<Game, 'reopened'>,
+  alreadyCounted: boolean,
+): boolean {
+  return !alreadyCounted && game.reopened !== true;
+}

@@ -86,6 +86,11 @@ export interface Game {
    *  re-completed. Absent on games completed before this feature. */
   statsCounted?: boolean;
 
+  /** Set once a completed game has been reopened, and never cleared. A
+   *  re-completion is then not a first completion for the reminder ask
+   *  (bug-658). Absent on games never reopened. */
+  reopened?: boolean;
+
   /** The /sharedGames document this game was last published to, if any. Present
    *  so a re-share REFRESHES the link already sitting in a group chat instead of
    *  minting a second one beside a stale first. 20 chars, [A-Za-z0-9]. */

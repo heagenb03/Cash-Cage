@@ -397,6 +397,14 @@ describe('GameService.reopenGame', () => {
     expect(game.statsCounted).toBe(false);
   });
 
+  it('reopenGame sets reopened and keeps it', () => {
+    const game = createTestGame({ status: 'completed', statsCounted: true });
+    GameService.reopenGame(game);
+    expect(game.reopened).toBe(true);
+    expect(game.status).toBe('active');
+    expect(game.statsCounted).toBe(false);
+  });
+
   it('clears statsCounted even when it was never set (stays falsy, no throw)', () => {
     const game = createTestGame({ status: 'completed' });
     GameService.reopenGame(game);

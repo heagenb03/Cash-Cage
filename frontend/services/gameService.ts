@@ -275,10 +275,13 @@ export class GameService {
    * stats with the corrected values. The call site is responsible for
    * reversing the previously counted contribution (reverseProfileStats)
    * BEFORE this flag is cleared — see the reopen handler in summary.tsx.
+   * Marks the game reopened for good, so a re-completion is not a first
+   * completion for reminders (bug-658).
    */
   static reopenGame(game: Game): void {
     game.status = 'active';
     game.statsCounted = false;
+    game.reopened = true;
     GameService.clearSettlementCache(game);
   }
 

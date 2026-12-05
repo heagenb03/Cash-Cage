@@ -622,6 +622,7 @@ export function deserializeFirestoreGame(data: Record<string, any>): Game {
     settlementMode: data.settlementMode,
     bankerPlayerId: data.bankerPlayerId,
     statsCounted: data.statsCounted,
+    reopened: data.reopened,
     defaultBuyIn: data.defaultBuyIn,
     shareId: data.shareId,
     shareAcked: data.shareAcked,
