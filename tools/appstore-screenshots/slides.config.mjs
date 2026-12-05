@@ -2,115 +2,98 @@ export const DEVICES = {
   iphone: { width: 1290, height: 2796, dir: 'iphone-6_9' },
 };
 
-// Demo game: "Friday Night Poker", pot $2,100 (staged 2026-07-18).
-// SHARE_TEXT is the app's real Share output for the completed staged game, pasted by
-// Heagen 2026-07-18. Single blank lines between sections. No "Settled with Cash Cage"
-// footer — Heagen intentionally omitted it (no promo inside a promo screenshot).
+// 2.1.0 set (item E1, 2026-12-05). Every capture is from Heagen's iPhone 16 on the main
+// account seeded with `qa.mjs seed store-demo`, in captures/2.1.0/. Status bars were
+// tidied after capture (one clean 5:15 bar pasted over rows 0-149 of each; nothing
+// below changed), which also removed friend-shared's "◀ Notes" breadcrumb.
+const CAP = '../captures/2.1.0';
+
+// The app's real Share output for the completed Friday Night Poker, pasted by Heagen
+// 2026-12-05, with its final URL line removed: slide 3 shows the link as the chat
+// client's preview card instead (no raw share URL on any slide). The solver's
+// settlements differ from July's but are equally optimal (four transfers).
 const SHARE_TEXT = `Friday Night Poker
 
 Total Pot: $2,100.00
 
 Settlements:
 • Doyle (Venmo @doylethewhale): $400.00 from Daniel
-• Maria (Venmo @mariahluvpoker): $300.00 from Johnny, $80.00 from Wolfgang
-• Phil (Zelle (123)456-7890): $220.00 from Wolfgang`;
+• Maria (Venmo @mariahluvpoker): $300.00 from Wolfgang, $80.00 from Johnny
+• Phil (Zelle (123)456-7890): $220.00 from Johnny
+
+
+View the game and pay with a tap:`;
 
 export const SLIDES = [
   {
-    // Device-only (no popped card): the completed-summary capture already shows the
-    // full expanded Doyle settlement (Venmo handle, RECEIVES $400, FROM Daniel, Pay ->)
-    // AND the $2,100 total pot, so a popped card would only duplicate + clip at the
-    // bottom edge. Approved by Heagen 2026-07-18 over two popped-card variants.
+    // Completed summary: total pot, Doyle's card expanded with Pay.
     n: 1, template: 'device-slide.html', layout: 'hero',
     kicker: 'Settle Up', headline: ['Who Pays Who', 'And How'],
-    capture: '../captures/slide1-summary.png',
+    capture: `${CAP}/summary.png`,
     deviceWidth: '88%', deviceY: '6%',
     cards: [],
   },
   {
-    // Settings panel expanded over the populated game: Direct|Banker toggle
-    // (Banker selected) + Banker row + Rounding + Imbalance tolerance, players
-    // below. The panel is the subject — no popped card; the device alone shows it.
-    n: 2, template: 'device-slide.html', layout: 'left',
+    // Two phones: the Account page (pot per game, records) behind on the left,
+    // Doyle's player sheet (net chart, W5 streak) in front on the right. If either
+    // is unreadable at thumbnail size, this splits into two slides (plan Task 6).
+    n: 2, template: 'device-slide.html', layout: 'duo',
+    kicker: 'Poker Stats', headline: ['Know Your Table', 'Game After Game'],
+    capture: `${CAP}/account-stats.png`,
+    capture2: `${CAP}/player-doyle.png`,
+    deviceWidth: '64%', deviceY: '-3%',
+    deviceWidth2: '64%', deviceY2: '11%',
+    cards: [],
+  },
+  {
+    // Chat behind (the share text after it has left the app, link as a preview
+    // card), the friend's phone in front of its lower half: the shared game with Pay.
+    // `sentStyle: 'accent'` keeps the grey sent bubble (see the slide-3 tests).
+    n: 3, template: 'chat-slide.html',
+    kicker: 'Share & Pay', headline: ['Tap The Link,', 'Pay In One Tap'],
+    sentStyle: 'accent',
+    shareText: SHARE_TEXT,
+    linkPreview: {
+      title: 'Cash Cage: see who owes what',
+      domain: 'cashcage-app.web.app',
+      image: '../../../public/og-share.png',
+    },
+    chat: { title: 'The Fishes', members: ['D', 'M', 'P', 'W'], count: 6 },
+    // Matches the 5:15 in the captures' status bars.
+    timestamp: '5:15 PM',
+    // Emoji depend on Chromium's system-font fallback (Inter has no emoji glyphs).
+    reactions: { emoji: ['\u{1F525}', '\u{1F4B0}'], count: 3 },
+    // Rail-agnostic by contract -- see the 'reply copy names no payment rail' test.
+    // Johnny pays both Maria and Phil in this game.
+    replies: [],
+    // Heagen's pick (R of three angles, 2026-12-05): bottom-right, tilted right, so the
+    // card's icon and title start stay visible to its left and Pay is in view.
+    phone: { capture: `${CAP}/friend-shared.png`, x: '44%', deviceY: '60%', deviceWidth: '60%', tilt: '6deg' },
+    cards: [],
+  },
+  {
+    // Active game: two players still in, three cashed out under COMPLETED.
+    n: 4, template: 'device-slide.html', layout: 'top',
+    kicker: 'Game Night', headline: ['Track Every', 'Buy-In & Cashout'],
+    capture: `${CAP}/active.png`,
+    deviceWidth: '96%', deviceY: '-14%',
+    cards: [],
+  },
+  {
+    // Settings panel expanded: Direct | Banker toggle with Banker selected.
+    n: 5, template: 'device-slide.html', layout: 'left',
     kicker: 'Two Ways to Settle', headline: ['Direct Or Banker', 'Your Call'],
-    capture: '../captures/slide3-settings-new.png',
+    capture: `${CAP}/settings-banker.png`,
     deviceWidth: '94%', deviceY: '-6%',
     cards: [],
   },
   {
-    // Frameless group-chat scene. Deliberately the only slide WITHOUT a device
-    // frame: its subject is the share text after it has left the app, so Cash
-    // Cage's own frame would misrepresent where that text lives.
-    // `sentStyle: 'accent'` selects the neutral-grey sent bubble; omitting it
-    // selects the iMessage-blue bubble. Grey was chosen deliberately over blue:
-    // the purple `@handles` in the share text are the remaining signal that
-    // it's Cash Cage's output, and they lose most of their separation from
-    // the white body text on a blue fill.
-    n: 3, template: 'chat-slide.html',
-    kicker: 'Share It', headline: ['Get Paid In', 'Any Group Chat'],
-    sentStyle: 'accent',
-    shareText: SHARE_TEXT,
-    chat: { title: 'The Fishes', members: ['D', 'M', 'P', 'W'], count: 15 },
-    // The oldest message in the thread. `.msgs` still clips at the surface's
-    // top edge (see base.css), which sells "mid-conversation" -- but with only
-    // two replies below the share bubble the thread no longer overflows enough
-    // to eat into this bubble, so it renders in full and frames the share text
-    // as the answer to it.
-    // Rail-agnostic by the same contract as `replies`.
-    preface: { from: 'Johnny', text: "who owes what for last night?" },
-    // Matches the 11:27 shown in slide 1's status bar.
-    timestamp: '11:27 PM',
-    // Emoji depend on Chromium's system-font fallback (Inter has no emoji
-    // glyphs). If they render as tofu, substitute the card suits used by the
-    // .suits watermark, which are proven to render in this pipeline.
-    reactions: { emoji: ['\u{1F525}', '\u{1F4B0}'], count: 3 },
-    // Rail-agnostic by contract -- see the 'reply copy names no payment rail' test.
-    // Daniel's confirmation ("sent") was dropped so the thread no longer overflows
-    // the panel enough to clip the `preface` bubble above -- Wolfgang's reply
-    // already names two of the three settlements, so it carries the beat alone.
-    // The last reply is `side: 'sent'` so it right-aligns: it balances the
-    // otherwise-empty bottom-right quadrant and states the product's payoff.
-    replies: [
-      { from: 'Wolfgang', text: 'paid Maria and Phil' },
-      { from: 'You', text: 'all square \u{1F389}', side: 'sent' },
-    ],
-    cards: [],
-  },
-  {
-    // The payment handles are the hero here, and they sit at the RIGHT edge of
-    // each row — so the bleed is deliberately small (layout-right is -4%, near
-    // layout-left's -3%) rather than dramatic. At -18% every chip clipped
-    // mid-word.
-    //
-    // The capture's list holds six players and then ~37% empty black, which a
-    // fully-on-canvas phone would show as a band along the bottom. Two knobs
-    // can close that band, and they act oppositely on the horizontal axis.
-    // Because layout-right anchors `right`, growing deviceWidth extends the
-    // phone LEFT and DOWN, dropping the dead tail off-canvas while pulling the
-    // right-edge handles further ONTO it (past ~124% "Wolfgang" clips at the
-    // left). captureZoom instead scales the capture from top center, so it
-    // crops the tail symmetrically -- and symmetric is the problem: every zoom
-    // value that closed the band also pushed "Select" off the left edge and
-    // clipped the handle chips' borders at the right.
-    //
-    // So width alone does the work here and captureZoom stays unset. deviceY
-    // -1% then raises the phone until its top edge sits at ~22% of canvas
-    // height, near slide 2's ~17% -- slide 2 is this slide's layout mirror and
-    // the deck reads wrong when the two sit at visibly different heights.
-    n: 4, template: 'device-slide.html', layout: 'right',
+    // Saved players with their payment handles at the right edge of each row, so
+    // the right-edge bleed stays small (see layout-right in base.css).
+    n: 6, template: 'device-slide.html', layout: 'right',
     kicker: 'Saved Players', headline: ['Your Table,', 'On Every Device'],
-    capture: '../captures/slide4-saved-players.png',
+    capture: `${CAP}/saved-players.png`,
     deviceWidth: '120%', deviceY: '-1%',
-    cards: [],
-  },
-  {
-    // Active game, Direct mode — IN/OUT/NET tracking with a completed player.
-    // Legacy filename (kept to avoid a rename): the "-banker" suffix is historical;
-    // this capture is the Direct-mode tracking screen.
-    n: 5, template: 'device-slide.html', layout: 'top',
-    kicker: 'Game Night', headline: ['Track Every', 'Buy-In & Cashout'],
-    capture: '../captures/slide5-active-banker.png',
-    deviceWidth: '96%', deviceY: '-23%',
     cards: [],
   },
 ];

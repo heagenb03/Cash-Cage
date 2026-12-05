@@ -94,9 +94,9 @@ test('device-slide renders at iPhone and iPad sizes', async () => {
   }
 });
 
-test('full config renders 5 slides at correct sizes (placeholder captures)', async () => {
+test('full config renders 6 slides at correct sizes (placeholder captures)', async () => {
   const { DEVICES, SLIDES } = await import('../slides.config.mjs');
-  assert.equal(SLIDES.length, 5);
+  assert.equal(SLIDES.length, 6);
   const browser = await puppeteer.launch();
   try {
     const cap = path.join(here, 'fixtures', 'placeholder-capture.png');
@@ -141,8 +141,9 @@ test('preface message is rail-agnostic and em-dash free', async () => {
   // Same reasoning as the reply contract: the preface renders directly above
   // the share text, so naming a rail there can contradict it.
   const RAILS = /venmo|zelle|paypal|cash ?app|apple pay/i;
+  // The 2.1.0 slide 3 has no preface (the phone covers the lower chat); the
+  // contract still binds any preface a slide adds.
   const prefaces = SLIDES.filter((s) => s.preface).map((s) => s.preface);
-  assert.ok(prefaces.length > 0, 'expected at least one slide with a preface');
   for (const p of prefaces) {
     assert.ok(!RAILS.test(p.text), `preface names a payment rail: "${p.text}"`);
     assert.ok(!`${p.from} ${p.text}`.includes('—'), `preface contains an em-dash: "${p.text}"`);
@@ -447,11 +448,13 @@ test('sent-side replies are supported and stay rail-agnostic', async () => {
   // 'chat-slide renders at iPhone size' test passes replies without it.
   assert.ok(html.includes("r.side === 'sent'"), 'template must branch on reply side');
 
+  // July's slide 3 had exactly one, to balance the bottom-right; the 2.1.0 slide 3
+  // puts the friend's phone there instead, so at most one.
   const sent = SLIDES.flatMap((s) => s.replies ?? []).filter((r) => r.side === 'sent');
-  assert.equal(sent.length, 1, 'exactly one sent-side reply, to balance the bottom-right');
+  assert.ok(sent.length <= 1, `at most one sent-side reply, got ${sent.length}`);
   // The global rail contract applies to every reply regardless of side; this
-  // asserts the sent-side one is not accidentally exempted.
-  assert.ok(!/venmo|zelle|paypal|cash ?app|apple pay/i.test(sent[0].text));
+  // asserts a sent-side one is not accidentally exempted.
+  for (const r of sent) assert.ok(!/venmo|zelle|paypal|cash ?app|apple pay/i.test(r.text));
 });
 
 test('share bubble is grouped with its reaction pill and receipt', async () => {
@@ -873,23 +876,25 @@ test('linkPreview renders title, description and domain, and no raw URL', async 
   }
 });
 
-test('chat-phone layout renders a framed device below the chat', async () => {
+test('chat-phone layout renders a framed device in front of the chat', async () => {
   const browser = await puppeteer.launch();
   try {
     const dom = await probeStyles(browser, {
       template: 'chat-slide.html',
       tmpName: 'chat-phone-probe',
-      data: { ...CHAT_BASE, linkPreview: LINK, phone: { capture: PLACEHOLDER } },
+      data: { ...CHAT_BASE, linkPreview: LINK, phone: { capture: PLACEHOLDER, x: '30%', tilt: '5deg' } },
       evaluate: () => {
         const dev = document.querySelector('.device');
-        const s = document.querySelector('.surface').getBoundingClientRect();
+        const stage = document.querySelector('.stage');
         return {
           layout: document.body.classList.contains('layout-chat-phone'),
           hasDevice: !!dev,
           src: dev?.querySelector('.capture')?.getAttribute('src') ?? null,
-          deviceTop: dev ? dev.getBoundingClientRect().top : null,
+          phoneX: dev?.style.getPropertyValue('--phone-x') ?? null,
+          tilt: dev?.style.getPropertyValue('--phone-tilt') ?? null,
           deviceBottom: dev ? dev.getBoundingClientRect().bottom : null,
-          surfaceBottom: s.bottom,
+          stageZ: Number(getComputedStyle(stage).zIndex),
+          surfaceZ: Number(getComputedStyle(document.querySelector('.surface')).zIndex),
           h: window.innerHeight,
         };
       },
@@ -897,9 +902,34 @@ test('chat-phone layout renders a framed device below the chat', async () => {
     assert.ok(dom.layout, 'body.layout-chat-phone applied');
     assert.ok(dom.hasDevice, 'a framed device is rendered');
     assert.equal(dom.src, PLACEHOLDER);
-    assert.ok(dom.deviceTop >= dom.surfaceBottom - 0.1 * dom.h,
-      `device top ${dom.deviceTop} overlaps the chat (bottom ${dom.surfaceBottom}) by more than 10%`);
+    assert.equal(dom.phoneX, '30%');
+    assert.equal(dom.tilt, '5deg');
+    assert.ok(dom.stageZ > dom.surfaceZ, `phone (z ${dom.stageZ}) must sit in front of the chat (z ${dom.surfaceZ})`);
     assert.ok(dom.deviceBottom > dom.h, 'device bleeds off the bottom edge');
+  } finally {
+    await browser.close();
+  }
+});
+
+// Heagen's pick (2026-12-05): the phone may cover part of the preview card, never
+// the share message. Its top edge (the rotated box's highest point) must clear
+// the share bubble on the shipping slide 3.
+test('slide 3 phone leaves the whole share message readable', async () => {
+  const { SLIDES } = await import('../slides.config.mjs');
+  const slide = SLIDES.find((s) => s.template === 'chat-slide.html');
+  assert.ok(slide.phone, 'slide 3 carries the friend phone');
+  const browser = await puppeteer.launch();
+  try {
+    const m = await probeStyles(browser, {
+      template: 'chat-slide.html',
+      tmpName: 'chat-share-clear-probe',
+      data: { ...slide, device: 'iphone' },
+      evaluate: () => ({
+        shareBottom: document.querySelector('.sent-group .msg.sent').getBoundingClientRect().bottom,
+        deviceTop: document.querySelector('.device').getBoundingClientRect().top,
+      }),
+    });
+    assert.ok(m.deviceTop >= m.shareBottom, `phone top ${m.deviceTop} covers the share message (ends ${m.shareBottom})`);
   } finally {
     await browser.close();
   }
@@ -917,5 +947,17 @@ test('a chat slide without phone has no device', async () => {
     assert.deepEqual(n, [0, 0]);
   } finally {
     await browser.close();
+  }
+});
+
+// A cropped screenshot or a screen-recording frame would stretch inside the 1179/2556 frame.
+test('every config capture exists and is 1179x2556', async () => {
+  const { SLIDES } = await import('../slides.config.mjs');
+  const files = SLIDES.flatMap((s) => [s.capture, s.capture2, s.phone?.capture]).filter(Boolean);
+  assert.ok(files.length >= 7, `expected at least 7 captures, got ${files.length}`);
+  for (const rel of files) {
+    const abs = path.join(here, '..', 'templates', rel);
+    const buf = await readFile(abs);
+    assert.deepEqual(pngSize(buf), { width: 1179, height: 2556 }, rel);
   }
 });
