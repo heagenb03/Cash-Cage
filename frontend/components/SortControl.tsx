@@ -35,13 +35,15 @@ interface Props<K extends string> {
   onChange: (key: K) => void;
   /** Names the control for screen readers; the current sort is appended ("<label>, by Net"). */
   accessibilityLabel?: string;
-  /** Room right of the header label (HudSectionHeader's function `right`); null/absent = unknown. */
+  /** Room beside the header label on the control's side (ActiveHudSectionHeader's `left` slot); null/absent = unknown. */
   space?: number | null;
+  /** Which side of the header the control sits on; the menu card aligns to the same edge. */
+  align?: 'left' | 'right';
   /** Prefix for every internal testID (`<id>`, `<id>-measure`, `<id>-card`, ...). */
   testID?: string;
 }
 
-/** The header's right slot paddingLeft, which sits in front of the trigger. */
+/** The header slot's padding between the trigger and the header label. */
 const SLOT_PAD = 8;
 /** Chevron (12) plus its marginLeft (3) in the full trigger. */
 const CHEVRON_W = 15;
@@ -69,6 +71,8 @@ export interface MeasuredRect {
 /** Gap between the trigger and the card, and the card's minimum clearance from the window bottom. */
 const MENU_GAP = 6;
 const BOTTOM_MARGIN = 8;
+/** The card's minWidth (styles.card); the left-aligned card is clamped so it stays on screen. */
+const CARD_MIN_WIDTH = 180;
 /**
  * Card height before its first onLayout: N items x 44 minHeight + (N - 1) x 1px dividers
  * + 2 x 1px border. onLayout replaces it with the real height (e.g. under large text).
@@ -92,14 +96,41 @@ export function menuPosition(
   trigger: MeasuredRect,
   modal: MeasuredRect,
   cardHeight: number,
-): { top: number; right: number } {
+  align?: 'right',
+): { top: number; right: number };
+export function menuPosition(
+  trigger: MeasuredRect,
+  modal: MeasuredRect,
+  cardHeight: number,
+  align: 'left',
+): { top: number; left: number };
+export function menuPosition(
+  trigger: MeasuredRect,
+  modal: MeasuredRect,
+  cardHeight: number,
+  align: 'left' | 'right',
+): { top: number; right: number } | { top: number; left: number };
+export function menuPosition(
+  trigger: MeasuredRect,
+  modal: MeasuredRect,
+  cardHeight: number,
+  align: 'left' | 'right' = 'right',
+): { top: number; right: number } | { top: number; left: number } {
   const triggerTop = trigger.y - modal.y;
-  const right = modal.width - (trigger.x + trigger.width - modal.x);
   const below = triggerTop + trigger.height + MENU_GAP;
-  if (below + cardHeight > modal.height - BOTTOM_MARGIN) {
-    return { top: Math.max(0, triggerTop - MENU_GAP - cardHeight), right };
+  const top =
+    below + cardHeight > modal.height - BOTTOM_MARGIN
+      ? Math.max(0, triggerTop - MENU_GAP - cardHeight)
+      : below;
+  if (align === 'left') {
+    const left = Math.max(
+      BOTTOM_MARGIN,
+      Math.min(trigger.x - modal.x, modal.width - CARD_MIN_WIDTH - BOTTOM_MARGIN),
+    );
+    return { top, left };
   }
-  return { top: below, right };
+  const right = modal.width - (trigger.x + trigger.width - modal.x);
+  return { top, right };
 }
 
 /**
@@ -113,6 +144,7 @@ export default function SortControl<K extends string>({
   onChange,
   space,
   accessibilityLabel = 'Sort',
+  align = 'right',
   testID = 'leaderboard-sort',
 }: Props<K>) {
   const reduceMotion = useReduceMotion();
@@ -152,7 +184,7 @@ export default function SortControl<K extends string>({
     if (open) measureRoot();
   }, [open, measureRoot]);
 
-  const position = anchor && modalRect ? menuPosition(anchor, modalRect, cardHeight) : null;
+  const position = anchor && modalRect ? menuPosition(anchor, modalRect, cardHeight, align) : null;
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -179,7 +211,11 @@ export default function SortControl<K extends string>({
         accessibilityLabel={`${accessibilityLabel}, by ${label}`}
         accessibilityState={{ expanded: open }}
         testID={testID}
-        style={[styles.trigger, compact && styles.triggerCompact]}
+        style={[
+          styles.trigger,
+          compact && styles.triggerCompact,
+          compact && align === 'left' && styles.triggerCompactLeft,
+        ]}
       >
         {compact ? null : (
           <Text style={styles.triggerLabel} maxFontSizeMultiplier={1.3}>
@@ -195,7 +231,7 @@ export default function SortControl<K extends string>({
       </Pressable>
       <RNView
         testID={`${testID}-measure`}
-        style={styles.measureLayer}
+        style={[styles.measureLayer, align === 'left' && styles.measureLayerLeft]}
         pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
@@ -204,7 +240,7 @@ export default function SortControl<K extends string>({
           <Text
             key={key}
             testID={`${testID}-measure-text-${key}`}
-            style={[styles.triggerLabel, styles.measureText]}
+            style={[styles.triggerLabel, styles.measureText, align === 'left' && styles.measureTextLeft]}
             maxFontSizeMultiplier={1.3}
             numberOfLines={1}
             onLayout={(e) => {
@@ -245,7 +281,10 @@ export default function SortControl<K extends string>({
               if (h > 0 && h !== cardHeight) setCardHeight(h);
             }}
             testID={`${testID}-card`}
-            style={[styles.card, position ?? styles.unmeasured]}
+            style={[
+              styles.card,
+              position ?? (align === 'left' ? styles.unmeasuredLeft : styles.unmeasured),
+            ]}
           >
             {options.map(({ key, label: optionLabel }, i) => {
               const selected = key === value;
@@ -297,6 +336,9 @@ const styles = StyleSheet.create({
     minWidth: 28,
     justifyContent: 'flex-end',
   },
+  triggerCompactLeft: {
+    justifyContent: 'flex-start',
+  },
   // Hidden copy of the label, measured unwrapped (the slot is only as wide as the trigger).
   measureLayer: {
     position: 'absolute',
@@ -306,15 +348,24 @@ const styles = StyleSheet.create({
     opacity: 0,
     alignItems: 'flex-end',
   },
+  measureLayerLeft: {
+    right: undefined,
+    left: 0,
+    alignItems: 'flex-start',
+  },
   // The copies stack on top of each other; each is measured on its own.
   measureText: {
     position: 'absolute',
     right: 0,
     top: 0,
   },
+  measureTextLeft: {
+    right: undefined,
+    left: 0,
+  },
   card: {
     position: 'absolute',
-    minWidth: 180,
+    minWidth: CARD_MIN_WIDTH,
     backgroundColor: '#1A1A1A',
     borderRadius: 12,
     borderWidth: 1,
@@ -334,6 +385,11 @@ const styles = StyleSheet.create({
   unmeasured: {
     top: 0,
     right: 0,
+    opacity: 0,
+  },
+  unmeasuredLeft: {
+    top: 0,
+    left: 0,
     opacity: 0,
   },
   item: {

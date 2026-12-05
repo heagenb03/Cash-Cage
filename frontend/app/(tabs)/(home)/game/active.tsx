@@ -720,8 +720,9 @@ function ActiveGameScreenBody() {
               actionIcon="add-circle-outline"
               accessibilityLabel="Add player"
               accessibilityHint="Opens the add player dialog"
-              right={(space) => (
+              left={(space) => (
                 <SortControl
+                  align="left"
                   options={ACTIVE_SORT_OPTIONS}
                   value={activeSort}
                   onChange={setActiveSort}
@@ -735,8 +736,9 @@ function ActiveGameScreenBody() {
             <View style={styles.completedSectionHeader}>
               <ActiveHudSectionHeader
                 label="Completed"
-                right={(space) => (
+                left={(space) => (
                   <SortControl
+                    align="left"
                     options={COMPLETED_SORT_OPTIONS}
                     value={completedSort}
                     onChange={setCompletedSort}

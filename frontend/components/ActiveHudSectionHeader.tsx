@@ -7,18 +7,13 @@ import { Text, View } from '@/components/Themed';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 
 // The active-game screen's own section header. Not the shared components/HudSectionHeader.
-/** Width of the 32pt action slot plus the 12pt gap that keeps the trigger's 8pt hitSlop off it. */
-const ACTION_RESERVE = 32 + 12;
 
-export default function ActiveHudSectionHeader({ label, onAction, actionIcon, accessibilityLabel, accessibilityHint, right }: { label: string; onAction?: () => void; actionIcon?: string; accessibilityLabel?: string; accessibilityHint?: string; right?: (space: number | null) => React.ReactNode }) {
+export default function ActiveHudSectionHeader({ label, onAction, actionIcon, accessibilityLabel, accessibilityHint, left }: { label: string; onAction?: () => void; actionIcon?: string; accessibilityLabel?: string; accessibilityHint?: string; left?: (space: number | null) => React.ReactNode }) {
   const [headerWidth, setHeaderWidth] = useState<number | null>(null);
   const [labelWidth, setLabelWidth] = useState<number | null>(null);
-  const hasAction = !!(onAction && actionIcon);
-  // Room right of the centered label: half the free width, less the add slot when present.
+  // Room left of the centered label: half the free width. The add slot is on the other side.
   const space =
-    headerWidth == null || labelWidth == null
-      ? null
-      : (headerWidth - labelWidth) / 2 - (hasAction ? ACTION_RESERVE : 0);
+    headerWidth == null || labelWidth == null ? null : (headerWidth - labelWidth) / 2;
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const reduceMotion = useReduceMotion();
 
@@ -83,9 +78,9 @@ export default function ActiveHudSectionHeader({ label, onAction, actionIcon, ac
       >
         {label}
       </Text>
-      {right ? (
-        <View style={[styles.hudRightSlot, { right: hasAction ? ACTION_RESERVE : 0 }]}>
-          {right(space)}
+      {left ? (
+        <View style={styles.hudLeftSlot} testID="active-hud-left-slot">
+          {left(space)}
         </View>
       ) : null}
       {onAction && actionIcon && (
@@ -143,10 +138,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#0A0A0A',
     zIndex: 1,
   },
-  hudRightSlot: {
+  hudLeftSlot: {
     position: 'absolute',
-    paddingLeft: 8,
-    alignItems: 'flex-end',
+    left: 0,
+    paddingRight: 8,
+    alignItems: 'flex-start',
     justifyContent: 'center',
     zIndex: 2,
     backgroundColor: '#0A0A0A',

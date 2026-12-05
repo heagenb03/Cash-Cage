@@ -281,6 +281,93 @@ describe('menuPosition', () => {
   });
 });
 
+describe('menuPosition, left-aligned', () => {
+  const trigger = { x: 16, y: 400, width: 60, height: 14 };
+  const modal = { x: 0, y: -54, width: 375, height: 900 };
+
+  it('puts the card left edge on the trigger left edge, below it', () => {
+    expect(menuPosition(trigger, modal, 181, 'left')).toEqual({ top: 474, left: 16 });
+  });
+
+  it('flips above the trigger like the right-aligned case', () => {
+    expect(menuPosition({ ...trigger, y: 700 }, modal, 181, 'left')).toEqual({
+      top: 700 + 54 - 6 - 181,
+      left: 16,
+    });
+  });
+
+  it('uses the modal x origin, and clamps to 8 at least and width - 180 - 8 at most', () => {
+    expect(menuPosition({ ...trigger, x: 30 }, { ...modal, x: 10 }, 181, 'left').left).toBe(20);
+    expect(menuPosition({ ...trigger, x: 2 }, modal, 181, 'left').left).toBe(8);
+    expect(menuPosition({ ...trigger, x: 360 }, modal, 181, 'left').left).toBe(375 - 180 - 8);
+  });
+
+  it('the default is still right-aligned', () => {
+    expect(menuPosition({ x: 300, y: 400, width: 60, height: 14 }, modal, 181)).toHaveProperty('right');
+  });
+});
+
+describe('align="left"', () => {
+  const { sortTriggerCompact } = jest.requireActual('@/components/SortControl');
+  const flat = (r: TestRenderer.ReactTestRenderer, id: string) =>
+    StyleSheet.flatten(r.root.findAll((n: any) => n.props.testID === id && n.props.style)[0].props.style);
+  function renderLeft(align?: 'left' | 'right', space?: number | null) {
+    let r!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      r = createWithNodeMock(
+        <SortControl options={LEADERBOARD_SORT_OPTIONS} accessibilityLabel="Sort leaderboard" value="lastPlayed" onChange={jest.fn()} space={space} align={align} />,
+        { createNodeMock },
+      );
+    });
+    return r;
+  }
+  const measureLast = (r: TestRenderer.ReactTestRenderer) => {
+    const m = r.root.findAll(
+      (n: any) => n.props.testID === 'leaderboard-sort-measure-text-lastPlayed' && typeof n.props.onLayout === 'function',
+    )[0];
+    act(() => {
+      m.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 73, height: 16 } } });
+    });
+  };
+
+  it('the compact trigger box is left-aligned, the default right-aligned', () => {
+    const left = renderLeft('left', 61);
+    measureLast(left);
+    expect(flat(left, 'leaderboard-sort').justifyContent).toBe('flex-start');
+    const right = renderLeft(undefined, 61);
+    measureLast(right);
+    expect(flat(right, 'leaderboard-sort').justifyContent).toBe('flex-end');
+  });
+
+  it('the measure layer mirrors to the left', () => {
+    const left = flat(renderLeft('left'), 'leaderboard-sort-measure');
+    expect(left.left).toBe(0);
+    expect(left.right).toBeUndefined();
+    expect(left.alignItems).toBe('flex-start');
+    expect(flat(renderLeft(), 'leaderboard-sort-measure').right).toBe(0);
+  });
+
+  it('keeps the slot padding in the compact decision', () => {
+    expect(sortTriggerCompact(95, 88)).toBe(true);
+  });
+
+  it('the unmeasured card sits on the left', () => {
+    const r = renderLeft('left');
+    act(() => {
+      byTestId(r, 'leaderboard-sort').props.onPress();
+    });
+    const card = cardStyleFor(r);
+    expect(card.left).toBe(0);
+    expect(card.right).toBeUndefined();
+  });
+});
+
+function cardStyleFor(r: TestRenderer.ReactTestRenderer) {
+  return StyleSheet.flatten(
+    r.root.findAll((n: any) => n.props.testID === 'leaderboard-sort-card' && n.props.style)[0].props.style,
+  );
+}
+
 describe('chevron-only trigger when it would cover the label (bug-644)', () => {
   const { sortTriggerCompact } = jest.requireActual('@/components/SortControl');
 

@@ -5,6 +5,7 @@
  */
 import React from 'react';
 import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
+import { StyleSheet } from 'react-native';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -66,7 +67,7 @@ describe('ActiveHudSectionHeader', () => {
     expect(withHint(r, 'Opens the add player dialog')).toHaveLength(0);
   });
 
-  describe('right slot', () => {
+  describe('left slot', () => {
     const layout = (r: ReactTestRenderer, id: string, width: number) => {
       const node = r.root.findAll(
         (n: any) => n.props.testID === id && typeof n.props.onLayout === 'function',
@@ -75,42 +76,63 @@ describe('ActiveHudSectionHeader', () => {
         node.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width, height: 20 } } });
       });
     };
+    const slot = (r: ReactTestRenderer) =>
+      r.root.findAll((n: any) => n.props.testID === 'active-hud-left-slot' && n.props.style)[0];
 
-    it('renders the right slot with null space before layout', () => {
-      const right = jest.fn(() => null);
-      render(<ActiveHudSectionHeader label="Players" right={right} />);
-      expect(right).toHaveBeenCalled();
-      expect(right.mock.calls.every((c: any[]) => c[0] === null)).toBe(true);
+    it('renders the left slot with null space before layout', () => {
+      const left = jest.fn(() => null);
+      render(<ActiveHudSectionHeader label="Players" left={left} />);
+      expect(left).toHaveBeenCalled();
+      expect(left.mock.calls.every((c: any[]) => c[0] === null)).toBe(true);
+    });
+
+    it('anchors the slot at left 0 on the canvas, padded on the right', () => {
+      const r = render(<ActiveHudSectionHeader label="Completed" left={() => null} />);
+      const style = StyleSheet.flatten(slot(r).props.style);
+      expect(style.left).toBe(0);
+      expect(style.right).toBeUndefined();
+      expect(style.paddingRight).toBe(8);
+      expect(style.backgroundColor).toBe('#0A0A0A');
     });
 
     it('passes the measured space (no action)', () => {
-      const right = jest.fn(() => null);
-      const r = render(<ActiveHudSectionHeader label="Completed" right={right} />);
+      const left = jest.fn(() => null);
+      const r = render(<ActiveHudSectionHeader label="Completed" left={left} />);
       layout(r, 'active-hud-header', 300);
       layout(r, 'active-hud-label', 100);
-      expect(right).toHaveBeenLastCalledWith(100);
+      expect(left).toHaveBeenLastCalledWith(100);
     });
 
-    it('subtracts the add slot (44) when there is an action', () => {
-      const right = jest.fn(() => null);
+    it('does not reserve room for the add slot, which is on the other side', () => {
+      const left = jest.fn(() => null);
       const r = render(
         <ActiveHudSectionHeader
           label="Players"
           onAction={NOOP}
           actionIcon="add-circle-outline"
-          right={right}
+          left={left}
         />,
       );
       layout(r, 'active-hud-header', 300);
       layout(r, 'active-hud-label', 100);
-      expect(right).toHaveBeenLastCalledWith(56);
+      expect(left).toHaveBeenLastCalledWith(100);
     });
 
     it('stays null with only one width known', () => {
-      const right = jest.fn(() => null);
-      const r = render(<ActiveHudSectionHeader label="Players" right={right} />);
+      const left = jest.fn(() => null);
+      const r = render(<ActiveHudSectionHeader label="Players" left={left} />);
       layout(r, 'active-hud-header', 300);
-      expect(right).toHaveBeenLastCalledWith(null);
+      expect(left).toHaveBeenLastCalledWith(null);
+    });
+
+    it('leaves the label style unchanged', () => {
+      const r = render(<ActiveHudSectionHeader label="Players" left={() => null} />);
+      const label = r.root.findAll((n: any) => n.props.testID === 'active-hud-label' && n.props.style)[0];
+      expect(StyleSheet.flatten(label.props.style)).toMatchObject({
+        letterSpacing: 3,
+        paddingHorizontal: 10,
+        backgroundColor: '#0A0A0A',
+      });
     });
   });
 
