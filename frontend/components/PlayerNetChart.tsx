@@ -37,7 +37,42 @@ type Props = {
   now?: Date;
   access?: StatAccess;
   onLockedPress?: () => void;
+  /** The player's name. When set, it heads the block on the left and the net moves to the right of the same row. */
+  title?: string;
 };
+
+/**
+ * Head row: the net alone, or (with a title) the name on the left and the net on the right.
+ * The name truncates; the net never shrinks. A trial user's ProTag sits after the name.
+ */
+function HeadRow({
+  title,
+  netText,
+  color,
+  tagged,
+}: {
+  title?: string;
+  netText: string;
+  color: string;
+  tagged?: boolean;
+}) {
+  if (title == null) {
+    return (
+      <View style={styles.headRow}>
+        <Text style={[styles.headline, { color }]}>{netText}</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.headRow}>
+      <Text style={styles.title} numberOfLines={1}>
+        {title}
+      </Text>
+      {tagged && <ProTag />}
+      <Text style={[styles.headline, styles.net, { color }]}>{netText}</Text>
+    </View>
+  );
+}
 
 const RANGE_ROW_HEIGHT = 44;
 const BLUR_STD = 16;
@@ -48,7 +83,7 @@ const outcomeColor = (net: number): string => {
 };
 
 /** Draggable net-over-time block: headline, readout, chart, range buttons. rows are oldest first. */
-export default function PlayerNetChart({ rows, width, now, access = 'open', onLockedPress }: Props) {
+export default function PlayerNetChart({ rows, width, now, access = 'open', onLockedPress, title }: Props) {
   const { formatAmount } = useCurrency();
   const [range, setRange] = useState<ChartRange>('all');
   // Selection is keyed on the game id, so it survives a range switch while that game is still in the window.
@@ -131,6 +166,7 @@ export default function PlayerNetChart({ rows, width, now, access = 'open', onLo
         showRangeSpacer={rows.length >= 1}
         signedText={signed(allTotal)}
         onPress={onLockedPress}
+        title={title}
       />
     );
   }
@@ -147,14 +183,12 @@ export default function PlayerNetChart({ rows, width, now, access = 'open', onLo
 
   return (
     <View style={styles.block}>
-      {access === 'tagged' && (
+      {access === 'tagged' && title == null && (
         <View style={styles.tag} pointerEvents="none">
           <ProTag />
         </View>
       )}
-      <View style={styles.headRow}>
-        <Text style={[styles.headline, { color: outcomeColor(shown) }]}>{signed(shown)}</Text>
-      </View>
+      <HeadRow title={title} netText={signed(shown)} color={outcomeColor(shown)} tagged={access === 'tagged'} />
       <View style={styles.readoutRow} testID="net-readout">
         {row ? (
           <>
@@ -219,10 +253,11 @@ type LockedProps = {
   showRangeSpacer: boolean;
   signedText: string;
   onPress?: () => void;
+  title?: string;
 };
 
 /** Locked Pro chart: the real headline over a blurred, fixed sample line behind a lock badge. */
-function LockedChart({ total, width, showRangeSpacer, signedText, onPress }: LockedProps) {
+function LockedChart({ total, width, showRangeSpacer, signedText, onPress, title }: LockedProps) {
   const color = outcomeColor(total);
   const sample = samplePoints(total >= 0);
   const n = sample.length;
@@ -235,9 +270,7 @@ function LockedChart({ total, width, showRangeSpacer, signedText, onPress }: Loc
 
   return (
     <View style={styles.block}>
-      <View style={styles.headRow}>
-        <Text style={[styles.headline, { color }]}>{signedText}</Text>
-      </View>
+      <HeadRow title={title} netText={signedText} color={color} />
       <View style={styles.readoutRow} testID="net-readout" />
       <View style={styles.chartRow}>
         <Pressable
@@ -300,6 +333,9 @@ const styles = StyleSheet.create({
   rangeSpacer: { marginTop: 4, height: RANGE_ROW_HEIGHT, backgroundColor: 'transparent' },
   headRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: 'transparent' },
   headline: { fontSize: 28, fontWeight: 'bold' },
+  // Heagen's pick 1A (2026-12-06): name and net at the same 28pt bold, one row.
+  title: { flex: 1, fontSize: 28, fontWeight: 'bold', color: Colors.dark.textPrimary },
+  net: { flexShrink: 0, marginLeft: 'auto' },
   caption: { fontSize: 13, color: MUTED },
   // Always mounted at a fixed height so the plot never shifts when a game is selected.
   readoutRow: { flexDirection: 'row', alignItems: 'center', height: 18, marginTop: 2, backgroundColor: 'transparent' },

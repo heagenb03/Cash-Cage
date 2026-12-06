@@ -677,3 +677,67 @@ describe('PlayerNetChart access states', () => {
     expect(a11yNode(r).props.accessibilityLabel.endsWith(', Pro')).toBe(true);
   });
 });
+
+// Heagen's pick 1A (2026-12-06): with a title the head row is name left, net right, both 28pt bold.
+describe('title head row', () => {
+  const ProTag = require('@/components/ProTag').default;
+  const mk = (nets: number[]) =>
+    nets.map((net, i) => ({ gameId: `t${i}`, gameName: `T${i}`, date: new Date(2025, i, 10), net, buyIn: 50 }));
+  const renderTitled = (access: 'open' | 'tagged' | 'locked' = 'open', title: string | null = 'Doyle') => {
+    let r!: ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(
+        <PlayerNetChart rows={mk([10, 5])} width={WIDTH} now={NOW} access={access} title={title ?? undefined} />,
+      );
+    });
+    return r;
+  };
+  const textOf = (r: ReactTestRenderer, s: string) => r.root.findAllByType(Text).find((t) => t.props.children === s)!;
+  /** The nearest ancestor of the name laid out as a row (the head row View). */
+  const rowOf = (r: ReactTestRenderer) => {
+    let n: any = (textOf(r, 'Doyle') as any).parent;
+    while (n && StyleSheet.flatten(n.props.style)?.flexDirection !== 'row') n = n.parent;
+    return n;
+  };
+
+  it('puts the name first and the net last in one row, both 28pt bold', () => {
+    const r = renderTitled();
+    const row = rowOf(r);
+    expect(StyleSheet.flatten(row.props.style).flexDirection).toBe('row');
+    const kids = row.findAllByType(Text).map((t: any) => t.props.children);
+    expect(kids).toEqual(['Doyle', '+$15']);
+    const name = StyleSheet.flatten(textOf(r, 'Doyle').props.style);
+    const net = StyleSheet.flatten(textOf(r, '+$15').props.style);
+    expect([name.fontSize, name.fontWeight, net.fontSize, net.fontWeight]).toEqual([28, 'bold', 28, 'bold']);
+    expect(name.color).toBe(Colors.dark.textPrimary);
+    expect(net.color).toBe(Colors.dark.statUp);
+  });
+
+  it('truncates the name and never shrinks the net', () => {
+    const r = renderTitled();
+    expect(textOf(r, 'Doyle').props.numberOfLines).toBe(1);
+    expect(StyleSheet.flatten(textOf(r, 'Doyle').props.style).flex).toBe(1);
+    expect(StyleSheet.flatten(textOf(r, '+$15').props.style).flexShrink).toBe(0);
+  });
+
+  it('tagged puts the PRO tag in the row after the name, not floating at the top right', () => {
+    const r = renderTitled('tagged');
+    const tags = r.root.findAllByType(ProTag);
+    expect(tags).toHaveLength(1);
+    expect(rowOf(r).findAllByType(ProTag)).toHaveLength(1);
+  });
+
+  it('without a title the tagged chart keeps its floating PRO tag and the net alone', () => {
+    const r = renderTitled('tagged', null);
+    expect(r.root.findAllByType(ProTag)).toHaveLength(1);
+    expect(has(r, 'Doyle')).toBe(false);
+    let n: any = (r.root.findAllByType(ProTag)[0] as any).parent;
+    while (n && StyleSheet.flatten(n.props.style)?.position == null) n = n.parent;
+    expect(StyleSheet.flatten(n.props.style).position).toBe('absolute');
+  });
+
+  it('locked keeps the name beside the real net', () => {
+    const r = renderTitled('locked');
+    expect(rowOf(r).findAllByType(Text).map((t: any) => t.props.children)).toEqual(['Doyle', '+$15']);
+  });
+});

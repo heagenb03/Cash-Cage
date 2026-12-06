@@ -128,9 +128,12 @@ const colorOf = (r: ReactTestRenderer, label: string, value: string) => {
   return StyleSheet.flatten(node.props.style).color;
 };
 
+/** The name the sheet hands the (mocked) chart, which renders it in the net's row. */
+const chartTitle = (r: ReactTestRenderer) => r.root.findAllByType('PlayerNetChart' as any)[0]?.props.title;
+
 describe('PlayerStatsSheet', () => {
-  it('the name is left-aligned, 22pt bold with a 2pt gap', async () => {
-    const r = await render(base);
+  it('with no games the name is left-aligned, 22pt bold with a 2pt gap', async () => {
+    const r = await render({ ...base, games: 0, rows: [] });
     const st = StyleSheet.flatten(textNode(r, 'Alex').props.style);
     expect(st.textAlign).not.toBe('center');
     expect(st.fontSize).toBe(22);
@@ -138,19 +141,17 @@ describe('PlayerStatsSheet', () => {
     expect(st.marginBottom).toBe(2);
   });
 
-  it('has no "since" subline, and the name is followed by a hairline header View', async () => {
+  // Heagen's pick 1A (2026-12-06): with games the name moves into the chart's net row,
+  // so the sheet renders no name Text and no hairline header of its own.
+  it('with games hands the name to the chart and drops its own header and "since" subline', async () => {
     const stats = {
       ...base,
       rows: [row('a', 'A', new Date(2026, 9, 1), 10), row('b', 'B', new Date(2026, 9, 8), -5)],
     };
     const r = await render(stats);
     expect(texts(r.toJSON()).some((t) => t.includes(' · since '))).toBe(false);
-    const header = headerOf(r);
-    const st = StyleSheet.flatten(header.props.style);
-    expect(st.borderBottomWidth).toBe(StyleSheet.hairlineWidth);
-    expect(st.borderBottomColor).toBe('rgba(176,114,187,0.35)');
-    expect(st.paddingBottom).toBe(12);
-    expect(st.backgroundColor).toBe('transparent');
+    expect(chartTitle(r)).toBe('Alex');
+    expect(textNode(r, 'Alex')).toBeUndefined();
   });
 
   it('a player with no games still renders the name, the hairline header and the empty note', async () => {
@@ -429,14 +430,13 @@ describe('PlayerStatsSheet', () => {
       const tree = await mount({ visible: true, name: 'Alex', stats: base });
       await update(tree, { visible: false, name: '', stats: null });
       const closing = texts(tree.toJSON());
-      expect(closing).toContain('Alex');
+      expect(chartTitle(tree)).toBe('Alex');
       expect(closing).toContain('BIGGEST NIGHT');
       expect(closing).not.toContain('No completed games yet');
 
       await update(tree, { visible: true, name: 'Blair', stats: { ...base, games: 3, winRate: 1 / 3 } });
       const reopened = texts(tree.toJSON());
-      expect(reopened).toContain('Blair');
-      expect(reopened).not.toContain('Alex');
+      expect(chartTitle(tree)).toBe('Blair');
       expect(reopened).toContain('33%');
     });
 
@@ -498,7 +498,7 @@ describe('wide-screen column', () => {
   });
 
   const sheetOf = (r: ReactTestRenderer): any => {
-    let n: any = (textNode(r, 'Alex') as any).parent;
+    let n: any = (r.root.findAllByType('PlayerNetChart' as any)[0] as any).parent;
     while (n && StyleSheet.flatten(n.props.style)?.borderTopLeftRadius == null) n = n.parent;
     return StyleSheet.flatten(n.props.style);
   };

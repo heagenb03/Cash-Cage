@@ -168,17 +168,20 @@ export default function PlayerStatsSheet({
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.content}
             >
-              <View style={styles.header}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {name}
-                </Text>
-              </View>
-
+              {/* With games, the name heads the chart block in the net's row (1A, 2026-12-06). */}
               {!played || !stats ? (
-                <Text style={styles.empty}>No completed games yet</Text>
+                <>
+                  <View style={styles.header}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {name}
+                    </Text>
+                  </View>
+                  <Text style={styles.empty}>No completed games yet</Text>
+                </>
               ) : (
                 <>
                   <PlayerNetChart
+                    title={name}
                     rows={stats.rows}
                     width={Math.max(0, width - H_PAD * 2 - SHEET_BORDER * 2)}
                     access={access('sheet.chart')}
