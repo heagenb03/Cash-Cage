@@ -30,7 +30,7 @@ export const SLIDES = [
     n: 1, template: 'device-slide.html', layout: 'hero',
     kicker: 'Settle Up', headline: ['Who Pays Who', 'And How'],
     capture: `${CAP}/summary.png`,
-    deviceWidth: '88%', deviceY: '6%',
+    deviceWidth: '88%', deviceY: '-8%',
     cards: [],
   },
   {
@@ -68,7 +68,8 @@ export const SLIDES = [
     replies: [],
     // Heagen's pick (R of three angles, 2026-12-05): bottom-right, tilted right, so the
     // card's icon and title start stay visible to its left and Pay is in view.
-    phone: { capture: `${CAP}/friend-shared.png`, x: '44%', deviceY: '60%', deviceWidth: '60%', tilt: '6deg' },
+    // Round 2 (3C): phone 60% -> 54% so the preview card's title shows beside it.
+    phone: { capture: `${CAP}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' },
     cards: [],
   },
   {
@@ -84,7 +85,7 @@ export const SLIDES = [
     n: 5, template: 'device-slide.html', layout: 'left',
     kicker: 'Two Ways to Settle', headline: ['Direct Or Banker', 'Your Call'],
     capture: `${CAP}/settings-banker.png`,
-    deviceWidth: '94%', deviceY: '-6%',
+    deviceWidth: '94%', deviceY: '-6%', deviceX: '1%',
     cards: [],
   },
   {

@@ -102,7 +102,7 @@ body.layout-left .kicker   { font-size: 50px; }
 body.layout-left .headline { font-size: 92px; }
 body.layout-left .stage    { top: 20%; }
 body.layout-left .device {
-  left: -3%;
+  left: var(--device-x, -3%);
   transform-origin: left center;
   transform: rotateX(5deg) rotateY(13deg) rotateZ(-5deg);
 }
@@ -372,9 +372,12 @@ body.layout-top .device {
    little tighter than the full chat so the message ends above the phone.
    The phone follows the device-slide CONTRACT (left AND a complete transform);
    its position and tilt come from --phone-x / --device-y / --phone-tilt. */
-body.layout-chat-phone .surface { top: 15%; }
+/* Review round 2 (Heagen, 2026-12-06, option 3C): the edge-to-edge panel felt
+   claustrophobic, so it is inset to 9% a side (purple shows around it) and the
+   bubble text drops to 35px; the phone shrinks in slides.config.mjs. */
+body.layout-chat-phone .surface { top: 15%; left: 9%; right: 9%; }
 body.layout-chat-phone .msgs { justify-content: flex-start; gap: 20px; }
-body.layout-chat-phone .msg { font-size: 38px; padding: 34px 44px; border-radius: 46px; }
+body.layout-chat-phone .msg { font-size: 35px; padding: 30px 40px; border-radius: 44px; }
 body.layout-chat-phone .msg.link { padding: 0; border-radius: 38px; }
 body.layout-chat-phone .stage { top: 0; z-index: 3; }
 body.layout-chat-phone .device {
