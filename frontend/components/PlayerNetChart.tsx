@@ -334,7 +334,8 @@ const styles = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8, backgroundColor: 'transparent' },
   headline: { fontSize: 28, fontWeight: 'bold' },
   // Heagen's pick 1A (2026-12-06): name and net at the same 28pt bold, one row.
-  title: { flex: 1, fontSize: 28, fontWeight: 'bold', color: Colors.dark.textPrimary },
+  // Shrinks (truncates) but never grows, so a trial ProTag sits right after the name, not against the net.
+  title: { flexShrink: 1, fontSize: 28, fontWeight: 'bold', color: Colors.dark.textPrimary },
   net: { flexShrink: 0, marginLeft: 'auto' },
   caption: { fontSize: 13, color: MUTED },
   // Always mounted at a fixed height so the plot never shifts when a game is selected.

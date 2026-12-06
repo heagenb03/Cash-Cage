@@ -716,7 +716,11 @@ describe('title head row', () => {
   it('truncates the name and never shrinks the net', () => {
     const r = renderTitled();
     expect(textOf(r, 'Doyle').props.numberOfLines).toBe(1);
-    expect(StyleSheet.flatten(textOf(r, 'Doyle').props.style).flex).toBe(1);
+    const name = StyleSheet.flatten(textOf(r, 'Doyle').props.style);
+    // Shrinks to truncate but never grows: a growing name would push the PRO tag against the net.
+    expect(name.flexShrink).toBe(1);
+    expect(name.flex ?? 0).toBe(0);
+    expect(name.flexGrow ?? 0).toBe(0);
     expect(StyleSheet.flatten(textOf(r, '+$15').props.style).flexShrink).toBe(0);
   });
 
