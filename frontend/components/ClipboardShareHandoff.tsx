@@ -31,7 +31,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
-import { useRouter } from 'expo-router';
 
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 
@@ -50,7 +49,6 @@ import Colors from '@/constants/Colors';
 
 export default function ClipboardShareHandoff() {
   const { user, emailVerified, isLoading } = useAuth();
-  const router = useRouter();
   const nav = useGuardedRouter();
   const [offeredId, setOfferedId] = useState<string | null>(null);
   const hasCheckedRef = useRef(false);
