@@ -1,8 +1,10 @@
 import { Stack } from 'expo-router';
+import { navLockScreenListeners } from '@/utils/navLock';
 
 export default function AccountLayout() {
   return (
     <Stack
+      screenListeners={navLockScreenListeners}
       screenOptions={{
         headerShown: false,  // Use parent tab's DynamicCashCageHeader
       }}

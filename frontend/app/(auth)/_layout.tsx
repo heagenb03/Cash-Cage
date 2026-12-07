@@ -1,4 +1,5 @@
 import { Stack } from 'expo-router';
+import { navLockScreenListeners } from '@/utils/navLock';
 
 /**
  * Auth stack — rendered when the user is not signed in.
@@ -6,7 +7,7 @@ import { Stack } from 'expo-router';
  */
 export default function AuthLayout() {
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false }} screenListeners={navLockScreenListeners}>
       <Stack.Screen name="login" />
       <Stack.Screen name="signup" />
       <Stack.Screen name="forgot-password" />

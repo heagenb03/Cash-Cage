@@ -1,6 +1,7 @@
 import {
   NAV_LOCK_FALLBACK_MS,
   isNavLocked,
+  navLockScreenListeners,
   releaseNav,
   resetNavLockForTests,
   tryAcquireNav,
@@ -40,6 +41,18 @@ describe('navLock', () => {
   it('release clears the old fallback timer', () => {
     tryAcquireNav();
     releaseNav();
+    tryAcquireNav();
+    jest.advanceTimersByTime(NAV_LOCK_FALLBACK_MS - 1);
+    expect(isNavLocked()).toBe(true);
+  });
+
+  it('transitionEnd listener releases the lock', () => {
+    tryAcquireNav();
+    (navLockScreenListeners as any).transitionEnd();
+    expect(isNavLocked()).toBe(false);
+  });
+
+  it('lock holds until transitionEnd, not before', () => {
     tryAcquireNav();
     jest.advanceTimersByTime(NAV_LOCK_FALLBACK_MS - 1);
     expect(isNavLocked()).toBe(true);

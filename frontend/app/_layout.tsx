@@ -12,7 +12,7 @@ import 'react-native-reanimated';
 import ClipboardShareHandoff from '@/components/ClipboardShareHandoff';
 import LaunchReadyReporter from '@/components/LaunchReadyReporter';
 import LaunchStage from '@/components/LaunchStage';
-import NavLockReleaser from '@/components/NavLockReleaser';
+import { navLockScreenListeners } from '@/utils/navLock';
 import ReminderSync from '@/components/ReminderSync';
 import Colors from '@/constants/Colors';
 import { GameProvider } from '@/contexts/GameContext';
@@ -175,7 +175,7 @@ function AuthNavigator() {
       <GameDefaultsProvider>
         <GameProvider>
           <View style={styles.root}>
-            <Stack screenOptions={{ headerShown: false }}>
+            <Stack screenOptions={{ headerShown: false }} screenListeners={navLockScreenListeners}>
               <Stack.Screen name="(auth)" />
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="verify-email" />
@@ -187,7 +187,6 @@ function AuthNavigator() {
             <ClipboardShareHandoff />
             <LaunchReadyReporter hydrated={hydrated} />
             <ReminderSync />
-            <NavLockReleaser />
           </View>
         </GameProvider>
       </GameDefaultsProvider>
