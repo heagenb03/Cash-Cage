@@ -7,6 +7,12 @@ import {
   tryAcquireNav,
 } from '@/utils/navLock';
 
+// The listeners are typed as the Stack's screenListeners; the lock ignores the event argument.
+const listeners = navLockScreenListeners as {
+  transitionStart: () => void;
+  transitionEnd: () => void;
+};
+
 describe('navLock', () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -48,14 +54,14 @@ describe('navLock', () => {
 
   it('transitionEnd listener releases the lock once a transition started', () => {
     tryAcquireNav();
-    (navLockScreenListeners as any).transitionStart();
-    (navLockScreenListeners as any).transitionEnd();
+    listeners.transitionStart();
+    listeners.transitionEnd();
     expect(isNavLocked()).toBe(false);
   });
 
   it('transitionEnd with no transitionStart since acquire does not release', () => {
     tryAcquireNav();
-    (navLockScreenListeners as any).transitionEnd();
+    listeners.transitionEnd();
     expect(isNavLocked()).toBe(true);
     jest.advanceTimersByTime(NAV_LOCK_FALLBACK_MS);
     expect(isNavLocked()).toBe(false);
@@ -63,24 +69,24 @@ describe('navLock', () => {
 
   it('a transitionStart seen under lock A does not let a late end free lock B', () => {
     tryAcquireNav();
-    (navLockScreenListeners as any).transitionStart();
-    (navLockScreenListeners as any).transitionEnd();
+    listeners.transitionStart();
+    listeners.transitionEnd();
     expect(isNavLocked()).toBe(false);
     tryAcquireNav();
-    (navLockScreenListeners as any).transitionEnd();
+    listeners.transitionEnd();
     expect(isNavLocked()).toBe(true);
   });
 
   it('a late end after the fallback freed lock A leaves a newer lock B held', () => {
     tryAcquireNav();
-    (navLockScreenListeners as any).transitionStart();
+    listeners.transitionStart();
     jest.advanceTimersByTime(NAV_LOCK_FALLBACK_MS);
     expect(tryAcquireNav()).toBe(true);
-    (navLockScreenListeners as any).transitionEnd();
+    listeners.transitionEnd();
     expect(isNavLocked()).toBe(true);
   });
 
-  it('lock holds until transitionEnd, not before', () => {
+  it('lock stays held until the fallback delay elapses', () => {
     tryAcquireNav();
     jest.advanceTimersByTime(NAV_LOCK_FALLBACK_MS - 1);
     expect(isNavLocked()).toBe(true);

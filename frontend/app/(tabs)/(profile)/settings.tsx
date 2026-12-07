@@ -362,7 +362,7 @@ export default function SettingsScreen() {
     } else {
       // Social sign-in: skip re-auth for Phase 1B
       // NOTE: Re-auth for Google/Apple requires additional implementation (Phase 1C)
-      handleDeleteAccount();
+      return handleDeleteAccount();
     }
   }, [deleteConfirmInput, hasPassword, closeModal, openModal, handleDeleteAccount]);
 

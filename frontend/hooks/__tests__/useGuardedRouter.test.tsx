@@ -103,6 +103,29 @@ describe('useGuardedRouter', () => {
     expect(isNavLocked()).toBe(false);
   });
 
+  it('navigate, replace and dismissAll are guarded', () => {
+    expect(nav.navigate('/a' as any)).toBe(true);
+    expect(nav.navigate('/a' as any)).toBe(false);
+    expect(mockRouter.navigate).toHaveBeenCalledTimes(1);
+    releaseNav();
+    expect(nav.replace('/a' as any)).toBe(true);
+    expect(nav.replace('/a' as any)).toBe(false);
+    expect(mockRouter.replace).toHaveBeenCalledTimes(1);
+    releaseNav();
+    expect(nav.dismissAll()).toBe(true);
+    expect(nav.dismissAll()).toBe(false);
+    expect(mockRouter.dismissAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('a throw inside withNavLock releases the lock and rethrows', () => {
+    expect(() =>
+      nav.withNavLock(() => {
+        throw new Error('inner');
+      }),
+    ).toThrow('inner');
+    expect(isNavLocked()).toBe(false);
+  });
+
   it('returns a stable object across renders', () => {
     let first: unknown;
     let second: unknown;

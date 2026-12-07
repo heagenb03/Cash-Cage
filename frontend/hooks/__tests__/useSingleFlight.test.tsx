@@ -133,6 +133,7 @@ describe('useSingleFlight', () => {
       .mockImplementation(() => undefined);
     const { ref } = mount(h);
     expect(() => ref.fn()).toThrow('boom');
+    expect(jest.getTimerCount()).toBe(0);
     ref.fn();
     expect(h).toHaveBeenCalledTimes(2);
   });

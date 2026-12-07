@@ -211,7 +211,8 @@ export default function SavedPlayersScreen() {
       exitSelectMode();
       return;
     }
-    deleteSavedPlayersByIds(uid, ids)
+    // Returned so the single-flight stays held until the delete settles.
+    return deleteSavedPlayersByIds(uid, ids)
       .then(() => {
         exitSelectMode();
         reload();
@@ -265,7 +266,7 @@ export default function SavedPlayersScreen() {
     if (!uid || !deleteTarget) return;
     const id = deleteTarget.id;
     setDeleteTarget(null);
-    deleteSavedPlayerById(uid, id)
+    return deleteSavedPlayerById(uid, id)
       .then(reload)
       .catch(() => Alert.alert('Error', 'Could not delete this player.'));
   }, [uid, deleteTarget, reload]);
