@@ -103,7 +103,10 @@ export async function encodeVideo(framesDir, outPath, fps) {
   await mkdir(path.dirname(outPath), { recursive: true });
   await run(ffmpegPath(), [
     '-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(framesDir, 'frame-%05d.png'),
-    '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '5.1', '-pix_fmt', 'yuv420p', '-crf', '16', '-preset', 'slow',
+    // Level 5.2: 3840x1646 at 60 fps is 1,483,200 macroblocks/s, over 5.1's 983,040. The scale filter converts with
+    // the BT.709 matrix the file is tagged with (swscale's default is BT.601).
+    '-vf', 'scale=out_color_matrix=bt709:out_range=tv',
+    '-c:v', 'libx264', '-profile:v', 'high', '-level:v', '5.2', '-pix_fmt', 'yuv420p', '-crf', '16', '-preset', 'slow',
     '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',
     '-movflags', '+faststart', '-an', outPath,
   ]);
@@ -118,6 +121,7 @@ export async function verifyVideo(file) {
   const v = video[0] ?? {};
   if (v.width !== 3840 || v.height !== 1646) problems.push(`size ${v.width}x${v.height}, expected 3840x1646`);
   if (v.codec_name !== 'h264') problems.push(`codec ${v.codec_name}, expected h264`);
+  if (!(v.level >= 52)) problems.push(`H.264 level ${v.level}, expected 52 or higher for 3840x1646 at ${FPS} fps`);
   if (v.r_frame_rate !== `${FPS}/1`) problems.push(`frame rate ${v.r_frame_rate}, expected ${FPS}/1`);
   const duration = Number(json.format?.duration);
   if (!(Math.abs(duration - LOOP_S) <= 0.05)) problems.push(`duration ${duration}s, expected ${LOOP_S}s`);

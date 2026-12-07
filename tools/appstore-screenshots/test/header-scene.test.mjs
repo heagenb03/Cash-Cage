@@ -177,11 +177,11 @@ async function alphaStats(page) {
   return { max, sum, box: await alphaBox(page) };
 }
 
-test('smearCount: slow chips get one copy, fast chips more, capped', async () => {
+test('smearCount: under 6 px one copy, else copies at most 6 px apart, capped at 24', async () => {
   const page = await open();
   try {
-    const n = await page.evaluate(() => [0, 20, 25, 100, 1e6].map((tr) => window.HEADER.chips.smearCount(tr, 100)));
-    assert.deepEqual(n, [1, 1, 1, 4, 16]);
+    const n = await page.evaluate(() => [0, 5, 6, 7, 60, 1e6].map((tr) => window.HEADER.chips.smearCount(tr)));
+    assert.deepEqual(n, [1, 1, 2, 3, 11, 24]);
     assert.equal(await page.evaluate(() => window.HEADER.FPS), 60);
   } finally {
     await page.close();
@@ -230,6 +230,74 @@ test('no page errors across the whole loop', async () => {
       for (const t of ts) window.HEADER.drawFrame(t);
     });
     assert.deepEqual(errors.map((e) => e.message), []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('a smear with a missing sample keeps the 1/n weight (the chip fades)', async () => {
+  const page = await open();
+  try {
+    await page.evaluate((s) => { window.HEADER.chips.clear(); window.HEADER.chips.drawChipState(s, { centred: true }); }, CHIP);
+    const one = await alphaStats(page);
+    await page.evaluate((s) => {
+      window.HEADER.chips.clear();
+      window.HEADER.chips.drawSmear([s, null, { ...s, x: s.x + 300 }]);
+    }, CHIP);
+    const smear = await alphaStats(page);
+    assert.ok(Math.abs(smear.sum / one.sum - 2 / 3) < 0.03, `ratio ${smear.sum / one.sum}`);
+  } finally {
+    await page.close();
+  }
+});
+
+// On-screen chip smears over the zoom, as [{ n, gap }] (gap = largest step between neighbouring present samples).
+async function zoomSmears(page) {
+  return page.evaluate(() => {
+    const out = [];
+    for (let f = Math.ceil(7.6 * 60); f < 11.6 * 60; f++) {
+      for (const c of window.HEADER.chips.chipSmears(f / 60)) {
+        const s0 = c.samples.find(Boolean);
+        if (!s0 || s0.x < 0 || s0.x > 3840 || s0.y < 0 || s0.y > 1646) continue;
+        const p = c.samples.filter(Boolean);
+        let gap = 0;
+        for (let i = 1; i < p.length; i++) gap = Math.max(gap, Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y));
+        out.push({ n: c.samples.length, gap });
+      }
+    }
+    return out;
+  });
+}
+
+test('fast on-screen zoom chips streak: smeared, copies at most ~6 px apart', async () => {
+  const page = await open();
+  try {
+    const all = await zoomSmears(page);
+    const smeared = all.filter((c) => c.n > 1);
+    assert.ok(smeared.length >= 100, `${smeared.length} smeared on-screen chip-frames`);
+    const loose = smeared.filter((c) => c.n < 24 && c.gap > 6.5);
+    assert.deepEqual(loose, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('shutter samples at frame 0 match the loop end (t = 12)', async () => {
+  const page = await open();
+  try {
+    const pts = (t) => page.evaluate((tt) => window.HEADER.chips.chipSmears(tt)
+      .map((c) => c.samples.map((s) => (s ? [s.x, s.y, s.r] : null)))
+      .sort((a, b) => (a.find(Boolean)?.[0] ?? 0) - (b.find(Boolean)?.[0] ?? 0)), t);
+    const a = await pts(0), b = await pts(12);
+    assert.equal(a.length, b.length);
+    a.forEach((sa, i) => {
+      assert.equal(sa.length, b[i].length);
+      sa.forEach((p, j) => {
+        const q = b[i][j];
+        assert.equal(p === null, q === null);
+        if (p) p.forEach((v, k) => assert.ok(Math.abs(v - q[k]) < 1e-6, `chip ${i} sample ${j}: ${p} vs ${q}`));
+      });
+    });
   } finally {
     await page.close();
   }

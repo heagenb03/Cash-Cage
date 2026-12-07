@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, mkdtemp, rm } from 'node:fs/promises';
+import { readFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -108,6 +108,25 @@ test('verifyVideo accepts a correct file and names a wrong one', async () => {
   assert.ok((await verifyVideo(slow)).some((p) => /frame rate/.test(p)));
   assert.ok((await verifyVideo(short)).some((p) => /duration/.test(p)));
   assert.ok((await verifyVideo(loud)).some((p) => /audio/.test(p)));
+});
+
+test('verifyVideo names a level too low for 60 fps at this size', async () => {
+  const low = path.join(tmp, 'level51.mp4');
+  ffmpeg(['-f', 'lavfi', '-i', 'color=c=black:s=3840x1646:r=60', '-t', '12', '-c:v', 'libx264', '-profile:v', 'high',
+    '-level:v', '5.1', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', low]);
+  assert.ok((await verifyVideo(low)).some((p) => /level/.test(p)));
+});
+
+test('encodeVideo converts with the BT.709 matrix it tags', async () => {
+  const frames = path.join(tmp, 'red-frames');
+  const out = path.join(tmp, 'red.mp4');
+  await mkdir(frames, { recursive: true });
+  ffmpeg(['-f', 'lavfi', '-i', 'color=c=0x8E2A35:s=3840x1646', '-frames:v', '1', '-pix_fmt', 'rgb24',
+    path.join(frames, 'frame-00000.png')]);
+  await encodeVideo(frames, out, 60);
+  const y = execFileSync('ffmpeg', ['-loglevel', 'error', '-i', out, '-frames:v', '1', '-vf', 'crop=16:16:0:0', '-f', 'rawvideo', '-pix_fmt', 'yuv420p', '-'])[0];
+  // #8E2A35 in BT.709 limited range is Y 71; BT.601 would give 79.
+  assert.ok(Math.abs(y - 71) <= 2, `Y ${y}`);
 });
 
 test('verifyStill rejects alpha', async () => {
