@@ -49,7 +49,11 @@ export function useSingleFlight<A extends unknown[]>(
     }
     const then = (result as { then?: unknown } | null | undefined)?.then;
     if (typeof then === 'function') {
-      (result as PromiseLike<unknown>).then(release, release);
+      (result as PromiseLike<unknown>).then(release, (e: unknown) => {
+        release();
+        // Keep the derived promise rejected so the error surfaces as before.
+        throw e;
+      });
     } else {
       timer.current = setTimeout(() => {
         timer.current = null;

@@ -86,13 +86,21 @@ describe('useSingleFlight', () => {
     expect(h).toHaveBeenCalledTimes(2);
   });
 
-  it('releases after the handler rejects', async () => {
-    const d = deferred();
-    const h = jest.fn(() => d.promise);
+  it('releases after the handler rejects and does not swallow the error', () => {
+    // Observable thenable: capture the callbacks the wrapper registers.
+    let onRejected!: (e: unknown) => unknown;
+    const thenable = {
+      then: (_ok: unknown, rej: (e: unknown) => unknown) => {
+        onRejected = rej;
+      },
+    };
+    const h = jest.fn(() => thenable);
     const { ref } = mount(h);
     ref.fn();
-    d.reject(new Error('x'));
-    await flush();
+    ref.fn();
+    expect(h).toHaveBeenCalledTimes(1);
+    const err = new Error('x');
+    expect(() => onRejected(err)).toThrow(err);
     ref.fn();
     expect(h).toHaveBeenCalledTimes(2);
   });
@@ -211,13 +219,15 @@ describe('useSingleFlight', () => {
     act(() => {
       TestRenderer.create(<P />);
     });
+    // Both taps land while createGame is still pending (nav lock not yet held).
     fn();
+    fn();
+    expect(createGame).toHaveBeenCalledTimes(1);
     await act(async () => {
       jest.advanceTimersByTime(1);
       await Promise.resolve();
       await Promise.resolve();
     });
-    fn();
     expect(createGame).toHaveBeenCalledTimes(1);
     expect(mockRouter.push).toHaveBeenCalledTimes(1);
   });
