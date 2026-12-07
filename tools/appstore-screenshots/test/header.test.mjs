@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer';
-import { frameTimes, openScene, renderFrames, encodeVideo, verifyVideo, verifyStill, renderStill } from '../header.mjs';
+import { FPS, frameTimes, openScene, renderFrames, encodeVideo, verifyVideo, verifyStill, renderStill } from '../header.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -32,11 +32,21 @@ function ffmpeg(args) {
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...args]);
 }
 
-test('frameTimes gives 360 frames ending one frame before the loop', () => {
-  const times = frameTimes(30, 12);
-  assert.equal(times.length, 360);
+test('frameTimes gives 720 frames ending one frame before the loop', () => {
+  const times = frameTimes(60, 12);
+  assert.equal(times.length, 720);
   assert.equal(times[0], 0);
-  assert.equal(times[359], 359 / 30);
+  assert.equal(times[719], 719 / 60);
+});
+
+test('render FPS matches the scene FPS and is 60', async () => {
+  assert.equal(FPS, 60);
+  const page = await openScene(browser, { mode: 'video' });
+  try {
+    assert.equal(await page.evaluate(() => window.HEADER.FPS), FPS);
+  } finally {
+    await page.close();
+  }
 });
 
 test('openScene waits for Inter', async () => {
@@ -89,10 +99,13 @@ test('verifyVideo accepts a correct file and names a wrong one', async () => {
   const good = path.join(tmp, 'good.mp4');
   const short = path.join(tmp, 'short.mp4');
   const loud = path.join(tmp, 'loud.mp4');
-  ffmpeg(['-f', 'lavfi', '-i', 'color=c=black:s=3840x1646:r=30', '-t', '12', ...enc, good]);
-  ffmpeg(['-f', 'lavfi', '-i', 'color=c=black:s=3840x1646:r=30', '-t', '11', ...enc, short]);
-  ffmpeg(['-f', 'lavfi', '-i', 'color=c=black:s=3840x1646:r=30', '-f', 'lavfi', '-i', 'anullsrc', '-t', '12', ...enc, '-c:a', 'aac', loud]);
+  const slow = path.join(tmp, 'slow.mp4');
+  ffmpeg(['-f', 'lavfi', '-i', 'color=c=black:s=3840x1646:r=60', '-t', '12', ...enc, good]);
+  ffmpeg(['-f', 'lavfi', '-i', 'color=c=black:s=3840x1646:r=60', '-t', '11', ...enc, short]);
+  ffmpeg(['-f', 'lavfi', '-i', 'color=c=black:s=3840x1646:r=60', '-f', 'lavfi', '-i', 'anullsrc', '-t', '12', ...enc, '-c:a', 'aac', loud]);
+  ffmpeg(['-f', 'lavfi', '-i', 'color=c=black:s=3840x1646:r=30', '-t', '12', ...enc, slow]);
   assert.deepEqual(await verifyVideo(good), []);
+  assert.ok((await verifyVideo(slow)).some((p) => /frame rate/.test(p)));
   assert.ok((await verifyVideo(short)).some((p) => /duration/.test(p)));
   assert.ok((await verifyVideo(loud)).some((p) => /audio/.test(p)));
 });

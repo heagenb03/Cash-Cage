@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const HEADER_SIZE = { width: 3840, height: 1646 };
-export const FPS = 30;
+export const FPS = 60; // must equal HEADER.FPS in the scene (its shutter smear is sized per frame)
 export const LOOP_S = 12;
 export const OUT_DIR = path.join(here, 'dist', 'header');
 const TEMPLATE = path.join(here, 'templates', 'header-scene.html');
@@ -118,7 +118,7 @@ export async function verifyVideo(file) {
   const v = video[0] ?? {};
   if (v.width !== 3840 || v.height !== 1646) problems.push(`size ${v.width}x${v.height}, expected 3840x1646`);
   if (v.codec_name !== 'h264') problems.push(`codec ${v.codec_name}, expected h264`);
-  if (v.r_frame_rate !== '30/1') problems.push(`frame rate ${v.r_frame_rate}, expected 30/1`);
+  if (v.r_frame_rate !== `${FPS}/1`) problems.push(`frame rate ${v.r_frame_rate}, expected ${FPS}/1`);
   const duration = Number(json.format?.duration);
   if (!(Math.abs(duration - LOOP_S) <= 0.05)) problems.push(`duration ${duration}s, expected ${LOOP_S}s`);
   if (json.streams.some((s) => s.codec_type === 'audio')) problems.push('has an audio stream, expected none');
