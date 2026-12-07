@@ -555,9 +555,7 @@ function ActiveGameScreenBody() {
   // down, after `handleSelectSaved` is defined. Assigning a ref during render is safe there
   // because handlers are never read during render.
   const selectSavedRef = useRef<(id: string) => void>(() => {});
-  // Wrapped in useSingleFlight (stable identity, so the memo still holds): this is the only tap
-  // entry to handleSelectSaved, which handleUndoAdd and commitAddPlayer are reached through.
-  const onSelectSaved = useSingleFlight((id: string) => selectSavedRef.current(id));
+  const onSelectSaved = useCallback((id: string) => selectSavedRef.current(id), []);
 
   // Hoisted above the early return below (Rules of Hooks) — the picker's FlatList data
   // is a useMemo and must not sit under the guard.
@@ -672,7 +670,6 @@ function ActiveGameScreenBody() {
     }
   }, [activeGame, updateGame]);
 
-  const confirmDeletePlayerOnce = useSingleFlight(confirmDeletePlayer);
   const handleCompletePlayerOnce = useSingleFlight(handleCompletePlayer);
   const handleReactivatePlayerOnce = useSingleFlight(handleReactivatePlayer);
 
@@ -784,7 +781,7 @@ function ActiveGameScreenBody() {
                 onBuyIn={handleBuyIn}
                 onCashOut={handleCashOut}
                 onComplete={handleCompletePlayerOnce}
-                onDelete={confirmDeletePlayerOnce}
+                onDelete={confirmDeletePlayer}
                 onRename={openRenameModal}
                 onEditPayment={openPaymentEditor}
                 reduceMotion={reduceMotionEnabled}
@@ -799,7 +796,7 @@ function ActiveGameScreenBody() {
                 player={item.player}
                 balance={item.balance}
                 onReactivate={handleReactivatePlayerOnce}
-                onDelete={confirmDeletePlayerOnce}
+                onDelete={confirmDeletePlayer}
                 reduceMotion={reduceMotionEnabled}
               />
             </View>
@@ -811,7 +808,7 @@ function ActiveGameScreenBody() {
       handleBuyIn,
       handleCashOut,
       handleCompletePlayerOnce,
-      confirmDeletePlayerOnce,
+      confirmDeletePlayer,
       openRenameModal,
       openPaymentEditor,
       handleReactivatePlayerOnce,
