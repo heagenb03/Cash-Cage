@@ -127,3 +127,42 @@ test('still chips stay clear of the wordmark', async () => {
     await page.close();
   }
 });
+
+// Alpha bounding box of the main canvas (pixels with alpha > 0).
+async function alphaBox(page) {
+  const px = await page.evaluate(() => Array.from(window.HEADER.canvasPixels()));
+  let top = Infinity, bottom = -1, left = Infinity, right = -1;
+  for (let i = 3; i < px.length; i += 4) {
+    if (px[i] === 0) continue;
+    const p = (i - 3) / 4, x = p % 3840, y = Math.floor(p / 3840);
+    if (y < top) top = y; if (y > bottom) bottom = y; if (x < left) left = x; if (x > right) right = x;
+  }
+  return { top, bottom, left, right };
+}
+
+test('edge-on chip does not jump when tilt changes sign', async () => {
+  const page = await open();
+  try {
+    const box = async (tilt) => {
+      await page.evaluate((tl) => {
+        window.HEADER.chips.clear();
+        window.HEADER.chips.drawChipState({ x: 1920, y: 823, r: 100, color: '#8E2A35', rot: 0, tilt: tl, d: 1, a: 1 }, { centred: true });
+      }, tilt);
+      return alphaBox(page);
+    };
+    const a = await box(0.001), b = await box(-0.001);
+    assert.ok(Math.abs(a.top - b.top) < 2 && Math.abs(a.bottom - b.bottom) < 2, JSON.stringify({ a, b }));
+  } finally {
+    await page.close();
+  }
+});
+
+test('still is pixel-identical to the approved render', async () => {
+  const page = await open('still');
+  try {
+    const px = Buffer.from(await page.evaluate(() => { window.HEADER.drawStill(); return Array.from(window.HEADER.canvasPixels()); }));
+    assert.equal(createHash('sha256').update(px).digest('hex'), 'dae4726b6c3797b1981a36ee901aaab1da7f664d85aa8e9e8845765a867ce1e7');
+  } finally {
+    await page.close();
+  }
+});

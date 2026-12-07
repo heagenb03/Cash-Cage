@@ -90,7 +90,10 @@ function chipBlur(d) { return d < 0.7 ? (0.7 - d) * 36 : d > 3.2 ? (d - 3.2) * 2
 function chipAlpha(d) { return 0.75 * (1 - smooth(2.6, 5.2, d)) * smooth(0.12, 0.45, d); }
 
 // One chip, drawn opaque on its own canvas, then placed with alpha and blur.
-function drawChip(x, y, r, color, rot, tilt, d, alpha) {
+// s = { x, y, r, color, rot, tilt, d, a } in screen px. centred: true centres the chip on its thickness (video), so
+// an edge-on turn, where the rim swaps sides, does not jump; false anchors the front face at (x, y) (the still).
+function drawChipState(s, { centred = false } = {}) {
+  const { x, y, r, color, rot, tilt, d, a: alpha } = s;
   if (r < 1) return;
   const f = smooth(1.4, 5, d) * 0.55;                        // far chips sink into the background purple
   const c = Math.max(0.03, Math.abs(tilt)), dir = tilt < 0 ? -1 : 1;
@@ -106,6 +109,8 @@ function drawChip(x, y, r, color, rot, tilt, d, alpha) {
   const S = chipCv.width, N = 6, HALF = 0.25;                 // six inserts
   cctx.setTransform(1, 0, 0, 1, 0, 0); cctx.clearRect(0, 0, S, S);
   cctx.translate(S / 2, S / 2); cctx.rotate(rot);
+  const shift = centred ? -th / 2 : 0;                        // along the chip's own y axis
+  cctx.translate(0, shift);
   const ex = (a) => r * Math.cos(a), ey = (a) => r * c * Math.sin(a);
   if (Math.abs(th) > 0.4) {
     // rim band: the near half of the ellipse swept by th, shaded like a cylinder
@@ -145,8 +150,9 @@ function drawChip(x, y, r, color, rot, tilt, d, alpha) {
   cctx.beginPath(); cctx.arc(0, 0, r * 0.5, 0, TAU); cctx.stroke(); cctx.setLineDash([]);
   cctx.restore();
   cctx.save(); cctx.setTransform(1, 0, 0, 1, 0, 0);           // top-left light in screen space
-  const faceS = new Path2D(); faceS.ellipse(S / 2, S / 2, r, r * c, rot, 0, TAU);
-  const lg = cctx.createLinearGradient(S / 2 - r, S / 2 - r, S / 2 + r, S / 2 + r);
+  const fx = S / 2 - Math.sin(rot) * shift, fy = S / 2 + Math.cos(rot) * shift;
+  const faceS = new Path2D(); faceS.ellipse(fx, fy, r, r * c, rot, 0, TAU);
+  const lg = cctx.createLinearGradient(fx - r, fy - r, fx + r, fy + r);
   lg.addColorStop(0, `rgba(255,255,255,${0.16 * c})`); lg.addColorStop(0.5, 'rgba(255,255,255,0)'); lg.addColorStop(1, `rgba(0,0,0,${0.18 * c})`);
   cctx.fillStyle = lg; cctx.fill(faceS);
   cctx.strokeStyle = mix(base, '#000000', 0.35); cctx.lineWidth = Math.max(1, r * 0.02); cctx.stroke(faceS);
@@ -174,8 +180,9 @@ function fieldItems(t, cz) {
     const a = chipAlpha(d) * env;
     if (a <= 0.003) continue;
     const yw = CY - FIELD_R + u * 2 * FIELD_R;
-    out.push({ d, draw: () => drawChip(CX + (c.x - CX) / d, CY + (yw - CY) / d, c.r / d, PALETTE[c.ci % PALETTE.length],
-      (t / L) * TAU * c.spin + c.ph, Math.cos((t / L) * TAU * c.tumble + c.ph), d, a) });
+    const st = { x: CX + (c.x - CX) / d, y: CY + (yw - CY) / d, r: c.r / d, color: PALETTE[c.ci % PALETTE.length],
+      rot: (t / L) * TAU * c.spin + c.ph, tilt: Math.cos((t / L) * TAU * c.tumble + c.ph), d, a };
+    out.push({ d, draw: () => drawChipState(st, { centred: true }) });
   }
   return out;
 }
@@ -256,7 +263,7 @@ function drawStill() {
   zoomP = 0;
   const items = STILL_CHIPS.map((c) => {
     const s = stillChipScreen(c);
-    return { d: s.d, draw: () => drawChip(s.x, s.y, s.r, c.color, c.rot, c.tilt, s.d, chipAlpha(s.d)) };
+    return { d: s.d, draw: () => drawChipState({ x: s.x, y: s.y, r: s.r, color: c.color, rot: c.rot, tilt: c.tilt, d: s.d, a: chipAlpha(s.d) }) };
   });
   items.push({ d: 1, draw: () => layer(0, 0, 'rest', 0) });
   items.sort((a, b) => b.d - a.d).forEach((o) => o.draw());
@@ -285,6 +292,10 @@ window.HEADER = {
   wordmarkBox,
   stillChipBoxes,
   canvasPixels: () => main.getImageData(0, 0, W, H).data,
+  chips: {
+    clear: () => { main.setTransform(1, 0, 0, 1, 0, 0); main.clearRect(0, 0, W, H); },
+    drawChipState,
+  },
   GEOMETRY: {
     HOLE_PATH, RIM_PATH,
     BARS: LOGO_BARS.map(({ x, y, w, h }) => ({ x, y, w, h })),
