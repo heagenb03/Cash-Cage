@@ -54,6 +54,9 @@ const PALETTE = ['#8E2A35', '#2A2A2D', '#245448'];
 const INSERT = '#EFE9E6', FOG_TINT = '#24122A';
 const L = 12, DROP_START = 0.4, STAGGER = 0.66, FALL = 1.6, BOUNCE = 0.24;
 const ZOOM_START = 7.6, ZOOM_DUR = 4.0, D = 4;
+// Motion smear: each frame exposes SHUTTER of a frame (180 degrees). A chip that moves at least SMEAR_MIN of its
+// radius in that window is drawn as up to SMEAR_MAX averaged copies along its path.
+const FPS = 60, SHUTTER = 0.5, SMEAR_MIN = 0.25, SMEAR_MAX = 16;
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
@@ -170,21 +173,58 @@ const FIELD = Array.from({ length: FIELD_N }, (_, i) => ({
   phase: (i * 0.5698) % 1, r: 70 + ((i * 29) % 45), ci: i,
   spin: i % 2 ? 1 : -1, tumble: 1 + (i % 2), ph: i * 0.9,
 }));
-function fieldItems(t, cz) {
+// Screen state of every visible field chip at time t (any real t). The fall phase uses t wrapped into the loop;
+// the camera is continuous across the loop point (camZ(t) + D per loop), so a chip keeps its key in a shutter
+// window that straddles 0 / L.
+function chipStates(t) {
+  const tw = ((t % L) + L) % L;
+  const cz = camZ(tw) + D * Math.floor(t / L);
   const out = [];
-  for (const c of FIELD) for (const k of [-1, 0, 1]) {
-    const d = c.z + k * D - cz + 1;
-    if (d <= 0.08 || d > D + 2) continue;
-    const u = ((t / L) + c.phase) % 1;                         // one fall per loop
-    const env = smooth(0, 0.1, u) * (1 - smooth(0.9, 1, u));   // fades only at the wrap
-    const a = chipAlpha(d) * env;
-    if (a <= 0.003) continue;
-    const yw = CY - FIELD_R + u * 2 * FIELD_R;
-    const st = { x: CX + (c.x - CX) / d, y: CY + (yw - CY) / d, r: c.r / d, color: PALETTE[c.ci % PALETTE.length],
-      rot: (t / L) * TAU * c.spin + c.ph, tilt: Math.cos((t / L) * TAU * c.tumble + c.ph), d, a };
-    out.push({ d, draw: () => drawChipState(st, { centred: true }) });
-  }
+  FIELD.forEach((c, i) => {
+    for (const k of [-1, 0, 1]) {
+      const d = c.z + k * D - cz + 1;
+      if (d <= 0.08 || d > D + 2) continue;
+      const u = ((tw / L) + c.phase) % 1;                        // one fall per loop
+      const env = smooth(0, 0.1, u) * (1 - smooth(0.9, 1, u));   // fades only at the wrap
+      const a = chipAlpha(d) * env;
+      if (a <= 0.003) continue;
+      const yw = CY - FIELD_R + u * 2 * FIELD_R;
+      out.push({ key: i + ':' + k, x: CX + (c.x - CX) / d, y: CY + (yw - CY) / d, r: c.r / d,
+        color: PALETTE[c.ci % PALETTE.length], rot: (t / L) * TAU * c.spin + c.ph,
+        tilt: Math.cos((t / L) * TAU * c.tumble + c.ph), d, a });
+    }
+  });
   return out;
+}
+function smearCount(travel, r) {
+  if (travel < SMEAR_MIN * r) return 1;
+  return clamp(Math.ceil(travel / (SMEAR_MIN * r)), 1, SMEAR_MAX);
+}
+const smearCv = document.createElement('canvas'); smearCv.width = W; smearCv.height = H;
+const smearCtx = smearCv.getContext('2d');
+// Draws the average of a chip's sampled states (null = chip absent at that sample). Copies add on a scratch layer
+// at 1/n each, so overlaps average instead of stacking brighter.
+function drawSmear(samples) {
+  const n = samples.length;
+  if (n === 1) { if (samples[0]) drawChipState(samples[0], { centred: true }); return; }
+  smearCtx.setTransform(1, 0, 0, 1, 0, 0); smearCtx.globalCompositeOperation = 'source-over';
+  smearCtx.clearRect(0, 0, W, H); smearCtx.globalCompositeOperation = 'lighter';
+  const keep = ctx; ctx = smearCtx;
+  for (const st of samples) if (st) drawChipState({ ...st, a: st.a / n }, { centred: true });
+  ctx = keep;
+  smearCtx.globalCompositeOperation = 'source-over';
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(smearCv, 0, 0); ctx.restore();
+}
+// The shutter samples of every chip visible at frame time t: [state] when slow, n states across the window when fast.
+function chipSmears(t) {
+  const half = SHUTTER / (2 * FPS), cache = new Map();
+  const at = (ts) => { if (!cache.has(ts)) cache.set(ts, new Map(chipStates(ts).map((c) => [c.key, c]))); return cache.get(ts); };
+  return chipStates(t).map((st) => {
+    const e0 = at(t - half).get(st.key) ?? st, e1 = at(t + half).get(st.key) ?? st;
+    const n = smearCount(Math.hypot(e1.x - e0.x, e1.y - e0.y), Math.max(e0.r, e1.r));
+    const samples = n === 1 ? [st] : Array.from({ length: n }, (_, j) => at(t - half + (j / (n - 1)) * 2 * half).get(st.key) ?? null);
+    return { d: st.d, samples };
+  });
 }
 
 // ---------- cage ----------
@@ -227,11 +267,12 @@ function layer(z, cz, bars, t) {
 
 // ---------- video frame ----------
 function drawFrame(t) {
+  t = ((t % L) + L) % L;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
   const cz = camZ(t);
   zoomP = clamp((t - ZOOM_START) / ZOOM_DUR, 0, 1);
   // painter's order, far to near: chips and both cages sorted by depth
-  const items = fieldItems(t, cz);
+  const items = chipSmears(t).map((c) => ({ d: c.d, draw: () => drawSmear(c.samples) }));
   items.push({ d: D - cz + 1, draw: () => layer(D, cz, false, t) });   // next cage, empty
   items.push({ d: 1 - cz, draw: () => layer(0, cz, 'drop', t) });      // this cage: bars drop in
   items.sort((a, b) => b.d - a.d).forEach((o) => o.draw());
@@ -285,6 +326,7 @@ function wordmarkBox() {
 const mode = new URLSearchParams(location.search).get('mode') || 'video';
 window.HEADER = {
   LOOP_S: L,
+  FPS,
   SAFE,
   mode,
   drawFrame,
@@ -295,6 +337,9 @@ window.HEADER = {
   chips: {
     clear: () => { main.setTransform(1, 0, 0, 1, 0, 0); main.clearRect(0, 0, W, H); },
     drawChipState,
+    chipStates,
+    smearCount,
+    drawSmear,
   },
   GEOMETRY: {
     HOLE_PATH, RIM_PATH,

@@ -166,3 +166,71 @@ test('still is pixel-identical to the approved render', async () => {
     await page.close();
   }
 });
+
+const CHIP = { x: 1700, y: 823, r: 100, color: '#245448', rot: 0.4, tilt: 0.6, d: 1, a: 0.75 };
+
+// Alpha stats of the main canvas: max, sum, and the alpha bounding box.
+async function alphaStats(page) {
+  const px = await page.evaluate(() => Array.from(window.HEADER.canvasPixels()));
+  let max = 0, sum = 0;
+  for (let i = 3; i < px.length; i += 4) { sum += px[i]; if (px[i] > max) max = px[i]; }
+  return { max, sum, box: await alphaBox(page) };
+}
+
+test('smearCount: slow chips get one copy, fast chips more, capped', async () => {
+  const page = await open();
+  try {
+    const n = await page.evaluate(() => [0, 20, 25, 100, 1e6].map((tr) => window.HEADER.chips.smearCount(tr, 100)));
+    assert.deepEqual(n, [1, 1, 1, 4, 16]);
+    assert.equal(await page.evaluate(() => window.HEADER.FPS), 60);
+  } finally {
+    await page.close();
+  }
+});
+
+test('a one-sample smear draws the same pixels as the chip', async () => {
+  const page = await open();
+  try {
+    const hash = async (fn) => createHash('sha256').update(Buffer.from(await page.evaluate((f, s) => {
+      window.HEADER.chips.clear();
+      if (f === 'chip') window.HEADER.chips.drawChipState(s, { centred: true }); else window.HEADER.chips.drawSmear([s]);
+      return Array.from(window.HEADER.canvasPixels());
+    }, fn, CHIP))).digest('hex');
+    assert.equal(await hash('smear'), await hash('chip'));
+  } finally {
+    await page.close();
+  }
+});
+
+test('a smear never stacks brighter and conserves coverage', async () => {
+  const page = await open();
+  try {
+    await page.evaluate((s) => { window.HEADER.chips.clear(); window.HEADER.chips.drawChipState(s, { centred: true }); }, CHIP);
+    const one = await alphaStats(page);
+    await page.evaluate((s) => {
+      window.HEADER.chips.clear();
+      window.HEADER.chips.drawSmear(Array.from({ length: 8 }, (_, i) => ({ ...s, x: s.x + (i / 7) * 300 })));
+    }, CHIP);
+    const smear = await alphaStats(page);
+    assert.ok(smear.max <= one.max + 2, `max ${smear.max} vs ${one.max}`);
+    assert.ok(Math.abs(smear.sum - one.sum) / one.sum < 0.03, `sum ${smear.sum} vs ${one.sum}`);
+    const w1 = one.box.right - one.box.left, w8 = smear.box.right - smear.box.left;
+    assert.ok(w8 >= w1 + 280, `width ${w8} vs ${w1}`);
+  } finally {
+    await page.close();
+  }
+});
+
+test('no page errors across the whole loop', async () => {
+  const errors = [];
+  const page = await open('video', errors);
+  try {
+    await page.evaluate(() => {
+      const ts = Array.from({ length: 48 }, (_, i) => i * 0.25).concat([7.6, 11.6]);
+      for (const t of ts) window.HEADER.drawFrame(t);
+    });
+    assert.deepEqual(errors.map((e) => e.message), []);
+  } finally {
+    await page.close();
+  }
+});
