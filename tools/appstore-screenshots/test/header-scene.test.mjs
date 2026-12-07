@@ -115,3 +115,15 @@ test('no page errors in either mode', async () => {
   await still.close();
   assert.deepEqual(errors.map((e) => e.message), []);
 });
+
+test('still chips stay clear of the wordmark', async () => {
+  const page = await open('still');
+  try {
+    const { boxes, word } = await page.evaluate(() => ({ boxes: window.HEADER.stillChipBoxes(), word: window.HEADER.wordmarkBox() }));
+    assert.ok(boxes.length >= 10 && boxes.length <= 14, `${boxes.length} still chips`);
+    const hits = boxes.filter((b) => b.x < word.x + word.w && b.x + b.w > word.x && b.y < word.y + word.h && b.y + b.h > word.y);
+    assert.deepEqual(hits, [], 'chips overlapping the wordmark');
+  } finally {
+    await page.close();
+  }
+});

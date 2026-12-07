@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer';
-import { frameTimes, openScene, renderFrames, encodeVideo, verifyVideo, verifyStill } from '../header.mjs';
+import { frameTimes, openScene, renderFrames, encodeVideo, verifyVideo, verifyStill, renderStill } from '../header.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -104,4 +104,10 @@ test('verifyStill rejects alpha', async () => {
   ffmpeg(['-f', 'lavfi', '-i', 'color=c=black:s=3840x1646', '-frames:v', '1', '-pix_fmt', 'rgb24', rgb]);
   assert.ok((await verifyStill(rgba)).some((p) => /alpha/.test(p)));
   assert.deepEqual(await verifyStill(rgb), []);
+});
+
+test('renderStill writes an opaque exact-size PNG', async () => {
+  const out = path.join(tmp, 'still', 'header.png');
+  await renderStill(browser, out);
+  assert.deepEqual(await verifyStill(out), []);
 });

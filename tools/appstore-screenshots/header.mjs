@@ -150,6 +150,24 @@ export async function renderVideo(browser, outPath, { keepFrames = false } = {})
   else await rm(dir, { recursive: true, force: true });
 }
 
+/** Renders the still (rest scene, hand-placed chips) and drops the alpha channel with ffmpeg. */
+export async function renderStill(browser, outPath) {
+  await mkdir(path.dirname(outPath), { recursive: true });
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'cc-header-still-'));
+  const raw = path.join(dir, 'still-rgba.png');
+  const page = await openScene(browser, { mode: 'still' });
+  try {
+    await capture(page, null, raw);
+  } finally {
+    await page.close();
+  }
+  try {
+    await run(ffmpegPath(), ['-y', '-loglevel', 'error', '-i', raw, '-pix_fmt', 'rgb24', outPath]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const argv = process.argv.slice(2);
@@ -164,8 +182,6 @@ if (isMain) {
       console.log(`rendered ${out}`);
     }
     if (both || argv.includes('--still')) {
-      const { renderStill } = await import('./header.mjs');
-      if (typeof renderStill !== 'function') throw new Error('renderStill is not implemented yet');
       const out = path.join(OUT_DIR, 'header.png');
       await renderStill(browser, out);
       problems.push(...(await verifyStill(out)).map((p) => `header.png: ${p}`));

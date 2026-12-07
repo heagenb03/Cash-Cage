@@ -234,18 +234,18 @@ function drawFrame(t) {
 // px/py: rest-canvas position at depth 0; z: depth behind the cage plane (screen d = z + 1);
 // r: radius at depth 0; tilt in [-1, 1] (sign picks which side the rim shows); rot: radians.
 const STILL_CHIPS = [
-  { px: 1560, py: 330,  z: 0.35, r: 92,  tilt: 0.55,  rot: 0.4,  color: PALETTE[0] },
-  { px: 2330, py: 300,  z: 0.6,  r: 88,  tilt: -0.8,  rot: -0.3, color: PALETTE[2] },
-  { px: 1300, py: 1150, z: 0.45, r: 96,  tilt: 0.9,   rot: 0.2,  color: PALETTE[1] },
-  { px: 2560, py: 1180, z: 0.3,  r: 100, tilt: 0.45,  rot: 1.1,  color: PALETTE[0] },
-  { px: 1980, py: 1340, z: 0.9,  r: 90,  tilt: -0.35, rot: 0.6,  color: PALETTE[2] },
-  { px: 1850, py: 230,  z: 1.2,  r: 85,  tilt: 0.7,   rot: -0.8, color: PALETTE[1] },
-  { px: 1600, py: 560,  z: 2.0,  r: 80,  tilt: 0.25,  rot: 0.0,  color: PALETTE[2] },
-  { px: 2280, py: 560,  z: 1.6,  r: 82,  tilt: 0.85,  rot: 0.9,  color: PALETTE[0] },
-  { px: 1720, py: 1100, z: 1.8,  r: 84,  tilt: -0.6,  rot: -0.5, color: PALETTE[0] },
-  { px: 2200, py: 1120, z: 2.4,  r: 86,  tilt: 0.95,  rot: 0.3,  color: PALETTE[1] },
-  { px: 1880, py: 520,  z: 2.8,  r: 80,  tilt: -0.5,  rot: 1.4,  color: PALETTE[2] },
-  { px: 2040, py: 1110, z: 3.0,  r: 78,  tilt: 0.65,  rot: -1.0, color: PALETTE[1] },
+  { px: 1645, py: 1206.75, z: 0.25, r: 118.75, tilt: 0.5, rot: 0.4, color: PALETTE[0] },
+  { px: 2245, py: 364.1, z: 0.3, r: 110.5, tilt: -0.7, rot: -0.3, color: PALETTE[2] },
+  { px: 1248, py: 1122.2, z: 0.6, r: 88, tilt: 0.9, rot: 0.2, color: PALETTE[1] },
+  { px: 1560, py: 169.6, z: 0.8, r: 90, tilt: 0.6, rot: -0.8, color: PALETTE[1] },
+  { px: 2651, py: 1089.9, z: 0.7, r: 81.6, tilt: 0.3, rot: 1.1, color: PALETTE[0] },
+  { px: 2320, py: 1337, z: 1, r: 104, tilt: 0.85, rot: 0.6, color: PALETTE[2] },
+  { px: 2008, py: -327.6, z: 1.2, r: 88, tilt: -0.4, rot: 0.9, color: PALETTE[0] },
+  { px: 1632, py: 109.4, z: 2.2, r: 83.2, tilt: 0.5, rot: 1.4, color: PALETTE[2] },
+  { px: 2410, py: 182.5, z: 2.5, r: 84, tilt: -0.6, rot: -1, color: PALETTE[1] },
+  { px: 1788, py: 1407.1, z: 2.3, r: 85.8, tilt: 0.95, rot: 0.3, color: PALETTE[0] },
+  { px: 2564, py: 2046.6, z: 1.8, r: 84, tilt: 0.3, rot: -0.5, color: PALETTE[1] },
+  { px: 984, py: 347.2, z: 1.6, r: 72.8, tilt: -0.75, rot: 0.7, color: PALETTE[2] },
 ];
 function stillChipScreen(c) {
   const d = c.z + 1;
