@@ -4,13 +4,16 @@ import { useRouter, type Href, type Router } from 'expo-router';
 import { releaseNav, tryAcquireNav } from '@/utils/navLock';
 
 export type GuardedRouter = {
-  push(href: Href): void;
-  navigate(href: Href): void;
-  replace(href: Href): void;
-  back(): void;
-  dismissAll(): void;
-  /** Acquire the lock once and run several raw router calls under it. */
-  withNavLock(fn: (router: Router) => void): void;
+  push(href: Href): boolean;
+  navigate(href: Href): boolean;
+  replace(href: Href): boolean;
+  back(): boolean;
+  dismissAll(): boolean;
+  /**
+   * Acquire the lock once and run several raw router calls under it.
+   * Every method returns false when dropped by the lock, true when it ran.
+   */
+  withNavLock(fn: (router: Router) => void): boolean;
 };
 
 /**
@@ -20,10 +23,11 @@ export type GuardedRouter = {
 export function useGuardedRouter(): GuardedRouter {
   const router = useRouter();
   return useMemo(() => {
-    const guard = (call: () => void): void => {
-      if (!tryAcquireNav()) return;
+    const guard = (call: () => void): boolean => {
+      if (!tryAcquireNav()) return false;
       try {
         call();
+        return true;
       } catch (e) {
         releaseNav();
         throw e;

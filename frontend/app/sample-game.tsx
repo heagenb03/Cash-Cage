@@ -21,6 +21,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, StyleSheet, TouchableOpacity } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+import { isNavLocked } from '@/utils/navLock';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -111,21 +112,22 @@ export default function SampleGameScreen() {
 
   const starting = useRef(false);
   const handleStart = useCallback(async () => {
-    if (starting.current) return;
+    if (starting.current || isNavLocked()) return;
     starting.current = true;
     if (source !== 'home') {
       // Back to the game it was opened from; the guard stops a double tap popping two screens.
-      nav.back();
+      if (!nav.back()) starting.current = false;
       return;
     }
     try {
       await createGame('Untitled Game');
       // Pop the sample first so Home is the screen under the new game: back from
       // the game returns to Home, not to the sample.
-      nav.withNavLock((r) => {
+      const ran = nav.withNavLock((r) => {
         r.back();
         r.push('/game/active' as any);
       });
+      if (!ran) starting.current = false;
     } catch (error) {
       starting.current = false;
       Alert.alert('Error', 'Failed to create game');

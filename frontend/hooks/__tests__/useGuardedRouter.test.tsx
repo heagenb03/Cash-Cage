@@ -32,8 +32,8 @@ afterEach(() => resetNavLockForTests());
 
 describe('useGuardedRouter', () => {
   it('second push while locked is dropped', () => {
-    nav.push('/a' as any);
-    nav.push('/a' as any);
+    expect(nav.push('/a' as any)).toBe(true);
+    expect(nav.push('/a' as any)).toBe(false);
     expect(mockRouter.push).toHaveBeenCalledTimes(1);
   });
 
@@ -44,10 +44,13 @@ describe('useGuardedRouter', () => {
   });
 
   it('withNavLock runs several raw calls under one acquire', () => {
-    nav.withNavLock((r) => {
-      r.back();
-      r.push('/game/active' as any);
-    });
+    expect(
+      nav.withNavLock((r) => {
+        r.back();
+        r.push('/game/active' as any);
+      }),
+    ).toBe(true);
+    expect(nav.withNavLock(() => undefined)).toBe(false);
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
     expect(mockRouter.push).toHaveBeenCalledTimes(1);
     nav.push('/b' as any);

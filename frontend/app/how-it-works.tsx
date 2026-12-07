@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+import { isNavLocked } from '@/utils/navLock';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
@@ -18,13 +19,16 @@ export default function HowItWorksScreen() {
   const navigating = useRef(false);
 
   const onSamplePress = () => {
-    if (navigating.current) return;
+    if (navigating.current || isNavLocked()) return;
     navigating.current = true;
     if (helpSampleRowAction(from) === 'close') {
-      nav.back();
+      if (!nav.back()) navigating.current = false;
       return;
     }
-    nav.push('/sample-game-sheet?from=help' as any);
+    if (!nav.push('/sample-game-sheet?from=help' as any)) {
+      navigating.current = false;
+      return;
+    }
     // Help stays open under the sample; allow a later tap after it returns.
     setTimeout(() => {
       navigating.current = false;
