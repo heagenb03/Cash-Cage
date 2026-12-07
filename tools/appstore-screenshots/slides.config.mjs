@@ -34,7 +34,7 @@ export const SLIDES = [
     kicker: 'Settle Up', headline: ['Who Pays Who', 'And How'],
     capture: `${CAP}/summary.png`,
     deviceWidth: '88%', deviceY: '-8%',
-    perDevice: { ipad: { capture: `${CAP_IPAD}/summary.png`, deviceWidth: '80%', deviceY: '-4%' } },
+    perDevice: { ipad: { capture: `${CAP_IPAD}/summary.png`, deviceWidth: '80%', deviceY: '-11%' } },
     cards: [],
   },
   {
@@ -47,7 +47,7 @@ export const SLIDES = [
     capture2: `${CAP}/player-doyle.png`,
     deviceWidth: '64%', deviceY: '-3%',
     deviceWidth2: '64%', deviceY2: '11%',
-    perDevice: { ipad: { capture: `${CAP_IPAD}/account-stats.png`, capture2: `${CAP_IPAD}/player-doyle.png`, deviceWidth: '60%', deviceY: '-3%', deviceWidth2: '60%', deviceY2: '11%' } },
+    perDevice: { ipad: { capture: `${CAP_IPAD}/account-stats.png`, capture2: `${CAP_IPAD}/player-doyle.png`, deviceWidth: '52%', deviceY: '-8%', deviceWidth2: '66%', deviceY2: '18%' } },
     cards: [],
   },
   {
@@ -76,7 +76,7 @@ export const SLIDES = [
     // Round 2 (3C): phone 60% -> 54% so the preview card's title shows beside it.
     phone: { capture: `${CAP}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' },
     // timestamp matches the pasted iPad status bar (set from the touched-up captures).
-    perDevice: { ipad: { timestamp: '3:38 PM', phone: { capture: `${CAP_IPAD}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' } } },
+    perDevice: { ipad: { timestamp: '6:52 PM', phone: { capture: `${CAP_IPAD}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' } } },
     cards: [],
   },
   {
@@ -85,7 +85,7 @@ export const SLIDES = [
     kicker: 'Game Night', headline: ['Track Every', 'Buy-In & Cashout'],
     capture: `${CAP}/active.png`,
     deviceWidth: '96%', deviceY: '-14%',
-    perDevice: { ipad: { capture: `${CAP_IPAD}/active.png`, deviceWidth: '90%', deviceY: '-10%' } },
+    perDevice: { ipad: { capture: `${CAP_IPAD}/active.png`, deviceWidth: '90%', deviceY: '-5%' } },
     cards: [],
   },
   {
@@ -94,17 +94,18 @@ export const SLIDES = [
     kicker: 'Two Ways to Settle', headline: ['Direct Or Banker', 'Your Call'],
     capture: `${CAP}/settings-banker.png`,
     deviceWidth: '94%', deviceY: '-6%', deviceX: '1%',
-    perDevice: { ipad: { capture: `${CAP_IPAD}/settings-banker.png`, deviceWidth: '90%', deviceY: '-4%', deviceX: '1%' } },
+    perDevice: { ipad: { capture: `${CAP_IPAD}/settings-banker.png`, deviceWidth: '90%', deviceY: '-8%', deviceX: '7%' } },
     cards: [],
   },
   {
     // Saved players with their payment handles at the right edge of each row, so
+    // (iPad: deviceX pulls the bleed in so the handles stay on canvas)
     // the right-edge bleed stays small (see layout-right in base.css).
     n: 6, template: 'device-slide.html', layout: 'right',
     kicker: 'Saved Players', headline: ['Your Table,', 'On Every Device'],
     capture: `${CAP}/saved-players.png`,
     deviceWidth: '120%', deviceY: '-1%',
-    perDevice: { ipad: { capture: `${CAP_IPAD}/saved-players.png`, deviceWidth: '110%', deviceY: '-1%' } },
+    perDevice: { ipad: { capture: `${CAP_IPAD}/saved-players.png`, deviceWidth: '96%', deviceY: '-1%', deviceX: '6%' } },
     cards: [],
   },
 ];

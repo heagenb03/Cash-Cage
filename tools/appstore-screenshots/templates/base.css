@@ -113,7 +113,7 @@ body.layout-right .kicker   { font-size: 50px; }
 body.layout-right .headline { font-size: 92px; }
 body.layout-right .stage    { top: 20%; }
 body.layout-right .device {
-  left: auto; right: -4%;
+  left: auto; right: var(--device-x, -4%);
   transform-origin: right center;
   transform: rotateX(5deg) rotateY(-13deg) rotateZ(5deg);
 }

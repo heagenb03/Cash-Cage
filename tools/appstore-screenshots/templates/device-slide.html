@@ -34,7 +34,7 @@
   if (SLIDE.layout) document.body.classList.add(`layout-${SLIDE.layout}`);
   if (SLIDE.deviceWidth) device.style.setProperty('--device-width', SLIDE.deviceWidth);
   if (SLIDE.deviceY) device.style.setProperty('--device-y', SLIDE.deviceY);
-  // Only the 'left' layout reads --device-x (its bleed edge); others ignore it.
+  // The 'left' and 'right' layouts read --device-x (their bleed edge); others ignore it.
   if (SLIDE.deviceX) device.style.setProperty('--device-x', SLIDE.deviceX);
   // An explicit captureZoom of 1 is treated exactly like omitting it: both must
   // emit no transform, so both stay byte-identical to a pre-feature render.
