@@ -16,7 +16,7 @@ import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { SYNC_HOLD_MS, useSingleFlight } from '@/hooks/useSingleFlight';
 import { resetNavLockForTests, tryAcquireNav } from '@/utils/navLock';
 
-type Opts = { navigates?: boolean };
+type Opts = { navigates?: boolean; key?: (...a: any[]) => string };
 
 function mount(handler: (...a: any[]) => unknown, options?: Opts) {
   const ref: { fn: (...a: any[]) => void; renderer?: TestRenderer.ReactTestRenderer } = {
@@ -248,5 +248,79 @@ describe('useSingleFlight cleanup', () => {
     });
     fn();
     expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  describe('keyed', () => {
+    const byId = (p: { id: string }) => p.id;
+
+    it('drops a second call with the same key while pending', () => {
+      const d = deferred();
+      const h = jest.fn((_p: { id: string }) => d.promise);
+      const { ref } = mount(h, { key: byId });
+      ref.fn({ id: 'a' });
+      ref.fn({ id: 'a' });
+      expect(h).toHaveBeenCalledTimes(1);
+    });
+
+    it('runs a call with a different key while the first is pending', () => {
+      const d = deferred();
+      const h = jest.fn((_p: { id: string }) => d.promise);
+      const { ref } = mount(h, { key: byId });
+      ref.fn({ id: 'a' });
+      ref.fn({ id: 'b' });
+      expect(h).toHaveBeenCalledTimes(2);
+    });
+
+    it('releases per key when that key settles', async () => {
+      const da = deferred();
+      const db = deferred();
+      const h = jest.fn((p: { id: string }) => (p.id === 'a' ? da.promise : db.promise));
+      const { ref } = mount(h, { key: byId });
+      ref.fn({ id: 'a' });
+      ref.fn({ id: 'b' });
+      da.resolve();
+      await flush();
+      ref.fn({ id: 'a' });
+      ref.fn({ id: 'b' });
+      expect(h).toHaveBeenCalledTimes(3);
+    });
+
+    it('holds a sync handler per key for 500 ms', () => {
+      const h = jest.fn();
+      const { ref } = mount(h, { key: byId });
+      ref.fn({ id: 'a' });
+      ref.fn({ id: 'b' });
+      ref.fn({ id: 'a' });
+      expect(h).toHaveBeenCalledTimes(2);
+      act(() => {
+        jest.advanceTimersByTime(SYNC_HOLD_MS);
+      });
+      ref.fn({ id: 'a' });
+      expect(h).toHaveBeenCalledTimes(3);
+    });
+
+    it('a sync throw releases only its key at once', () => {
+      const h = jest
+        .fn()
+        .mockImplementationOnce(() => {
+          throw new Error('boom');
+        })
+        .mockImplementation(() => undefined);
+      const { ref } = mount(h, { key: byId });
+      expect(() => ref.fn({ id: 'a' })).toThrow('boom');
+      ref.fn({ id: 'a' });
+      expect(h).toHaveBeenCalledTimes(2);
+    });
+
+    it('unmount clears every key hold timer', () => {
+      const { ref } = mount(jest.fn(), { key: byId });
+      ref.fn({ id: 'a' });
+      ref.fn({ id: 'b' });
+      expect(jest.getTimerCount()).toBe(2);
+      act(() => {
+        ref.renderer!.unmount();
+      });
+      expect(jest.getTimerCount()).toBe(0);
+    });
   });
 });

@@ -670,8 +670,8 @@ function ActiveGameScreenBody() {
     }
   }, [activeGame, updateGame]);
 
-  const handleCompletePlayerOnce = useSingleFlight(handleCompletePlayer);
-  const handleReactivatePlayerOnce = useSingleFlight(handleReactivatePlayer);
+  const handleCompletePlayerOnce = useSingleFlight(handleCompletePlayer, { key: (player) => player.id });
+  const handleReactivatePlayerOnce = useSingleFlight(handleReactivatePlayer, { key: (player) => player.id });
 
   // Sort choices live only for this screen; a different game starts from the defaults.
   const [activeSort, setActiveSort] = useState<ActiveSortKey>('added');
