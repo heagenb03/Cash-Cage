@@ -1,0 +1,47 @@
+import {
+  NAV_LOCK_FALLBACK_MS,
+  isNavLocked,
+  releaseNav,
+  resetNavLockForTests,
+  tryAcquireNav,
+} from '@/utils/navLock';
+
+describe('navLock', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    resetNavLockForTests();
+  });
+  afterEach(() => {
+    resetNavLockForTests();
+    jest.useRealTimers();
+  });
+
+  it('second acquire fails while held', () => {
+    expect(tryAcquireNav()).toBe(true);
+    expect(tryAcquireNav()).toBe(false);
+    expect(isNavLocked()).toBe(true);
+  });
+
+  it('release frees it', () => {
+    tryAcquireNav();
+    releaseNav();
+    expect(tryAcquireNav()).toBe(true);
+  });
+
+  it('fallback timer releases a lock no state event clears', () => {
+    expect(NAV_LOCK_FALLBACK_MS).toBe(1000);
+    tryAcquireNav();
+    jest.advanceTimersByTime(NAV_LOCK_FALLBACK_MS - 1);
+    expect(isNavLocked()).toBe(true);
+    jest.advanceTimersByTime(1);
+    expect(isNavLocked()).toBe(false);
+  });
+
+  it('release clears the old fallback timer', () => {
+    tryAcquireNav();
+    releaseNav();
+    tryAcquireNav();
+    jest.advanceTimersByTime(NAV_LOCK_FALLBACK_MS - 1);
+    expect(isNavLocked()).toBe(true);
+  });
+});

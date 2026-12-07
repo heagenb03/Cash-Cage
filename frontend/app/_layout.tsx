@@ -12,6 +12,7 @@ import 'react-native-reanimated';
 import ClipboardShareHandoff from '@/components/ClipboardShareHandoff';
 import LaunchReadyReporter from '@/components/LaunchReadyReporter';
 import LaunchStage from '@/components/LaunchStage';
+import NavLockReleaser from '@/components/NavLockReleaser';
 import ReminderSync from '@/components/ReminderSync';
 import Colors from '@/constants/Colors';
 import { GameProvider } from '@/contexts/GameContext';
@@ -186,6 +187,7 @@ function AuthNavigator() {
             <ClipboardShareHandoff />
             <LaunchReadyReporter hydrated={hydrated} />
             <ReminderSync />
+            <NavLockReleaser />
           </View>
         </GameProvider>
       </GameDefaultsProvider>
