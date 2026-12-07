@@ -13,7 +13,7 @@ const mockRouter = {
 jest.mock('expo-router', () => ({ useRouter: () => mockRouter }));
 
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
-import { isNavLocked, releaseNav, resetNavLockForTests } from '@/utils/navLock';
+import { isNavLocked, releaseNav, resetNavLockForTests, tryAcquireNav } from '@/utils/navLock';
 
 let nav: ReturnType<typeof useGuardedRouter>;
 function Probe() {
@@ -65,6 +65,41 @@ describe('useGuardedRouter', () => {
       throw new Error('boom');
     });
     expect(() => nav.push('/a' as any)).toThrow('boom');
+    expect(isNavLocked()).toBe(false);
+  });
+
+  it('withNavLockAsync with the lock held returns false and never calls fn', async () => {
+    tryAcquireNav();
+    const fn = jest.fn(async () => undefined);
+    await expect(nav.withNavLockAsync(fn)).resolves.toBe(false);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('withNavLockAsync holds the lock during the await and drops a guarded push', async () => {
+    let finish!: () => void;
+    const gate = new Promise<void>((res) => {
+      finish = res;
+    });
+    const p = nav.withNavLockAsync(async (r) => {
+      await gate;
+      r.push('/game/active' as any);
+    });
+    expect(isNavLocked()).toBe(true);
+    expect(nav.push('/other' as any)).toBe(false);
+    finish();
+    await expect(p).resolves.toBe(true);
+    expect(mockRouter.push).toHaveBeenCalledTimes(1);
+    expect(mockRouter.push).toHaveBeenCalledWith('/game/active');
+    // Release is left to transitionEnd / the fallback, like the sync methods.
+    expect(isNavLocked()).toBe(true);
+  });
+
+  it('withNavLockAsync releases and rethrows when fn rejects', async () => {
+    await expect(
+      nav.withNavLockAsync(async () => {
+        throw new Error('nope');
+      }),
+    ).rejects.toThrow('nope');
     expect(isNavLocked()).toBe(false);
   });
 

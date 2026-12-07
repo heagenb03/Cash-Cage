@@ -208,8 +208,11 @@ export default function HomeScreen() {
 
   const handleCreateNewGame = useSingleFlight(async () => {
     try {
-      await createGame('Untitled Game');
-      nav.push('/game/active' as any);
+      // Lock first: a tap during createGame would otherwise drop the push and orphan the game.
+      await nav.withNavLockAsync(async (router) => {
+        await createGame('Untitled Game');
+        router.push('/game/active' as any);
+      });
     } catch (error) {
       Alert.alert('Error', 'Failed to create game');
       console.error('Error creating game:', error);

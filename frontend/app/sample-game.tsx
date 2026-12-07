@@ -120,10 +120,11 @@ export default function SampleGameScreen() {
       return;
     }
     try {
-      await createGame('Untitled Game');
+      // Lock first so a tap during createGame cannot drop the navigation and orphan the game.
       // Pop the sample first so Home is the screen under the new game: back from
       // the game returns to Home, not to the sample.
-      const ran = nav.withNavLock((r) => {
+      const ran = await nav.withNavLockAsync(async (r) => {
+        await createGame('Untitled Game');
         r.back();
         r.push('/game/active' as any);
       });

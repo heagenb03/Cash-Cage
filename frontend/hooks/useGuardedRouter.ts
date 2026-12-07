@@ -14,6 +14,15 @@ export type GuardedRouter = {
    * Every method returns false when dropped by the lock, true when it ran.
    */
   withNavLock(fn: (router: Router) => void): boolean;
+  /**
+   * Like withNavLock, but the lock is taken BEFORE awaiting `fn`, so a tap
+   * during the await is dropped instead of orphaning the work `fn` started
+   * (e.g. a created game that is never opened). Resolves false without calling
+   * `fn` when the lock is held. Releases and rethrows if `fn` rejects;
+   * otherwise release is left to transitionEnd / the fallback timer, which
+   * starts at acquire.
+   */
+  withNavLockAsync(fn: (router: Router) => Promise<void>): Promise<boolean>;
 };
 
 /**
@@ -40,6 +49,16 @@ export function useGuardedRouter(): GuardedRouter {
       back: () => guard(() => router.back()),
       dismissAll: () => guard(() => router.dismissAll()),
       withNavLock: (fn) => guard(() => fn(router)),
+      withNavLockAsync: async (fn) => {
+        if (!tryAcquireNav()) return false;
+        try {
+          await fn(router);
+          return true;
+        } catch (e) {
+          releaseNav();
+          throw e;
+        }
+      },
     };
   }, [router]);
 }
