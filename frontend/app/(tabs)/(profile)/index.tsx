@@ -5,7 +5,6 @@ import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
 import UpgradeCard from '@/components/UpgradeCard';
 import { StatTileGrid } from '@/components/StatTile';
-import { CONTENT_MAX_WIDTH, contentWidth } from '@/constants/Layout';
 import PaywallModal from '@/components/PaywallModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrency } from '@/contexts/CurrencyContext';
@@ -56,9 +55,8 @@ type SheetHandoff =
 
 export default function AccountScreen() {
   const router = useRouter();
-  const { width: windowWidth } = useWindowDimensions();
-  const width = contentWidth(windowWidth);
-  const wide = windowWidth > CONTENT_MAX_WIDTH;
+  // Every page fills the width on tablets too; only the sheets keep the 640pt card.
+  const { width } = useWindowDimensions();
   const { user, isPro, isTrialing, trialDaysRemaining, tierKnown } = useAuth();
   const { formatAmount, formatAmountCompact, currency, currencySettled } = useCurrency();
   const { games, loading: gamesLoading, remoteSettled, loadedUid } = useGame();
@@ -230,7 +228,7 @@ export default function AccountScreen() {
 
   return (
     <View style={styles.container}>
-      <ScrollView style={styles.scrollView} contentContainerStyle={[styles.scrollContent, wide && { width, alignSelf: 'center' }]}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
 
         {/* Header */}
         <HudSectionHeader

@@ -1158,18 +1158,28 @@ it('loading reserves the chart space', async () => {
   });
 });
 
-describe('wide-screen column', () => {
+describe('full width on every screen', () => {
   const scrollStyle = (r: ReactTestRenderer): any =>
     StyleSheet.flatten(r.root.findAllByType(ScrollView)[0].props.contentContainerStyle);
 
-  it('at 1024 the content is a centered 640pt column and children use width - 40', async () => {
-    mockWindowWidth = 1024;
+  it('at 820 (iPad 10th gen) the content fills the width and children use window width - 40', async () => {
+    mockWindowWidth = 820;
     mockGame.games = [alexGame('g1', 1)];
     const r = await render();
-    expect(scrollStyle(r).width).toBe(640);
-    expect(scrollStyle(r).alignSelf).toBe('center');
-    expect(mockChartProps[mockChartProps.length - 1].width).toBe(600);
-    expect(r.root.findAllByType(StatTileGrid)[0].props.width).toBe(600);
+    expect('width' in scrollStyle(r)).toBe(false);
+    expect('alignSelf' in scrollStyle(r)).toBe(false);
+    expect(mockChartProps[mockChartProps.length - 1].width).toBe(780);
+    expect(r.root.findAllByType(StatTileGrid)[0].props.width).toBe(780);
+  });
+
+  it('at 1366 the content still fills the width', async () => {
+    mockWindowWidth = 1366;
+    mockGame.games = [alexGame('g1', 1)];
+    const r = await render();
+    expect('width' in scrollStyle(r)).toBe(false);
+    expect('alignSelf' in scrollStyle(r)).toBe(false);
+    expect(mockChartProps[mockChartProps.length - 1].width).toBe(1326);
+    expect(r.root.findAllByType(StatTileGrid)[0].props.width).toBe(1326);
   });
 
   it('at 411 nothing is forced and children use window width - 40', async () => {
