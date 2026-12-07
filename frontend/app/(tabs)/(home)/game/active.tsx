@@ -830,6 +830,7 @@ function ActiveGameScreenBody() {
   const handleConfirmCompletionOnce = useSingleFlight(() => handleConfirmCompletion(), {
     navigates: true,
   });
+  const finalizeCompletionOnce = useSingleFlight(() => finalizeCompletion(), { navigates: true });
   const handleDeletePlayerOnce = useSingleFlight(() => handleDeletePlayer());
   const handleRenamePlayerOnce = useSingleFlight(() => handleRenamePlayer());
 
@@ -2399,7 +2400,7 @@ function ActiveGameScreenBody() {
                 <ModalButton
                   variant="destructive"
                   title="Continue"
-                  onPress={finalizeCompletion}
+                  onPress={finalizeCompletionOnce}
                 />
               </View>
       </AppModal>
