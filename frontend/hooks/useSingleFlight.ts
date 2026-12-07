@@ -29,6 +29,8 @@ export function useSingleFlight<A extends unknown[]>(
         clearTimeout(timer.current);
         timer.current = null;
       }
+      // An effect re-run (Fast Refresh, StrictMode) must not leave the hold set.
+      inFlight.current = false;
     },
     [],
   );

@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -25,7 +26,7 @@ export default function ForgotPasswordScreen() {
   const [loading, setLoading] = useState(false);
   const [state, setState] = useState<ScreenState>('input');
 
-  const handleSubmit = async () => {
+  const handleSubmit = useSingleFlight(async () => {
     if (!email.trim()) return;
 
     setLoading(true);
@@ -39,7 +40,7 @@ export default function ForgotPasswordScreen() {
       setLoading(false);
       setState('sent');
     }
-  };
+  });
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>

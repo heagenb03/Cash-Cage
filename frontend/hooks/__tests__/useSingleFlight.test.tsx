@@ -232,3 +232,21 @@ describe('useSingleFlight', () => {
     expect(mockRouter.push).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('useSingleFlight cleanup', () => {
+  it('releases a sync hold when the effect cleanup runs', () => {
+    const handler = jest.fn();
+    const { ref, } = mount(handler);
+    const fn = ref.fn;
+    fn();
+    fn();
+    expect(handler).toHaveBeenCalledTimes(1);
+    // Cleanup (unmount here; Fast Refresh re-runs the same cleanup) must not
+    // leave the hold set on the retained wrapper.
+    act(() => {
+      ref.renderer!.unmount();
+    });
+    fn();
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+});

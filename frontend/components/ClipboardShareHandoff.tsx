@@ -33,6 +33,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+
 import { Text } from '@/components/Themed';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import ModalButton from '@/components/ModalButton';
@@ -49,6 +51,7 @@ import Colors from '@/constants/Colors';
 export default function ClipboardShareHandoff() {
   const { user, emailVerified, isLoading } = useAuth();
   const router = useRouter();
+  const nav = useGuardedRouter();
   const [offeredId, setOfferedId] = useState<string | null>(null);
   const hasCheckedRef = useRef(false);
 
@@ -121,7 +124,7 @@ export default function ClipboardShareHandoff() {
           onPress={() => {
             const id = offeredId;
             setOfferedId(null);
-            router.push(`/g/${id}` as any);
+            nav.push(`/g/${id}` as any);
           }}
         />
       </View>

@@ -14,6 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { useNetwork } from '@/contexts/NetworkContext';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { sendVerificationEmail } from '@/services/firebaseService';
 import {
   verifyCooldownRemaining,
@@ -112,6 +113,9 @@ export default function VerifyEmailScreen() {
     // If verified, AuthNavigator redirects into the app automatically (Task 5).
   }, [refreshVerification]);
 
+  const handleCheckOnce = useSingleFlight(handleCheck);
+  const handleResendOnce = useSingleFlight(doSend);
+
   const handleSignOut = useCallback(() => {
     signOut().catch(() => {});
   }, [signOut]);
@@ -143,7 +147,7 @@ export default function VerifyEmailScreen() {
 
         <TouchableOpacity
           style={[styles.primaryButton, (checking || !isOnline) && styles.buttonDisabled]}
-          onPress={handleCheck}
+          onPress={handleCheckOnce}
           disabled={checking || !isOnline}
           activeOpacity={0.85}
         >
@@ -156,7 +160,7 @@ export default function VerifyEmailScreen() {
 
         <TouchableOpacity
           style={styles.secondaryButton}
-          onPress={doSend}
+          onPress={handleResendOnce}
           disabled={resendDisabled}
           activeOpacity={0.7}
         >
