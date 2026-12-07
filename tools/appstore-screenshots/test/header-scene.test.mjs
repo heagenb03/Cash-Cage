@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import puppeteer from 'puppeteer';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const TEMPLATE = path.join(here, '..', 'templates', 'header-scene.html');
+const LAUNCH_TS = path.join(here, '..', '..', '..', 'frontend', 'utils', 'launchAnimation.ts');
+
+let browser;
+test.before(async () => {
+  browser = await puppeteer.launch({ args: ['--force-device-scale-factor=1'] });
+});
+test.after(async () => {
+  await browser?.close();
+});
+
+async function open(mode = 'video', errors = []) {
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => errors.push(e));
+  await page.setViewport({ width: 3840, height: 1646, deviceScaleFactor: 1 });
+  await page.goto(`${pathToFileURL(TEMPLATE).href}?mode=${mode}`, { waitUntil: 'networkidle0' });
+  await page.evaluate(() => document.fonts.ready);
+  return page;
+}
+
+// Returns the canvas pixels for time t as a Node Buffer.
+async function pixelsAt(page, t) {
+  const arr = await page.evaluate((tt) => {
+    window.HEADER.drawFrame(tt);
+    return Array.from(window.HEADER.canvasPixels());
+  }, t);
+  return Buffer.from(arr);
+}
+
+function parseLaunchAnimation(src) {
+  const str = (name) => src.match(new RegExp(`export const ${name} =\\s*'([^']+)'`))[1];
+  const bars = [...src.matchAll(/\{ key: '\w+', x: ([\d.]+), y: ([\d.]+), w: ([\d.]+), h: ([\d.]+)/g)].map((m) => ({
+    x: +m[1], y: +m[2], w: +m[3], h: +m[4],
+  }));
+  const stopsBlock = src.match(/stops: \[([\s\S]*?)\] as/)[1];
+  const stops = [...stopsBlock.matchAll(/\[([\d.]+), '(#[0-9A-Fa-f]{6})'\]/g)].map((m) => [+m[1], m[2]]);
+  const shade = +src.match(/export const BAR_SHADE_MAX = ([\d.]+)/)[1];
+  return { HOLE_PATH: str('HOLE_PATH'), RIM_PATH: str('RIM_PATH'), BARS: bars, RIM_STOPS: stops, BAR_SHADE_MAX: shade };
+}
+
+test('geometry matches frontend/utils/launchAnimation.ts', async () => {
+  const want = parseLaunchAnimation(await readFile(LAUNCH_TS, 'utf8'));
+  assert.equal(want.BARS.length, 3);
+  const page = await open();
+  try {
+    const got = await page.evaluate(() => window.HEADER.GEOMETRY);
+    assert.equal(got.HOLE_PATH, want.HOLE_PATH);
+    assert.equal(got.RIM_PATH, want.RIM_PATH);
+    assert.deepEqual(got.BARS, want.BARS);
+    assert.deepEqual(got.RIM_STOPS, want.RIM_STOPS);
+    assert.equal(got.BAR_SHADE_MAX, want.BAR_SHADE_MAX);
+  } finally {
+    await page.close();
+  }
+});
+
+test('same t draws identical pixels', async () => {
+  const page = await open();
+  try {
+    const a = createHash('sha256').update(await pixelsAt(page, 5.3)).digest('hex');
+    const b = createHash('sha256').update(await pixelsAt(page, 5.3)).digest('hex');
+    assert.equal(a, b);
+  } finally {
+    await page.close();
+  }
+});
+
+test('loop seam is invisible', async () => {
+  const page = await open();
+  try {
+    const a = await pixelsAt(page, 0);
+    // 10 µs before the loop: what remains is chips still moving (the count shrinks with the gap: 1595 px at 100 µs,
+    // 287 px at 10 µs), not a jump.
+    const b = await pixelsAt(page, 11.99999);
+    assert.equal(a.length, 3840 * 1646 * 4);
+    let changed = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (Math.abs(a[i] - b[i]) > 8 || Math.abs(a[i + 1] - b[i + 1]) > 8 ||
+          Math.abs(a[i + 2] - b[i + 2]) > 8 || Math.abs(a[i + 3] - b[i + 3]) > 8) changed++;
+    }
+    assert.ok(changed < 1000, `${changed} pixels differ at the seam`);
+  } finally {
+    await page.close();
+  }
+});
+
+test('wordmark sits inside the safe area', async () => {
+  const page = await open();
+  try {
+    const { box, safe } = await page.evaluate(() => ({ box: window.HEADER.wordmarkBox(), safe: window.HEADER.SAFE }));
+    assert.ok(box.w > 0 && box.h > 0);
+    assert.ok(box.x >= safe.x && box.y >= safe.y, JSON.stringify(box));
+    assert.ok(box.x + box.w <= safe.x + safe.w && box.y + box.h <= safe.y + safe.h, JSON.stringify(box));
+  } finally {
+    await page.close();
+  }
+});
+
+test('no page errors in either mode', async () => {
+  const errors = [];
+  const video = await open('video', errors);
+  await video.evaluate(() => { window.HEADER.drawFrame(0); window.HEADER.drawFrame(9.5); });
+  await video.close();
+  const still = await open('still', errors);
+  await still.evaluate(() => window.HEADER.drawStill());
+  await still.close();
+  assert.deepEqual(errors.map((e) => e.message), []);
+});

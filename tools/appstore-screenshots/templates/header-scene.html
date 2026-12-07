@@ -1,0 +1,297 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Cash Cage App Store header</title>
+<!--
+  App Store product page header (3840x1646). Ported from the approved draft
+  docs/app-store/e3-drafts/round2/motion6.html (2A, faint-logo cage, polished
+  3D chips, jewel palette). Spec: docs/superpowers/specs/2026-12-07-item-e3-header-art-round2-design.md.
+  ?mode=video (default): window.HEADER.drawFrame(t) draws time t of the 12 s loop.
+  ?mode=still: window.HEADER.drawStill() draws the rest scene with STILL_CHIPS.
+-->
+<style>
+  @font-face { font-family: Inter; font-weight: 800; src: url('../node_modules/@fontsource/inter/files/inter-latin-800-normal.woff2'); }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 3840px; height: 1646px; overflow: hidden; background: #0A0A0A; }
+  #stage { position: absolute; left: 0; top: 0; width: 3840px; height: 1646px; background: #0A0A0A; overflow: hidden; font-family: Inter, sans-serif; }
+  .glow { position: absolute; inset: 0; background: radial-gradient(ellipse 34% 52% at 50% 50%, rgba(176,114,187,.28) 0%, rgba(73,38,79,.18) 45%, rgba(10,10,10,0) 100%); }
+  .suits { position: absolute; inset: 0; opacity: 0.035;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='560' height='560'><text x='40' y='120' font-size='120' fill='white'>♠</text><text x='320' y='260' font-size='150' fill='white'>♥</text><text x='90' y='430' font-size='135' fill='white'>♦</text><text x='360' y='520' font-size='120' fill='white'>♣</text></svg>");
+    background-size: 560px 560px; }
+  canvas { position: absolute; inset: 0; }
+  .safe { position: absolute; left: 1097px; top: 493px; width: 1646px; height: 661px; display: flex; align-items: center; justify-content: center; }
+  .word { color: #EBEBEB; font-weight: 800; font-size: 132px; letter-spacing: .16em; line-height: 1; white-space: nowrap; margin-right: -.16em; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="glow"></div>
+  <div class="suits"></div>
+  <canvas id="cv" width="3840" height="1646"></canvas>
+  <div class="safe"><div class="word" id="word">CASH CAGE</div></div>
+</div>
+<script>
+// ---------- logo geometry: copied verbatim from frontend/utils/launchAnimation.ts ----------
+const HOLE_PATH = 'M961.53,1018.04c-88.49,144.05-188.3,280.9-298.39,409.52-112.67,132.73-236.14,256.21-369.39,369.91,133.25,113.7,256.72,237.17,369.39,369.91,110.1,128.62,209.9,265.47,298.39,409.52,89-144.05,188.81-280.9,298.39-409.52,113.18-132.73,236.66-256.21,369.91-369.91-133.25-113.7-256.72-237.17-369.91-369.91-109.58-128.62-209.39-265.47-298.39-409.52h0Z';
+const RIM_PATH = 'M610.66,1382.8c119.36-139.94,226.88-290.16,321.03-449.13,3.09-5.14,7.2-9.26,12.35-12.86,16.46-9.26,38.07-4.12,47.33,12.35,94.66,158.97,202.19,309.2,321.55,449.65,119.36,139.94,250.55,269.58,392.54,387.91,1.54,1.03,3.09,3.09,4.63,4.63,12.35,14.92,10.29,36.53-4.12,48.88-141.99,117.81-273.7,247.98-393.06,388.43-119.36,139.94-226.88,289.65-321.03,448.62-3.09,5.14-7.2,9.26-12.35,12.86-16.46,9.78-38.07,4.12-47.85-12.35-94.15-158.97-201.67-309.2-321.03-449.13-119.36-140.45-250.55-270.1-392.54-388.43-1.54-1.03-3.09-2.57-4.63-4.63-12.35-14.92-10.29-36.53,4.12-48.87,141.99-117.81,273.7-247.98,393.06-387.91h0Z';
+const LOGO_BARS = [
+  { x: 560.75, y: 1450.2, w: 82.83, h: 694.54, delay: 0 },
+  { x: 1279.99, y: 1450.2, w: 82.83, h: 694.54, delay: 0 },
+  { x: 920.37, y: 996.43, w: 82.83, h: 1602.07, delay: 1 },
+];
+const RIM_STOPS = [[0, '#C882D4'], [0.3, '#C17DCD'], [1, '#49264F']];
+const BAR_LIGHT = '#C882D4', BAR_DARK = '#49264F', BAR_SHADE_MAX = 0.35;
+const DIAMOND_TOP = 920, LC = { x: 961.79, y: 1797.59 };
+const HOLE = new Path2D(HOLE_PATH), RIM = new Path2D(RIM_PATH + ' ' + HOLE_PATH);
+
+// ---------- scene constants (approved draft values) ----------
+const W = 3840, H = 1646, CX = W / 2, CY = H / 2, TAU = Math.PI * 2;
+const SAFE = { x: 1097, y: 493, w: 1646, h: 661 };
+const K = 1800 / 1763;               // diamond 1800 px tall
+const CAGE_ALPHA = 0.24;
+const PALETTE = ['#8E2A35', '#2A2A2D', '#245448'];
+const INSERT = '#EFE9E6', FOG_TINT = '#24122A';
+const L = 12, DROP_START = 0.4, STAGGER = 0.66, FALL = 1.6, BOUNCE = 0.24;
+const ZOOM_START = 7.6, ZOOM_DUR = 4.0, D = 4;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+const easeInOut = (t) => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const easeIn = (t) => t * t;
+const camZ = (t) => D * easeInOut(clamp((t - ZOOM_START) / ZOOM_DUR, 0, 1));
+let zoomP = 0;
+function fog(d) {
+  if (d < 1) return smooth(0.12, 0.5, d);       // passing cage fades out
+  if (d <= 1.01) return 1;                       // the cage at rest
+  return (1 - smooth(3, 6, d)) * smooth(0, 0.2, zoomP); // next cage: only once the zoom starts
+}
+
+const cv = document.getElementById('cv'), main = cv.getContext('2d');
+let ctx = main;
+const off = document.createElement('canvas'); off.width = W; off.height = H; const offCtx = off.getContext('2d');
+const chipCv = document.createElement('canvas'), cctx = chipCv.getContext('2d');
+
+const hex = (h) => { if (h.startsWith('rgb')) return h.match(/[\d.]+/g).slice(0, 3).map(Number); const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+function mix(a, b, f) { const A = hex(a), B = hex(b); return 'rgb(' + A.map((v, i) => Math.round(v + (B[i] - v) * f)).join(',') + ')'; }
+
+// bar drop offset (logo units); null = not yet dropping
+function drop(t0, dist, h, t) {
+  const u = t - t0;
+  if (u <= 0) return null;
+  if (u < FALL) return -dist * (1 - easeIn(u / FALL));
+  const b = u - FALL;
+  if (b < 2 * BOUNCE) return -Math.sin((b / (2 * BOUNCE)) * Math.PI) * h * 0.025;
+  return 0;
+}
+
+// ---------- chips ----------
+function chipBlur(d) { return d < 0.7 ? (0.7 - d) * 36 : d > 3.2 ? (d - 3.2) * 2.2 : 0; }
+function chipAlpha(d) { return 0.75 * (1 - smooth(2.6, 5.2, d)) * smooth(0.12, 0.45, d); }
+
+// One chip, drawn opaque on its own canvas, then placed with alpha and blur.
+function drawChip(x, y, r, color, rot, tilt, d, alpha) {
+  if (r < 1) return;
+  const f = smooth(1.4, 5, d) * 0.55;                        // far chips sink into the background purple
+  const c = Math.max(0.03, Math.abs(tilt)), dir = tilt < 0 ? -1 : 1;
+  const th = r * 0.16 * Math.sqrt(1 - c * c) * dir;           // signed rim depth on screen
+  const faceShade = (1 - c) * 0.3;                            // a face turned away catches less light
+  const base = mix(mix(color, '#000000', faceShade), FOG_TINT, f);
+  const ins = mix(mix(INSERT, '#000000', faceShade), FOG_TINT, f);
+  const sideC = mix(mix(color, '#000000', 0.32), FOG_TINT, f), sideIns = mix(mix(INSERT, '#000000', 0.3), FOG_TINT, f);
+  // Size the scratch canvas exactly for THIS chip (even, so the centre is whole-pixel): reusing the previous
+  // chip's size made each chip's pixel alignment depend on draw order, so equal frames differed.
+  const size = 2 * Math.ceil(r * 1.4 + 12);
+  if (chipCv.width !== size) { chipCv.width = size; chipCv.height = size; }
+  const S = chipCv.width, N = 6, HALF = 0.25;                 // six inserts
+  cctx.setTransform(1, 0, 0, 1, 0, 0); cctx.clearRect(0, 0, S, S);
+  cctx.translate(S / 2, S / 2); cctx.rotate(rot);
+  const ex = (a) => r * Math.cos(a), ey = (a) => r * c * Math.sin(a);
+  if (Math.abs(th) > 0.4) {
+    // rim band: the near half of the ellipse swept by th, shaded like a cylinder
+    const band = new Path2D();
+    const a0 = dir > 0 ? 0 : Math.PI;
+    band.moveTo(ex(a0), ey(a0));
+    for (let k = 0; k <= 48; k++) { const a = a0 + (k / 48) * Math.PI; band.lineTo(ex(a), ey(a) + th); }
+    for (let k = 48; k >= 0; k--) { const a = a0 + (k / 48) * Math.PI; band.lineTo(ex(a), ey(a)); }
+    band.closePath();
+    const g = cctx.createLinearGradient(-r, 0, r, 0);
+    g.addColorStop(0, mix(sideC, '#000000', 0.45)); g.addColorStop(0.35, sideC);
+    g.addColorStop(0.55, mix(sideC, '#FFFFFF', 0.12)); g.addColorStop(1, mix(sideC, '#000000', 0.5));
+    cctx.fillStyle = g; cctx.fill(band);
+    cctx.save(); cctx.clip(band); cctx.fillStyle = sideIns;   // inserts wrap onto the rim
+    for (let k = 0; k < N; k++) {
+      const m = (k / N) * TAU + 0.26;
+      const p = new Path2D();
+      for (let j = 0; j <= 8; j++) { const a = m - HALF + (j / 8) * 2 * HALF; p.lineTo(ex(a), ey(a)); }
+      for (let j = 8; j >= 0; j--) { const a = m - HALF + (j / 8) * 2 * HALF; p.lineTo(ex(a), ey(a) + th); }
+      p.closePath(); cctx.fill(p);
+    }
+    const g2 = cctx.createLinearGradient(-r, 0, r, 0);
+    g2.addColorStop(0, 'rgba(0,0,0,0.45)'); g2.addColorStop(0.4, 'rgba(0,0,0,0)'); g2.addColorStop(0.6, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,0.5)');
+    cctx.fillStyle = g2; cctx.fill(band);
+    cctx.restore();
+  }
+  cctx.save(); cctx.scale(1, c);                              // face
+  const face = new Path2D(); face.arc(0, 0, r, 0, TAU);
+  cctx.fillStyle = base; cctx.fill(face);
+  cctx.strokeStyle = ins; cctx.lineWidth = r * 0.17;
+  for (let k = 0; k < N; k++) { const m = (k / N) * TAU + 0.26; cctx.beginPath(); cctx.arc(0, 0, r * 0.915, m - HALF, m + HALF); cctx.stroke(); }
+  cctx.strokeStyle = mix(base, '#000000', 0.25); cctx.lineWidth = r * 0.03;
+  cctx.beginPath(); cctx.arc(0, 0, r * 0.8, 0, TAU); cctx.stroke();
+  cctx.fillStyle = mix(base, '#FFFFFF', 0.1); cctx.beginPath(); cctx.arc(0, 0, r * 0.58, 0, TAU); cctx.fill();
+  cctx.strokeStyle = ins; cctx.lineWidth = r * 0.03; cctx.beginPath(); cctx.arc(0, 0, r * 0.6, 0, TAU); cctx.stroke();
+  cctx.strokeStyle = mix(base, '#FFFFFF', 0.25); cctx.lineWidth = r * 0.018; cctx.setLineDash([r * 0.06, r * 0.06]);
+  cctx.beginPath(); cctx.arc(0, 0, r * 0.5, 0, TAU); cctx.stroke(); cctx.setLineDash([]);
+  cctx.restore();
+  cctx.save(); cctx.setTransform(1, 0, 0, 1, 0, 0);           // top-left light in screen space
+  const faceS = new Path2D(); faceS.ellipse(S / 2, S / 2, r, r * c, rot, 0, TAU);
+  const lg = cctx.createLinearGradient(S / 2 - r, S / 2 - r, S / 2 + r, S / 2 + r);
+  lg.addColorStop(0, `rgba(255,255,255,${0.16 * c})`); lg.addColorStop(0.5, 'rgba(255,255,255,0)'); lg.addColorStop(1, `rgba(0,0,0,${0.18 * c})`);
+  cctx.fillStyle = lg; cctx.fill(faceS);
+  cctx.strokeStyle = mix(base, '#000000', 0.35); cctx.lineWidth = Math.max(1, r * 0.02); cctx.stroke(faceS);
+  cctx.restore();
+  const blur = chipBlur(d);
+  ctx.save(); ctx.globalAlpha = alpha; if (blur > 0.3) ctx.filter = `blur(${blur.toFixed(1)}px)`;
+  ctx.drawImage(chipCv, x - S / 2, y - S / 2); ctx.restore();
+}
+
+// One chip field: depths z in (0, D], repeated every D so the loop is seamless.
+const FIELD_N = 16, FIELD_R = 1700;
+const FIELD = Array.from({ length: FIELD_N }, (_, i) => ({
+  z: 0.25 + ((i + ((i * 0.618) % 1) * 0.8) / FIELD_N) * (D - 0.25),
+  x: CX + (((i * 0.7548) % 1) * 2 - 1) * 560,
+  phase: (i * 0.5698) % 1, r: 70 + ((i * 29) % 45), ci: i,
+  spin: i % 2 ? 1 : -1, tumble: 1 + (i % 2), ph: i * 0.9,
+}));
+function fieldItems(t, cz) {
+  const out = [];
+  for (const c of FIELD) for (const k of [-1, 0, 1]) {
+    const d = c.z + k * D - cz + 1;
+    if (d <= 0.08 || d > D + 2) continue;
+    const u = ((t / L) + c.phase) % 1;                         // one fall per loop
+    const env = smooth(0, 0.1, u) * (1 - smooth(0.9, 1, u));   // fades only at the wrap
+    const a = chipAlpha(d) * env;
+    if (a <= 0.003) continue;
+    const yw = CY - FIELD_R + u * 2 * FIELD_R;
+    out.push({ d, draw: () => drawChip(CX + (c.x - CX) / d, CY + (yw - CY) / d, c.r / d, PALETTE[c.ci % PALETTE.length],
+      (t / L) * TAU * c.spin + c.ph, Math.cos((t / L) * TAU * c.tumble + c.ph), d, a) });
+  }
+  return out;
+}
+
+// ---------- cage ----------
+function rimGrad() {
+  const g = ctx.createLinearGradient(213, 920, 1710, 2675);
+  for (const [o, col] of RIM_STOPS) g.addColorStop(o, col);
+  return g;
+}
+// The app logo's construction (frontend/components/LaunchStage.tsx): bars clipped to the window with a
+// left-light/right-dark gradient and a shade toward the bottom, rim on top. Drawn opaque offscreen, then
+// faded once so overlaps are never brighter.
+function cageLayer(s, d, bars, t) {
+  const f = fog(d);
+  if (f <= 0.002) return;
+  const k = K * s;
+  const m = new DOMMatrix().translate(CX, CY).scale(k, k).translate(-LC.x, -LC.y);
+  offCtx.setTransform(1, 0, 0, 1, 0, 0); offCtx.clearRect(0, 0, W, H); offCtx.setTransform(m);
+  const keep = ctx; ctx = offCtx;
+  ctx.save(); ctx.clip(HOLE);
+  if (bars) for (const b of LOGO_BARS) {
+    const start = DIAMOND_TOP - b.h - 20;
+    const o = bars === 'rest' ? 0 : drop(DROP_START + b.delay * STAGGER, b.y - start, b.h, t);
+    if (o === null) continue;
+    const gh = ctx.createLinearGradient(b.x, 0, b.x + b.w, 0); gh.addColorStop(0, BAR_LIGHT); gh.addColorStop(1, BAR_DARK);
+    ctx.fillStyle = gh; ctx.beginPath(); ctx.roundRect(b.x, b.y + o, b.w, b.h, 41); ctx.fill();
+    const gv = ctx.createLinearGradient(0, b.y + o, 0, b.y + o + b.h); gv.addColorStop(0, 'rgba(0,0,0,0)'); gv.addColorStop(1, `rgba(0,0,0,${BAR_SHADE_MAX})`);
+    ctx.fillStyle = gv; ctx.fill();
+  }
+  ctx.restore();
+  ctx.fillStyle = rimGrad(); ctx.fill(RIM, 'evenodd');
+  ctx = keep;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = CAGE_ALPHA * f;
+  ctx.drawImage(off, 0, 0); ctx.restore();
+}
+function layer(z, cz, bars, t) {
+  const d = z - cz + 1;
+  if (d <= 0.06) return;
+  cageLayer(1 / d, d, bars, t);
+}
+
+// ---------- video frame ----------
+function drawFrame(t) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+  const cz = camZ(t);
+  zoomP = clamp((t - ZOOM_START) / ZOOM_DUR, 0, 1);
+  // painter's order, far to near: chips and both cages sorted by depth
+  const items = fieldItems(t, cz);
+  items.push({ d: D - cz + 1, draw: () => layer(D, cz, false, t) });   // next cage, empty
+  items.push({ d: 1 - cz, draw: () => layer(0, cz, 'drop', t) });      // this cage: bars drop in
+  items.sort((a, b) => b.d - a.d).forEach((o) => o.draw());
+}
+
+// ---------- still: rest scene with hand-placed chips ----------
+// px/py: rest-canvas position at depth 0; z: depth behind the cage plane (screen d = z + 1);
+// r: radius at depth 0; tilt in [-1, 1] (sign picks which side the rim shows); rot: radians.
+const STILL_CHIPS = [
+  { px: 1560, py: 330,  z: 0.35, r: 92,  tilt: 0.55,  rot: 0.4,  color: PALETTE[0] },
+  { px: 2330, py: 300,  z: 0.6,  r: 88,  tilt: -0.8,  rot: -0.3, color: PALETTE[2] },
+  { px: 1300, py: 1150, z: 0.45, r: 96,  tilt: 0.9,   rot: 0.2,  color: PALETTE[1] },
+  { px: 2560, py: 1180, z: 0.3,  r: 100, tilt: 0.45,  rot: 1.1,  color: PALETTE[0] },
+  { px: 1980, py: 1340, z: 0.9,  r: 90,  tilt: -0.35, rot: 0.6,  color: PALETTE[2] },
+  { px: 1850, py: 230,  z: 1.2,  r: 85,  tilt: 0.7,   rot: -0.8, color: PALETTE[1] },
+  { px: 1600, py: 560,  z: 2.0,  r: 80,  tilt: 0.25,  rot: 0.0,  color: PALETTE[2] },
+  { px: 2280, py: 560,  z: 1.6,  r: 82,  tilt: 0.85,  rot: 0.9,  color: PALETTE[0] },
+  { px: 1720, py: 1100, z: 1.8,  r: 84,  tilt: -0.6,  rot: -0.5, color: PALETTE[0] },
+  { px: 2200, py: 1120, z: 2.4,  r: 86,  tilt: 0.95,  rot: 0.3,  color: PALETTE[1] },
+  { px: 1880, py: 520,  z: 2.8,  r: 80,  tilt: -0.5,  rot: 1.4,  color: PALETTE[2] },
+  { px: 2040, py: 1110, z: 3.0,  r: 78,  tilt: 0.65,  rot: -1.0, color: PALETTE[1] },
+];
+function stillChipScreen(c) {
+  const d = c.z + 1;
+  return { d, x: CX + (c.px - CX) / d, y: CY + (c.py - CY) / d, r: c.r / d };
+}
+function drawStill() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+  zoomP = 0;
+  const items = STILL_CHIPS.map((c) => {
+    const s = stillChipScreen(c);
+    return { d: s.d, draw: () => drawChip(s.x, s.y, s.r, c.color, c.rot, c.tilt, s.d, chipAlpha(s.d)) };
+  });
+  items.push({ d: 1, draw: () => layer(0, 0, 'rest', 0) });
+  items.sort((a, b) => b.d - a.d).forEach((o) => o.draw());
+}
+// Screen bounds per still chip: radius + rim depth + blur radius, as a square around the centre.
+function stillChipBoxes() {
+  return STILL_CHIPS.map((c) => {
+    const s = stillChipScreen(c);
+    const ext = s.r + s.r * 0.16 + chipBlur(s.d) * 2;
+    return { x: s.x - ext, y: s.y - ext, w: 2 * ext, h: 2 * ext };
+  });
+}
+
+function wordmarkBox() {
+  const b = document.getElementById('word').getBoundingClientRect();
+  return { x: b.x, y: b.y, w: b.width, h: b.height };
+}
+
+const mode = new URLSearchParams(location.search).get('mode') || 'video';
+window.HEADER = {
+  LOOP_S: L,
+  SAFE,
+  mode,
+  drawFrame,
+  drawStill,
+  wordmarkBox,
+  stillChipBoxes,
+  canvasPixels: () => main.getImageData(0, 0, W, H).data,
+  GEOMETRY: {
+    HOLE_PATH, RIM_PATH,
+    BARS: LOGO_BARS.map(({ x, y, w, h }) => ({ x, y, w, h })),
+    RIM_STOPS, BAR_SHADE_MAX,
+  },
+};
+if (mode === 'still') drawStill(); else drawFrame(0);
+</script>
+</body>
+</html>
