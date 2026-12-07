@@ -10,6 +10,7 @@ import { runOnJS } from 'react-native-reanimated';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
+import { useDelayedOffline } from '@/hooks/useDelayedOffline';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { HelpProvider, useHelp } from '@/contexts/HelpContext';
 
@@ -42,15 +43,16 @@ function DynamicCashCageHeader() {
   const reduceMotion = useReduceMotion();
 
   const [offlineDismissed, setOfflineDismissed] = useState(false);
-  const prevIsOnlineRef = useRef(isOnline);
+  const delayedOffline = useDelayedOffline(isOnline);
+  const prevDelayedOfflineRef = useRef(delayedOffline);
   useEffect(() => {
-    if (prevIsOnlineRef.current && !isOnline) {
+    if (!prevDelayedOfflineRef.current && delayedOffline) {
       setOfflineDismissed(false);
     }
-    prevIsOnlineRef.current = isOnline;
-  }, [isOnline]);
+    prevDelayedOfflineRef.current = delayedOffline;
+  }, [delayedOffline]);
 
-  const showOfflineStrip = !isOnline && !offlineDismissed;
+  const showOfflineStrip = delayedOffline && !offlineDismissed;
 
   // Animated appear/disappear. `stripMounted` keeps the strip rendered through
   // its exit spring so it can slide away on reconnect (not just on manual dismiss).
