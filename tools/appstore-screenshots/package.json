@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "render": "node render.mjs",
+    "header": "node header.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {

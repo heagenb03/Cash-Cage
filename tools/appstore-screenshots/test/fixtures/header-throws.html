@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Inter; font-weight: 800; src: url('../../node_modules/@fontsource/inter/files/inter-latin-800-normal.woff2'); }
+  body { font-family: Inter; font-weight: 800; font-size: 132px; }
+</style>
+</head>
+<body>
+<div>CASH CAGE</div>
+<script>
+  // A scene whose frame drawing throws, like a canvas call failing mid-render.
+  window.HEADER = { drawFrame() { throw new Error('boom'); }, drawStill() { throw new Error('boom'); } };
+</script>
+</body>
+</html>
