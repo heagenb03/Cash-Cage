@@ -8,6 +8,7 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import TestRenderer, { act, ReactTestRenderer } from 'react-test-renderer';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { resetNavLockForTests } from '@/utils/navLock';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
 (global as any).document = { activeElement: null };
@@ -282,6 +283,7 @@ beforeEach(async () => {
   mockWindowWidth = 411;
   mockPaywallProps.length = 0;
   mockPush.mockClear();
+  resetNavLockForTests();
   mockAuth.isPro = true;
   mockAuth.isTrialing = false;
   mockAuth.tierKnown = true;

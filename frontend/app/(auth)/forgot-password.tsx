@@ -8,7 +8,7 @@ import {
   ScrollView,
   ActivityIndicator,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -18,7 +18,7 @@ import Colors from '@/constants/Colors';
 type ScreenState = 'input' | 'sent';
 
 export default function ForgotPasswordScreen() {
-  const router = useRouter();
+  const nav = useGuardedRouter();
   const insets = useSafeAreaInsets();
 
   const [email, setEmail] = useState('');
@@ -51,7 +51,7 @@ export default function ForgotPasswordScreen() {
         {/* Back button */}
         <View style={styles.navRow}>
           <TouchableOpacity
-            onPress={() => router.back()}
+            onPress={() => nav.back()}
             style={styles.backButton}
             activeOpacity={0.6}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -114,7 +114,7 @@ export default function ForgotPasswordScreen() {
             </Text>
             <TouchableOpacity
               style={[styles.primaryButton, styles.successButton]}
-              onPress={() => router.back()}
+              onPress={() => nav.back()}
               activeOpacity={0.8}
             >
               <Text style={styles.primaryButtonText}>Back to Sign In</Text>

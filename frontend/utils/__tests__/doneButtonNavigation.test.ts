@@ -1,12 +1,12 @@
 /**
  * Fix A: both "Done" buttons on the game summary must UNWIND the stack
- * (router.dismissAll()), matching the header back button at
+ * (nav.dismissAll()), matching the header back button at
  * app/(tabs)/_layout.tsx:139, rather than PUSH a new route.
  *
  * This is a source-level pin, not a behavior test: it guards the two call sites
  * against a silent revert. Actual navigation is verified on device.
  *
- * router.back() is asserted ABSENT on purpose — from [index, active, summary]
+ * nav.back() is asserted ABSENT on purpose — from [index, active, summary]
  * it lands the user back on the active screen of the game they just finished,
  * which is the trap this fix has to avoid.
  */
@@ -39,12 +39,12 @@ describe('game summary "Done" navigation', () => {
     expect(source).not.toMatch(/router\.(push|navigate)\(\s*['"`]\/['"`]/);
   });
 
-  it('calls router.dismissAll() from both Done buttons', () => {
-    expect(countOccurrences(source, 'router.dismissAll()')).toBe(2);
+  it('calls nav.dismissAll() from both Done buttons', () => {
+    expect(countOccurrences(source, 'nav.dismissAll()')).toBe(2);
   });
 
-  it('does not use router.back(), which would land on the completed game', () => {
-    expect(countOccurrences(source, 'router.back()')).toBe(0);
+  it('does not use nav.back(), which would land on the completed game', () => {
+    expect(countOccurrences(source, 'nav.back()')).toBe(0);
   });
 
   it('names the Done destination by route: account when read-only, home otherwise', () => {
@@ -76,7 +76,7 @@ describe('game summary "Done" navigation', () => {
   });
 
   it('leaves the unrelated navigation calls alone', () => {
-    expect(countOccurrences(source, "router.push('/how-it-works' as any)")).toBe(1);
-    expect(countOccurrences(source, "router.replace('/game/active' as any)")).toBe(1);
+    expect(countOccurrences(source, "nav.push('/how-it-works' as any)")).toBe(1);
+    expect(countOccurrences(source, "nav.replace('/game/active' as any)")).toBe(1);
   });
 });

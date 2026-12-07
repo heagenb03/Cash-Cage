@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -18,7 +18,7 @@ import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
 import Colors from '@/constants/Colors';
 
 export default function LoginScreen() {
-  const router = useRouter();
+  const nav = useGuardedRouter();
   const insets = useSafeAreaInsets();
 
   const [email, setEmail] = useState('');
@@ -159,7 +159,7 @@ export default function LoginScreen() {
 
           <TouchableOpacity
             style={styles.forgotPassword}
-            onPress={() => router.push('/(auth)/forgot-password' as any)}
+            onPress={() => nav.push('/(auth)/forgot-password' as any)}
             activeOpacity={0.6}
           >
             <Text style={styles.forgotPasswordText}>Forgot password?</Text>
@@ -227,7 +227,7 @@ export default function LoginScreen() {
         <View style={styles.footer}>
           <Text style={styles.footerText}>Don't have an account? </Text>
           <TouchableOpacity
-            onPress={() => router.push('/(auth)/signup' as any)}
+            onPress={() => nav.push('/(auth)/signup' as any)}
             activeOpacity={0.6}
           >
             <Text style={styles.footerLink}>Sign up</Text>

@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { StyleSheet, TouchableOpacity, Share, ActivityIndicator } from 'react-native';
 import { Text, View } from '@/components/Themed';
 import { useGame } from '@/contexts/GameContext';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { useHelp } from '@/contexts/HelpContext';
 import { useAuth } from '@/contexts/AuthContext';
 import HelpSheet from '@/components/HelpSheet';
@@ -146,7 +147,7 @@ export default function GameSummaryContent(props: GameSummaryContentProps) {
 function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) {
   const { updateGame, games } = useGame();
   const { user, accountCreatedAt } = useAuth();
-  const router = useRouter();
+  const nav = useGuardedRouter();
   const reduceMotion = useReduceMotion();
   const { formatAmount, formatAmountCompact, currency } = useCurrency();
   const { isOnline } = useNetwork();
@@ -162,8 +163,8 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
 
   const handleSeeFullGuide = useCallback(() => {
     setHelpVisible(false);
-    setTimeout(() => router.push('/how-it-works' as any), 250);
-  }, [router]);
+    setTimeout(() => nav.push('/how-it-works' as any), 250);
+  }, [nav]);
 
   const summary = useMemo(
     () => (game ? GameService.generateGameSummary(game) : null),
@@ -381,7 +382,7 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
         playersHosted: playerCount,
       }).catch(err => console.warn('Profile stats reversal failed:', err));
     }
-    router.replace('/game/active' as any);
+    nav.replace('/game/active' as any);
   };
 
   const activeSettlementResult: SettlementResult | null =
@@ -682,7 +683,7 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
             </View>
             <View style={styles.actionRowItem}>
               <Button
-                onPress={() => router.dismissAll()}
+                onPress={() => nav.dismissAll()}
                 title="Done"
                 variant="primary"
                 accessibilityHint={doneHint}
@@ -691,7 +692,7 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
           </View>
         ) : (
           <Button
-            onPress={() => router.dismissAll()}
+            onPress={() => nav.dismissAll()}
             title="Done"
             variant="primary"
             fullWidth

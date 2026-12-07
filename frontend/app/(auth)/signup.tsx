@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -17,7 +17,7 @@ import { signUpWithEmail } from '@/services/firebaseService';
 import Colors from '@/constants/Colors';
 
 export default function SignupScreen() {
-  const router = useRouter();
+  const nav = useGuardedRouter();
   const insets = useSafeAreaInsets();
 
   const [email, setEmail] = useState('');
@@ -70,7 +70,7 @@ export default function SignupScreen() {
         {/* Header with back button */}
         <View style={styles.navRow}>
           <TouchableOpacity
-            onPress={() => router.back()}
+            onPress={() => nav.back()}
             style={styles.backButton}
             activeOpacity={0.6}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -187,7 +187,7 @@ export default function SignupScreen() {
         {/* Sign-in link */}
         <View style={styles.footer}>
           <Text style={styles.footerText}>Already have an account? </Text>
-          <TouchableOpacity onPress={() => router.back()} activeOpacity={0.6}>
+          <TouchableOpacity onPress={() => nav.back()} activeOpacity={0.6}>
             <Text style={styles.footerLink}>Sign in</Text>
           </TouchableOpacity>
         </View>

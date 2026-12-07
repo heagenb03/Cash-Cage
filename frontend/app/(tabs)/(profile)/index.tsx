@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
 import UpgradeCard from '@/components/UpgradeCard';
@@ -54,7 +55,7 @@ type SheetHandoff =
   | { kind: 'paywall'; trigger: PaywallTrigger };
 
 export default function AccountScreen() {
-  const router = useRouter();
+  const nav = useGuardedRouter();
   // Every page fills the width on tablets too; only the sheets keep the 640pt card.
   const { width } = useWindowDimensions();
   const { user, isPro, isTrialing, trialDaysRemaining, tierKnown } = useAuth();
@@ -159,7 +160,7 @@ export default function AccountScreen() {
 
   const handleViewGame = (gameId: string) => {
     if (isPro || visibleHistoryIds(games, isPro).has(gameId)) {
-      router.push({ pathname: '/played-game', params: { gameId } } as any);
+      nav.push({ pathname: '/played-game', params: { gameId } } as any);
       return;
     }
     setPaywallTrigger({ kind: 'history' });
@@ -235,7 +236,7 @@ export default function AccountScreen() {
           label="Account"
           centered={true}
           showSettingsIcon={true}
-          onSettingsPress={() => router.push('/(tabs)/(profile)/settings' as any)}
+          onSettingsPress={() => nav.push('/(tabs)/(profile)/settings' as any)}
         />
 
         {/* Upgrade card: free and trial */}

@@ -1,7 +1,9 @@
 import { StyleSheet, FlatList, Alert, ListRenderItemInfo, TouchableOpacity } from 'react-native';
 import { Text, View } from '@/components/Themed';
 import { useGame } from '@/contexts/GameContext';
-import { useRouter, useIsFocused } from 'expo-router';
+import { useIsFocused } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { Ionicons } from '@expo/vector-icons';
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import GameCard from '@/components/GameCard';
@@ -74,7 +76,7 @@ type ListItem =
 export default function HomeScreen() {
   const { games, loading, setActiveGame, deleteGame, createGame } = useGame();
   const { isPro, isTrialing, trialDaysRemaining, user, accountCreatedAt } = useAuth();
-  const router = useRouter();
+  const nav = useGuardedRouter();
   const firstGamePending = useFirstGamePending();
   const focused = useIsFocused();
   // The launch overlay covers Home; iOS Modals would show above it, so the launch-time
@@ -176,14 +178,14 @@ export default function HomeScreen() {
     return items;
   }, [games, isPro, firstGamePending, leftoverDismissed]);
 
-  const handleGamePress = useCallback(async (gameId: string, isCompleted: boolean) => {
+  const handleGamePress = useSingleFlight(async (gameId: string, isCompleted: boolean) => {
     await setActiveGame(gameId);
     if (isCompleted) {
-      router.push('/game/summary' as any);
+      nav.push('/game/summary' as any);
     } else {
-      router.push('/game/active' as any);
+      nav.push('/game/active' as any);
     }
-  }, [setActiveGame, router]);
+  }, { navigates: true });
 
   const confirmDeleteGame = useCallback((game: { id: string; name: string }) => {
     setGameToDelete(game);
@@ -203,15 +205,15 @@ export default function HomeScreen() {
     }
   }, [gameToDelete, deleteGame]);
 
-  const handleCreateNewGame = useCallback(async () => {
+  const handleCreateNewGame = useSingleFlight(async () => {
     try {
       await createGame('Untitled Game');
-      router.push('/game/active' as any);
+      nav.push('/game/active' as any);
     } catch (error) {
       Alert.alert('Error', 'Failed to create game');
       console.error('Error creating game:', error);
     }
-  }, [createGame, router]);
+  }, { navigates: true });
 
   const openLeftoverConfirm = useCallback(() => {
     setLeftoverModal({
@@ -252,8 +254,8 @@ export default function HomeScreen() {
   }, [uid]);
 
   const openSample = useCallback(() => {
-    router.push('/sample-game?from=home' as any);
-  }, [router]);
+    nav.push('/sample-game?from=home' as any);
+  }, [nav]);
 
   const renderItem = useCallback(({ item }: ListRenderItemInfo<ListItem>) => {
     switch (item.type) {

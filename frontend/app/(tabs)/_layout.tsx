@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs, usePathname, useRouter } from 'expo-router';
+import { Tabs, usePathname } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { Text, View, TouchableOpacity, Animated } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
@@ -34,7 +35,7 @@ function TabBarIcon(props: {
 
 function DynamicCashCageHeader() {
   const pathname = usePathname();
-  const router = useRouter();
+  const nav = useGuardedRouter();
   const insets = useSafeAreaInsets();
   const { isOnline } = useNetwork();
   const { requestHelp } = useHelp();
@@ -138,9 +139,9 @@ function DynamicCashCageHeader() {
             <TouchableOpacity
               onPress={() => {
                 if (isGameScreen) {
-                  router.dismissAll();
+                  nav.dismissAll();
                 } else {
-                  router.back();
+                  nav.back();
                 }
               }}
               style={{

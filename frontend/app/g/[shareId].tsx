@@ -19,7 +19,8 @@
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 
 import { Text, View } from '@/components/Themed';
 import { PreferredPayment } from '@/types/game';
@@ -51,7 +52,7 @@ type LoadState =
 
 export default function SharedGameScreen() {
   const params = useLocalSearchParams<{ shareId?: string }>();
-  const router = useRouter();
+  const nav = useGuardedRouter();
   const reduceMotion = useReduceMotion();
   const { user, emailVerified, isLoading: authLoading } = useAuth();
 
@@ -171,9 +172,11 @@ export default function SharedGameScreen() {
   }, [snapshot, filtered, selectedName]);
 
   const handleClose = useCallback(() => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)' as any);
-  }, [router]);
+    nav.withNavLock((r) => {
+      if (r.canGoBack()) r.back();
+      else r.replace('/(tabs)' as any);
+    });
+  }, [nav]);
 
   // Every branch below renders inside the SAME chrome, so the CASH CAGE bar and
   // the Done button are in place from the first frame — including a cold

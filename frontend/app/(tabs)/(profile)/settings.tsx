@@ -10,7 +10,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
 import NotificationSettings from '@/components/settings/NotificationSettings';
@@ -107,7 +107,7 @@ type ActiveModal =
 // ---------------------------------------------------------------------------
 
 export default function SettingsScreen() {
-  const router = useRouter();
+  const nav = useGuardedRouter();
   const { user, userDoc, isPro, isTrialing, trialDaysRemaining, signOut, reloadUser, beginAccountDeletion, cancelAccountDeletion, markAccountDeletionUnresolved } = useAuth();
 
   // Derive auth providers from the full list. Reading only `providerData[0]` is
@@ -390,8 +390,8 @@ export default function SettingsScreen() {
   }, []);
 
   const handleAboutPress = useCallback(() => {
-    router.push('/(tabs)/(profile)/about' as any);
-  }, [router]);
+    nav.push('/(tabs)/(profile)/about' as any);
+  }, [nav]);
 
   // ---------------------------------------------------------------------------
   // Render
@@ -431,7 +431,7 @@ export default function SettingsScreen() {
             {/* Saved Players */}
             <TouchableOpacity
               style={styles.menuItem}
-              onPress={() => router.push('/(tabs)/(profile)/saved-players' as any)}
+              onPress={() => nav.push('/(tabs)/(profile)/saved-players' as any)}
               activeOpacity={0.7}
             >
               <View style={styles.menuItemLeft}>
@@ -750,7 +750,7 @@ export default function SettingsScreen() {
 
             <TouchableOpacity
               style={styles.menuItem}
-              onPress={() => router.push('/how-it-works' as any)}
+              onPress={() => nav.push('/how-it-works' as any)}
               activeOpacity={0.7}
             >
               <View style={styles.menuItemLeft}>

@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
@@ -11,7 +12,7 @@ import { GUIDE_SECTIONS, getTopicsByIds } from '@/constants/helpTopics';
 import Colors from '@/constants/Colors';
 
 export default function HowItWorksScreen() {
-  const router = useRouter();
+  const nav = useGuardedRouter();
   const insets = useSafeAreaInsets();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const navigating = useRef(false);
@@ -20,10 +21,10 @@ export default function HowItWorksScreen() {
     if (navigating.current) return;
     navigating.current = true;
     if (helpSampleRowAction(from) === 'close') {
-      router.back();
+      nav.back();
       return;
     }
-    router.push('/sample-game-sheet?from=help' as any);
+    nav.push('/sample-game-sheet?from=help' as any);
     // Help stays open under the sample; allow a later tap after it returns.
     setTimeout(() => {
       navigating.current = false;
@@ -35,7 +36,7 @@ export default function HowItWorksScreen() {
       <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
         <Text style={styles.headerTitle}>HOW IT WORKS</Text>
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => nav.back()}
           style={styles.closeButton}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           accessibilityRole="button"

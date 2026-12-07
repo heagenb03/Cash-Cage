@@ -19,7 +19,8 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, StyleSheet, TouchableOpacity } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -61,7 +62,7 @@ interface PayCard {
 
 export default function SampleGameScreen() {
   const params = useLocalSearchParams<{ from?: string }>();
-  const router = useRouter();
+  const nav = useGuardedRouter();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   const { user, userDoc, userDocUid } = useAuth();
@@ -114,21 +115,23 @@ export default function SampleGameScreen() {
     starting.current = true;
     if (source !== 'home') {
       // Back to the game it was opened from; the guard stops a double tap popping two screens.
-      router.back();
+      nav.back();
       return;
     }
     try {
       await createGame('Untitled Game');
       // Pop the sample first so Home is the screen under the new game: back from
       // the game returns to Home, not to the sample.
-      router.back();
-      router.push('/game/active' as any);
+      nav.withNavLock((r) => {
+        r.back();
+        r.push('/game/active' as any);
+      });
     } catch (error) {
       starting.current = false;
       Alert.alert('Error', 'Failed to create game');
       console.error('Error creating game:', error);
     }
-  }, [source, router, createGame]);
+  }, [source, nav, createGame]);
 
   const payLabel = payCard ? getPaymentMethodMeta(payCard.method).label : '';
 
@@ -167,7 +170,7 @@ export default function SampleGameScreen() {
             <View style={styles.rule} />
           </View>
           <TouchableOpacity
-            onPress={() => router.back()}
+            onPress={() => nav.back()}
             style={[styles.iconButton, styles.iconLeft]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityRole="button"
@@ -177,8 +180,8 @@ export default function SampleGameScreen() {
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => {
-              if (sampleHelpAction(source) === 'back') router.back();
-              else router.push('/how-it-works?from=sample' as any);
+              if (sampleHelpAction(source) === 'back') nav.back();
+              else nav.push('/how-it-works?from=sample' as any);
             }}
             style={[styles.iconButton, styles.iconRight]}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}

@@ -11,7 +11,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text, View } from '@/components/Themed';
 import SavePlayerToggle from '@/components/SavePlayerToggle';
 import { useGame } from '@/contexts/GameContext';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { useHelp } from '@/contexts/HelpContext';
 import HelpSheet from '@/components/HelpSheet';
 import HelpHint from '@/components/HelpHint';
@@ -198,7 +199,7 @@ function ActiveGameScreenBody() {
     () => ({ maxHeight: addPlayerCardMaxHeight(windowHeight, keyboardVisible) }),
     [windowHeight, keyboardVisible],
   );
-  const router = useRouter();
+  const nav = useGuardedRouter();
   const firstGamePending = useFirstGamePending();
   const { registerHelp } = useHelp();
   const [helpVisible, setHelpVisible] = useState(false);
@@ -228,8 +229,8 @@ function ActiveGameScreenBody() {
   const handleSeeFullGuide = useCallback(() => {
     // Dismiss this native modal BEFORE navigating (iOS single-modal rule).
     setHelpVisible(false);
-    setTimeout(() => router.push('/how-it-works' as any), 250);
-  }, [router]);
+    setTimeout(() => nav.push('/how-it-works' as any), 250);
+  }, [nav]);
 
   const uid = user?.uid ?? null;
   // Each refresh aborts the previous server wait; a uid change or unmount aborts the last.
@@ -706,8 +707,8 @@ function ActiveGameScreenBody() {
   }, [activeGame, isPro, refreshSavedNames]);
 
   const openSample = useCallback(() => {
-    router.push('/sample-game?from=game' as any);
-  }, [router]);
+    nav.push('/sample-game?from=game' as any);
+  }, [nav]);
 
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<ActiveGameListItem>) => {
@@ -1295,7 +1296,7 @@ function ActiveGameScreenBody() {
       }
 
       setShowSolvingModal(false);
-      router.push('/game/summary' as any);
+      nav.push('/game/summary' as any);
     } catch (error) {
       setShowSolvingModal(false);
       Alert.alert('Error', 'Failed to complete game. Please try again.');
