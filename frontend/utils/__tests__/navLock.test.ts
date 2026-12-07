@@ -46,10 +46,38 @@ describe('navLock', () => {
     expect(isNavLocked()).toBe(true);
   });
 
-  it('transitionEnd listener releases the lock', () => {
+  it('transitionEnd listener releases the lock once a transition started', () => {
     tryAcquireNav();
+    (navLockScreenListeners as any).transitionStart();
     (navLockScreenListeners as any).transitionEnd();
     expect(isNavLocked()).toBe(false);
+  });
+
+  it('transitionEnd with no transitionStart since acquire does not release', () => {
+    tryAcquireNav();
+    (navLockScreenListeners as any).transitionEnd();
+    expect(isNavLocked()).toBe(true);
+    jest.advanceTimersByTime(NAV_LOCK_FALLBACK_MS);
+    expect(isNavLocked()).toBe(false);
+  });
+
+  it('a transitionStart seen under lock A does not let a late end free lock B', () => {
+    tryAcquireNav();
+    (navLockScreenListeners as any).transitionStart();
+    (navLockScreenListeners as any).transitionEnd();
+    expect(isNavLocked()).toBe(false);
+    tryAcquireNav();
+    (navLockScreenListeners as any).transitionEnd();
+    expect(isNavLocked()).toBe(true);
+  });
+
+  it('a late end after the fallback freed lock A leaves a newer lock B held', () => {
+    tryAcquireNav();
+    (navLockScreenListeners as any).transitionStart();
+    jest.advanceTimersByTime(NAV_LOCK_FALLBACK_MS);
+    expect(tryAcquireNav()).toBe(true);
+    (navLockScreenListeners as any).transitionEnd();
+    expect(isNavLocked()).toBe(true);
   });
 
   it('lock holds until transitionEnd, not before', () => {

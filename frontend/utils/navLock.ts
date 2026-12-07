@@ -4,14 +4,19 @@ import type { Stack } from 'expo-router';
 /**
  * Module-level navigation lock. A fast double tap would otherwise fire two
  * router calls before the first navigation lands. The lock is taken by the
- * first call and freed by the next stack transitionEnd (navLockScreenListeners,
+ * first call and freed by a stack transitionEnd (navLockScreenListeners,
  * passed to every Stack) or, failing that, by a 1000 ms fallback timer so a
- * no-op navigation can never wedge it. A state-change release is too early: it
+ * no-op navigation can never wedge it. A transitionEnd only counts when a
+ * transitionStart was seen since the lock was taken: otherwise a late end from
+ * an earlier navigation (whose lock the fallback already freed) would free a
+ * newer lock early. A state-change release is too early: it
  * fires at render, while the push animation still runs and queued taps arrive.
  */
 export const NAV_LOCK_FALLBACK_MS = 1000;
 
 let locked = false;
+/** True once a transitionStart has been seen since the current acquire. */
+let transitionStarted = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 function clearTimer(): void {
@@ -24,6 +29,7 @@ function clearTimer(): void {
 export function tryAcquireNav(): boolean {
   if (locked) return false;
   locked = true;
+  transitionStarted = false;
   clearTimer();
   timer = setTimeout(releaseNav, NAV_LOCK_FALLBACK_MS);
   return true;
@@ -32,6 +38,7 @@ export function tryAcquireNav(): boolean {
 export function releaseNav(): void {
   clearTimer();
   locked = false;
+  transitionStarted = false;
 }
 
 export function isNavLocked(): boolean {
@@ -44,7 +51,17 @@ export function resetNavLockForTests(): void {
 
 type StackScreenListeners = NonNullable<ComponentProps<typeof Stack>['screenListeners']>;
 
-/** Stable object for `<Stack screenListeners>`: frees the lock when a transition ends. */
+/**
+ * Stable object for `<Stack screenListeners>`: frees the lock when a transition
+ * that started under it ends. native-stack emits transitionStart (onWillAppear /
+ * onWillDisappear) before transitionEnd (onAppear / onDisappear) for the same
+ * navigation.
+ */
 export const navLockScreenListeners: StackScreenListeners = {
-  transitionEnd: () => releaseNav(),
+  transitionStart: () => {
+    if (locked) transitionStarted = true;
+  },
+  transitionEnd: () => {
+    if (locked && transitionStarted) releaseNav();
+  },
 };
