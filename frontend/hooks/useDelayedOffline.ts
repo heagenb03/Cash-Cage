@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 export const OFFLINE_BANNER_DELAY_MS = 4000;
@@ -42,4 +42,25 @@ export function useDelayedOffline(
   }, [isOnline, delayMs]);
 
   return delayedOffline;
+}
+
+/**
+ * Identifies the current shown outage: increments the first time
+ * `delayedOffline` turns true after `isOnline` was last true. A blip that
+ * never reaches the banner delay does not change it, and neither does an
+ * AppState resume (which re-runs the delay inside the same outage). Used to
+ * reset the banner's dismissal only for a genuinely new outage.
+ */
+export function useOutageId(isOnline: boolean, delayedOffline: boolean): number {
+  const [outageId, setOutageId] = useState(0);
+  const counted = useRef(false);
+  useEffect(() => {
+    if (isOnline) {
+      counted.current = false;
+    } else if (delayedOffline && !counted.current) {
+      counted.current = true;
+      setOutageId((n) => n + 1);
+    }
+  }, [isOnline, delayedOffline]);
+  return outageId;
 }

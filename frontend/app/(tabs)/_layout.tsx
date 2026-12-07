@@ -11,7 +11,7 @@ import { runOnJS } from 'react-native-reanimated';
 import Colors from '@/constants/Colors';
 import { useColorScheme } from '@/components/useColorScheme';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
-import { useDelayedOffline } from '@/hooks/useDelayedOffline';
+import { useDelayedOffline, useOutageId } from '@/hooks/useDelayedOffline';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { HelpProvider, useHelp } from '@/contexts/HelpContext';
 
@@ -45,13 +45,16 @@ function DynamicCashCageHeader() {
 
   const [offlineDismissed, setOfflineDismissed] = useState(false);
   const delayedOffline = useDelayedOffline(isOnline);
-  const prevDelayedOfflineRef = useRef(delayedOffline);
+  // Reset the dismissal only for a NEW outage (raw isOnline went true -> false),
+  // not when a resume re-runs the 4 s delay inside the same outage.
+  const outageId = useOutageId(isOnline, delayedOffline);
+  const prevOutageIdRef = useRef(outageId);
   useEffect(() => {
-    if (!prevDelayedOfflineRef.current && delayedOffline) {
+    if (prevOutageIdRef.current !== outageId) {
       setOfflineDismissed(false);
     }
-    prevDelayedOfflineRef.current = delayedOffline;
-  }, [delayedOffline]);
+    prevOutageIdRef.current = outageId;
+  }, [outageId]);
 
   const showOfflineStrip = delayedOffline && !offlineDismissed;
 
