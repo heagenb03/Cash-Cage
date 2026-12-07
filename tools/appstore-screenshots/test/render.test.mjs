@@ -73,7 +73,7 @@ test('device-slide renders at iPhone and iPad sizes', async () => {
     await p.screenshot({ path: cap });
     await p.close();
 
-    for (const [w, h, device] of [[1290, 2796, 'iphone'], [2048, 2732, 'ipad']]) {
+    for (const [w, h, device] of [[1290, 2796, 'iphone'], [2064, 2752, 'ipad']]) {
       const out = path.join(here, 'out', `device-${device}.png`);
       await renderSlide(browser, {
         template: path.join(here, '..', 'templates', 'device-slide.html'),
@@ -950,14 +950,94 @@ test('a chat slide without phone has no device', async () => {
   }
 });
 
-// A cropped screenshot or a screen-recording frame would stretch inside the 1179/2556 frame.
-test('every config capture exists and is 1179x2556', async () => {
+// Resolve a slide for one device exactly as render.mjs does (shallow perDevice merge).
+function resolveSlide(slide, deviceId) {
+  return { ...slide, device: deviceId, ...(slide.perDevice?.[deviceId] ?? {}) };
+}
+
+function captureFiles(slides, deviceId) {
+  return slides
+    .map((s) => resolveSlide(s, deviceId))
+    .flatMap((s) => [s.capture, s.capture2, s.phone?.capture])
+    .filter(Boolean);
+}
+
+// A cropped screenshot or a screen-recording frame would stretch inside the device frame.
+test('every iPhone capture exists and is 1179x2556', async () => {
   const { SLIDES } = await import('../slides.config.mjs');
-  const files = SLIDES.flatMap((s) => [s.capture, s.capture2, s.phone?.capture]).filter(Boolean);
+  const files = captureFiles(SLIDES, 'iphone');
   assert.ok(files.length >= 7, `expected at least 7 captures, got ${files.length}`);
   for (const rel of files) {
-    const abs = path.join(here, '..', 'templates', rel);
-    const buf = await readFile(abs);
+    const buf = await readFile(path.join(here, '..', 'templates', rel));
     assert.deepEqual(pngSize(buf), { width: 1179, height: 2556 }, rel);
   }
+});
+
+test('every iPad capture exists, is 1640x2360 and comes from the iPad set', async () => {
+  const { SLIDES } = await import('../slides.config.mjs');
+  const files = captureFiles(SLIDES, 'ipad');
+  assert.ok(files.length >= 7, `expected at least 7 captures, got ${files.length}`);
+  for (const rel of files) {
+    assert.ok(rel.includes('2.1.0-ipad'), `${rel} is not an iPad capture`);
+    const buf = await readFile(path.join(here, '..', 'templates', rel));
+    assert.deepEqual(pngSize(buf), { width: 1640, height: 2360 }, rel);
+  }
+});
+
+test('DEVICES has the 13-inch iPad', async () => {
+  const { DEVICES } = await import('../slides.config.mjs');
+  assert.deepEqual(DEVICES.ipad, { width: 2064, height: 2752, dir: 'ipad-13' });
+});
+
+test('slide copy is shared across devices', async () => {
+  const { SLIDES } = await import('../slides.config.mjs');
+  for (const slide of SLIDES) {
+    for (const [id, over] of Object.entries(slide.perDevice ?? {})) {
+      for (const key of ['kicker', 'headline', 'shareText', 'linkPreview', 'chat']) {
+        assert.ok(!(key in over), `slide ${slide.n} perDevice.${id} overrides ${key}`);
+      }
+    }
+  }
+});
+
+test('iPad slides use no cards or size them from the iPad capture', async () => {
+  const { SLIDES } = await import('../slides.config.mjs');
+  for (const slide of SLIDES) {
+    const s = resolveSlide(slide, 'ipad');
+    for (const c of s.cards ?? []) {
+      assert.equal(c.captureWidth, 1640, `slide ${slide.n} card crops from a non-iPad width`);
+    }
+  }
+});
+
+test('chat-slide frames the friend device as the slide device', async () => {
+  const { SLIDES } = await import('../slides.config.mjs');
+  const slide = SLIDES.find((s) => s.template === 'chat-slide.html');
+  const browser = await puppeteer.launch();
+  try {
+    const probe = (deviceId) =>
+      probeStyles(browser, {
+        template: 'chat-slide.html',
+        tmpName: `chat-frame-${deviceId}`,
+        data: resolveSlide(slide, deviceId),
+        evaluate: () => ({
+          ipad: document.querySelectorAll('.device.ipad').length,
+          iphone: document.querySelectorAll('.device.iphone').length,
+          island: getComputedStyle(document.querySelector('.device .island')).display,
+        }),
+      });
+    assert.deepEqual(await probe('ipad'), { ipad: 1, iphone: 0, island: 'none' });
+    const phone = await probe('iphone');
+    assert.equal(phone.iphone, 1);
+    assert.equal(phone.ipad, 0);
+    assert.notEqual(phone.island, 'none');
+  } finally {
+    await browser.close();
+  }
+});
+
+test('iPad chat timestamp is a clock time', async () => {
+  const { SLIDES } = await import('../slides.config.mjs');
+  const slide = SLIDES.find((s) => s.template === 'chat-slide.html');
+  assert.match(slide.perDevice?.ipad?.timestamp ?? '', /^\d{1,2}:\d{2} [AP]M$/);
 });

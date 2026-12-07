@@ -141,7 +141,7 @@
     document.body.classList.add('layout-chat-phone');
     const stage = document.createElement('section');
     stage.className = 'stage';
-    stage.innerHTML = '<div class="device iphone"><div class="island"></div><img class="capture" alt=""></div>';
+    stage.innerHTML = `<div class="device ${SLIDE.device}"><div class="island"></div><img class="capture" alt=""></div>`;
     const device = stage.querySelector('.device');
     if (SLIDE.phone.deviceWidth) device.style.setProperty('--device-width', SLIDE.phone.deviceWidth);
     if (SLIDE.phone.deviceY) device.style.setProperty('--device-y', SLIDE.phone.deviceY);

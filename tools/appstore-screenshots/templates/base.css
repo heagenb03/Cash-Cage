@@ -77,7 +77,7 @@ body.ipad .headline { font-size: 96px; }
   overflow: hidden;
 }
 .device.iphone { width: var(--device-width, 76%); aspect-ratio: 1179 / 2556; }
-.device.ipad   { width: var(--device-width, 62%); aspect-ratio: 2048 / 2732; border-radius: 56px; }
+.device.ipad   { width: var(--device-width, 62%); aspect-ratio: 1640 / 2360; border-radius: 56px; }
 
 /* ---- Layout: hero (caption top-center, phone bottom-center, tilted) ---- */
 /* CONTRACT for every body.layout-* .device block: CSS cascades per declared

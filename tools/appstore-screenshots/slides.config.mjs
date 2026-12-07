@@ -1,5 +1,6 @@
 export const DEVICES = {
   iphone: { width: 1290, height: 2796, dir: 'iphone-6_9' },
+  ipad: { width: 2064, height: 2752, dir: 'ipad-13' },
 };
 
 // 2.1.0 set (item E1, 2026-12-05). Every capture is from Heagen's iPhone 16 on the main
@@ -7,6 +8,8 @@ export const DEVICES = {
 // tidied after capture (one clean 5:15 bar pasted over rows 0-149 of each; nothing
 // below changed), which also removed friend-shared's "◀ Notes" breadcrumb.
 const CAP = '../captures/2.1.0';
+// 2.1.0 iPad set (item E2, 2026-12-06): Heagen's iPad 10th gen (1640x2360), same account state.
+const CAP_IPAD = '../captures/2.1.0-ipad';
 
 // The app's real Share output for the completed Friday Night Poker, pasted by Heagen
 // 2026-12-05, with its final URL line removed: slide 3 shows the link as the chat
@@ -31,6 +34,7 @@ export const SLIDES = [
     kicker: 'Settle Up', headline: ['Who Pays Who', 'And How'],
     capture: `${CAP}/summary.png`,
     deviceWidth: '88%', deviceY: '-8%',
+    perDevice: { ipad: { capture: `${CAP_IPAD}/summary.png`, deviceWidth: '80%', deviceY: '-4%' } },
     cards: [],
   },
   {
@@ -43,6 +47,7 @@ export const SLIDES = [
     capture2: `${CAP}/player-doyle.png`,
     deviceWidth: '64%', deviceY: '-3%',
     deviceWidth2: '64%', deviceY2: '11%',
+    perDevice: { ipad: { capture: `${CAP_IPAD}/account-stats.png`, capture2: `${CAP_IPAD}/player-doyle.png`, deviceWidth: '60%', deviceY: '-3%', deviceWidth2: '60%', deviceY2: '11%' } },
     cards: [],
   },
   {
@@ -70,6 +75,8 @@ export const SLIDES = [
     // card's icon and title start stay visible to its left and Pay is in view.
     // Round 2 (3C): phone 60% -> 54% so the preview card's title shows beside it.
     phone: { capture: `${CAP}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' },
+    // timestamp matches the pasted iPad status bar (set from the touched-up captures).
+    perDevice: { ipad: { timestamp: '3:38 PM', phone: { capture: `${CAP_IPAD}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' } } },
     cards: [],
   },
   {
@@ -78,6 +85,7 @@ export const SLIDES = [
     kicker: 'Game Night', headline: ['Track Every', 'Buy-In & Cashout'],
     capture: `${CAP}/active.png`,
     deviceWidth: '96%', deviceY: '-14%',
+    perDevice: { ipad: { capture: `${CAP_IPAD}/active.png`, deviceWidth: '90%', deviceY: '-10%' } },
     cards: [],
   },
   {
@@ -86,6 +94,7 @@ export const SLIDES = [
     kicker: 'Two Ways to Settle', headline: ['Direct Or Banker', 'Your Call'],
     capture: `${CAP}/settings-banker.png`,
     deviceWidth: '94%', deviceY: '-6%', deviceX: '1%',
+    perDevice: { ipad: { capture: `${CAP_IPAD}/settings-banker.png`, deviceWidth: '90%', deviceY: '-4%', deviceX: '1%' } },
     cards: [],
   },
   {
@@ -95,6 +104,7 @@ export const SLIDES = [
     kicker: 'Saved Players', headline: ['Your Table,', 'On Every Device'],
     capture: `${CAP}/saved-players.png`,
     deviceWidth: '120%', deviceY: '-1%',
+    perDevice: { ipad: { capture: `${CAP_IPAD}/saved-players.png`, deviceWidth: '110%', deviceY: '-1%' } },
     cards: [],
   },
 ];
