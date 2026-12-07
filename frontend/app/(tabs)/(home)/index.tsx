@@ -204,6 +204,7 @@ export default function HomeScreen() {
       console.error('Error deleting game:', error);
     }
   }, [gameToDelete, deleteGame]);
+  const handleDeleteGameOnce = useSingleFlight(handleDeleteGame);
 
   const handleCreateNewGame = useSingleFlight(async () => {
     try {
@@ -425,7 +426,7 @@ export default function HomeScreen() {
           <ModalButton
             variant="destructive"
             title="Delete"
-            onPress={handleDeleteGame}
+            onPress={handleDeleteGameOnce}
           />
         </View>
       </AppModal>

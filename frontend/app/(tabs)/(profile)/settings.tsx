@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
 import NotificationSettings from '@/components/settings/NotificationSettings';
@@ -389,6 +390,18 @@ export default function SettingsScreen() {
     });
   }, []);
 
+  // Tap entries only. handleDeleteAccount has no tap path of its own (handleDeleteConfirm and
+  // handleDeleteAccountWithReauth call it internally), so it stays unwrapped.
+  const handleLinkGoogleOnce = useSingleFlight(handleLinkGoogle);
+  const handleLinkAppleOnce = useSingleFlight(handleLinkApple);
+  const handleCurrencySelectOnce = useSingleFlight(handleCurrencySelect);
+  const handleSaveDefaultBuyInOnce = useSingleFlight(handleSaveDefaultBuyIn);
+  const handleChangePasswordOnce = useSingleFlight(handleChangePassword);
+  const handleSignOutOnce = useSingleFlight(handleSignOut);
+  const handleDeleteConfirmOnce = useSingleFlight(handleDeleteConfirm);
+  const handleDeleteAccountWithReauthOnce = useSingleFlight(handleDeleteAccountWithReauth);
+  const handleHelpPressOnce = useSingleFlight(handleHelpPress);
+
   const handleAboutPress = useCallback(() => {
     nav.push('/(tabs)/(profile)/about' as any);
   }, [nav]);
@@ -638,7 +651,7 @@ export default function SettingsScreen() {
                   <ActivityIndicator size="small" color="#B072BB" />
                 ) : (
                   <TouchableOpacity
-                    onPress={handleLinkGoogle}
+                    onPress={handleLinkGoogleOnce}
                     disabled={!googleReady || !!linkingProvider}
                     activeOpacity={0.7}
                   >
@@ -664,7 +677,7 @@ export default function SettingsScreen() {
                       <ActivityIndicator size="small" color="#B072BB" />
                     ) : (
                       <TouchableOpacity
-                        onPress={handleLinkApple}
+                        onPress={handleLinkAppleOnce}
                         disabled={!!linkingProvider}
                         activeOpacity={0.7}
                       >
@@ -764,7 +777,7 @@ export default function SettingsScreen() {
 
             <TouchableOpacity
               style={styles.menuItem}
-              onPress={handleHelpPress}
+              onPress={handleHelpPressOnce}
               activeOpacity={0.7}
             >
               <View style={styles.menuItemLeft}>
@@ -813,7 +826,7 @@ export default function SettingsScreen() {
 
         <View style={styles.modalButtons}>
           <ModalButton title="Cancel" variant="cancel" onPress={closeModal} />
-          <ModalButton title="Save" variant="confirm" onPress={handleSaveDefaultBuyIn} />
+          <ModalButton title="Save" variant="confirm" onPress={handleSaveDefaultBuyInOnce} />
         </View>
       </AppModal>
 
@@ -877,7 +890,7 @@ export default function SettingsScreen() {
           <ModalButton
             title={modalLoading ? 'Saving…' : 'Save'}
             variant="confirm"
-            onPress={handleChangePassword}
+            onPress={handleChangePasswordOnce}
             disabled={modalLoading || !currentPassword || !newPassword || !confirmPassword}
           />
         </View>
@@ -910,7 +923,7 @@ export default function SettingsScreen() {
             <ModalButton
               title="Sign Out"
               variant="destructive"
-              onPress={handleSignOut}
+              onPress={handleSignOutOnce}
             />
           </View>
         )}
@@ -951,7 +964,7 @@ export default function SettingsScreen() {
           <ModalButton
             title="Continue"
             variant="destructive"
-            onPress={handleDeleteConfirm}
+            onPress={handleDeleteConfirmOnce}
             disabled={deleteConfirmInput !== 'DELETE'}
           />
         </View>
@@ -1006,7 +1019,7 @@ export default function SettingsScreen() {
             <ModalButton
               title="Delete Account"
               variant="destructive"
-              onPress={handleDeleteAccountWithReauth}
+              onPress={handleDeleteAccountWithReauthOnce}
               disabled={!reauthPassword}
             />
           </View>
@@ -1016,7 +1029,7 @@ export default function SettingsScreen() {
       <CurrencyPickerModal
         visible={showCurrencyPicker}
         currentCode={currency}
-        onSelect={handleCurrencySelect}
+        onSelect={handleCurrencySelectOnce}
         onClose={() => setShowCurrencyPicker(false)}
       />
 

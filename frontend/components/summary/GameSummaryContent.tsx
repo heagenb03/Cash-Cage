@@ -4,6 +4,7 @@ import { Text, View } from '@/components/Themed';
 import { useGame } from '@/contexts/GameContext';
 import { useFocusEffect } from 'expo-router';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { useHelp } from '@/contexts/HelpContext';
 import { useAuth } from '@/contexts/AuthContext';
 import HelpSheet from '@/components/HelpSheet';
@@ -385,6 +386,9 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
     nav.replace('/game/active' as any);
   };
 
+  const handleRetryOnce = useSingleFlight(handleRetry);
+  const handleReopenOnce = useSingleFlight(handleReopen, { navigates: true });
+
   const activeSettlementResult: SettlementResult | null =
     settlementResult ?? (summary ? {
       settlements: summary.settlements,
@@ -434,6 +438,11 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
       }),
     [groupedSettlements, summary, game],
   );
+
+  // handleShare is defined below the `if (!summary)` guard, and a hook must sit above it (Rules of
+  // Hooks), so this forwards through a closure. The arrow only runs on a tap, after the render that
+  // defined handleShare has finished, so the later const is initialised by then.
+  const handleShareOnce = useSingleFlight(() => handleShare());
 
   if (!summary) {
     return (
@@ -609,7 +618,7 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
           </View>
           <TouchableOpacity
             style={styles.shareIconButton}
-            onPress={handleShare}
+            onPress={handleShareOnce}
             activeOpacity={0.6}
             accessibilityLabel="Share game summary"
             accessibilityHint="Opens share dialog to send summary via apps"
@@ -636,7 +645,7 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
       {showFallbackBanner && (
         <FallbackBanner
           onDismiss={() => setShowFallbackBanner(false)}
-          onRetry={handleRetry}
+          onRetry={handleRetryOnce}
           isRetrying={isLoadingSettlements}
           errorMessage={lastError}
           balances={summary.balances}
@@ -715,7 +724,7 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
         </Text>
         <View style={styles.reopenModalButtons}>
           <ModalButton variant="cancel" title="Cancel" onPress={() => setShowReopenConfirm(false)} />
-          <ModalButton variant="confirm" title="Reopen" onPress={handleReopen} />
+          <ModalButton variant="confirm" title="Reopen" onPress={handleReopenOnce} />
         </View>
       </AppModal>
       )}

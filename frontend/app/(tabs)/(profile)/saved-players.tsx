@@ -19,6 +19,7 @@ import PaywallModal from '@/components/PaywallModal';
 import SavedPlayerCard from '@/components/SavedPlayerCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLinkPastGames } from '@/hooks/useLinkPastGames';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useSavedPlayersLoad } from '@/hooks/useSavedPlayersLoad';
 import {
@@ -220,6 +221,7 @@ export default function SavedPlayersScreen() {
         Alert.alert('Error', 'Could not delete the selected players.');
       });
   }, [uid, players, selected, exitSelectMode, reload]);
+  const handleBulkDeleteOnce = useSingleFlight(handleBulkDelete);
 
   const openRename = useCallback((p: SavedPlayer) => {
     setRenameTarget(p);
@@ -267,6 +269,7 @@ export default function SavedPlayersScreen() {
       .then(reload)
       .catch(() => Alert.alert('Error', 'Could not delete this player.'));
   }, [uid, deleteTarget, reload]);
+  const handleConfirmDeleteOnce = useSingleFlight(handleConfirmDelete);
 
   const openAdd = useCallback(() => {
     setAddName('');
@@ -625,7 +628,7 @@ export default function SavedPlayersScreen() {
         </Text>
         <View style={styles.modalButtons}>
           <ModalButton variant="cancel" title="Cancel" onPress={() => setDeleteTarget(null)} />
-          <ModalButton variant="destructive" title="Delete" onPress={handleConfirmDelete} />
+          <ModalButton variant="destructive" title="Delete" onPress={handleConfirmDeleteOnce} />
         </View>
       </AppModal>
 
@@ -653,7 +656,7 @@ export default function SavedPlayersScreen() {
             title="Delete"
             onPress={() => {
               setShowBulkDeleteConfirm(false);
-              handleBulkDelete();
+              handleBulkDeleteOnce();
             }}
           />
         </View>

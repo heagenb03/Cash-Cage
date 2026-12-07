@@ -13,6 +13,7 @@ import SavePlayerToggle from '@/components/SavePlayerToggle';
 import { useGame } from '@/contexts/GameContext';
 import { useFocusEffect } from 'expo-router';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { useHelp } from '@/contexts/HelpContext';
 import HelpSheet from '@/components/HelpSheet';
 import HelpHint from '@/components/HelpHint';
@@ -478,6 +479,8 @@ function ActiveGameScreenBody() {
     }
   };
 
+  const handleCreateNewGameOnce = useSingleFlight(handleCreateNewGame);
+
   const openPaymentEditor = useCallback((player: Player) => {
     setPaymentPlayer(player);
     setShowPaymentEditor(true);
@@ -528,6 +531,8 @@ function ActiveGameScreenBody() {
     setPaymentPlayer(null);
   };
 
+  const handleSavePaymentOnce = useSingleFlight(handleSavePayment);
+
   // Calculate balances - must be before early return to avoid hooks error.
   // Memoized so it is not a fresh array every render: openTransactionModal deps on it,
   // and listData deps on it in turn — an unstable identity here would hand FlatList new
@@ -550,7 +555,9 @@ function ActiveGameScreenBody() {
   // down, after `handleSelectSaved` is defined. Assigning a ref during render is safe there
   // because handlers are never read during render.
   const selectSavedRef = useRef<(id: string) => void>(() => {});
-  const onSelectSaved = useCallback((id: string) => selectSavedRef.current(id), []);
+  // Wrapped in useSingleFlight (stable identity, so the memo still holds): this is the only tap
+  // entry to handleSelectSaved, which handleUndoAdd and commitAddPlayer are reached through.
+  const onSelectSaved = useSingleFlight((id: string) => selectSavedRef.current(id));
 
   // Hoisted above the early return below (Rules of Hooks) — the picker's FlatList data
   // is a useMemo and must not sit under the guard.
@@ -665,6 +672,10 @@ function ActiveGameScreenBody() {
     }
   }, [activeGame, updateGame]);
 
+  const confirmDeletePlayerOnce = useSingleFlight(confirmDeletePlayer);
+  const handleCompletePlayerOnce = useSingleFlight(handleCompletePlayer);
+  const handleReactivatePlayerOnce = useSingleFlight(handleReactivatePlayer);
+
   // Sort choices live only for this screen; a different game starts from the defaults.
   const [activeSort, setActiveSort] = useState<ActiveSortKey>('added');
   const [completedSort, setCompletedSort] = useState<CompletedSortKey>('recentlyLeft');
@@ -772,8 +783,8 @@ function ActiveGameScreenBody() {
                 balance={item.balance}
                 onBuyIn={handleBuyIn}
                 onCashOut={handleCashOut}
-                onComplete={handleCompletePlayer}
-                onDelete={confirmDeletePlayer}
+                onComplete={handleCompletePlayerOnce}
+                onDelete={confirmDeletePlayerOnce}
                 onRename={openRenameModal}
                 onEditPayment={openPaymentEditor}
                 reduceMotion={reduceMotionEnabled}
@@ -787,8 +798,8 @@ function ActiveGameScreenBody() {
               <PlayerCardCompleted
                 player={item.player}
                 balance={item.balance}
-                onReactivate={handleReactivatePlayer}
-                onDelete={confirmDeletePlayer}
+                onReactivate={handleReactivatePlayerOnce}
+                onDelete={confirmDeletePlayerOnce}
                 reduceMotion={reduceMotionEnabled}
               />
             </View>
@@ -799,11 +810,11 @@ function ActiveGameScreenBody() {
       openAddPlayer,
       handleBuyIn,
       handleCashOut,
-      handleCompletePlayer,
-      confirmDeletePlayer,
+      handleCompletePlayerOnce,
+      confirmDeletePlayerOnce,
       openRenameModal,
       openPaymentEditor,
-      handleReactivatePlayer,
+      handleReactivatePlayerOnce,
       reduceMotionEnabled,
       firstGamePending,
       activeGame?.players.length,
@@ -813,13 +824,25 @@ function ActiveGameScreenBody() {
     ],
   );
 
+  // Single-flight wrappers for handlers defined BELOW the early return. Hooks must sit above it
+  // (Rules of Hooks), so these forward through a closure: the arrow only runs on a tap, after
+  // the render that defined the handler has finished, so the later const is initialised by then.
+  const handleAddTransactionOnce = useSingleFlight(() => handleAddTransaction());
+  const handleSaveDefaultBuyInOnce = useSingleFlight(() => handleSaveDefaultBuyIn());
+  const handleAddBankerOnce = useSingleFlight(() => handleAddBanker());
+  const handleConfirmCompletionOnce = useSingleFlight(() => handleConfirmCompletion(), {
+    navigates: true,
+  });
+  const handleDeletePlayerOnce = useSingleFlight(() => handleDeletePlayer());
+  const handleRenamePlayerOnce = useSingleFlight(() => handleRenamePlayer());
+
   if (!activeGame) {
     return (
       <View style={styles.container}>
         <Text style={styles.emptyText}>No active game. Please select or create a game.</Text>
         <TouchableOpacity
           style={styles.button}
-          onPress={handleCreateNewGame}
+          onPress={handleCreateNewGameOnce}
         >
           <Text style={styles.buttonText}>Create New Game</Text>
         </TouchableOpacity>
@@ -2146,7 +2169,7 @@ function ActiveGameScreenBody() {
           <ModalButton
             variant="confirm"
             title="Confirm"
-            onPress={handleAddTransaction}
+            onPress={handleAddTransactionOnce}
           />
         </View>
       </AppModal>
@@ -2180,7 +2203,7 @@ function ActiveGameScreenBody() {
               placeholder="New name"
               placeholderTextColor={Colors.dark.textMuted}
               autoFocus
-              onSubmitEditing={handleRenamePlayer}
+              onSubmitEditing={handleRenamePlayerOnce}
               returnKeyType="done"
             />
             {renameSuggestions.length > 0 && (
@@ -2216,7 +2239,7 @@ function ActiveGameScreenBody() {
               <ModalButton
                 variant="confirm"
                 title="Save"
-                onPress={handleRenamePlayer}
+                onPress={handleRenamePlayerOnce}
               />
             </View>
       </AppModal>
@@ -2246,7 +2269,7 @@ function ActiveGameScreenBody() {
           <ModalButton
             variant="destructive"
             title="Delete"
-            onPress={handleDeletePlayer}
+            onPress={handleDeletePlayerOnce}
           />
         </View>
       </AppModal>
@@ -2343,7 +2366,7 @@ function ActiveGameScreenBody() {
                   <ModalButton
                     variant={completionModalMode === 'warning' ? 'destructive' : 'success'}
                     title={completionModalMode === 'warning' ? 'Complete Anyway' : 'Complete'}
-                    onPress={handleConfirmCompletion}
+                    onPress={handleConfirmCompletionOnce}
                   />
                 </View>
               )}
@@ -2436,11 +2459,11 @@ function ActiveGameScreenBody() {
           placeholderTextColor={Colors.dark.textMuted}
           keyboardType="decimal-pad"
           returnKeyType="done"
-          onSubmitEditing={handleSaveDefaultBuyIn}
+          onSubmitEditing={handleSaveDefaultBuyInOnce}
         />
         <View style={styles.modalButtons}>
           <ModalButton variant="cancel" title="Cancel" onPress={() => setShowDefaultBuyInModal(false)} />
-          <ModalButton variant="confirm" title="Save" onPress={handleSaveDefaultBuyIn} />
+          <ModalButton variant="confirm" title="Save" onPress={handleSaveDefaultBuyInOnce} />
         </View>
       </AppModal>
 
@@ -2449,7 +2472,7 @@ function ActiveGameScreenBody() {
         players={activeGame.players}
         bankerPlayerId={activeGame.bankerPlayerId}
         onSelectBanker={(id) => applySettlementMode('banker', id)}
-        onAddSomeone={handleAddBanker}
+        onAddSomeone={handleAddBankerOnce}
         onClose={() => setShowSettlementModePicker(false)}
       />
 
@@ -2457,7 +2480,7 @@ function ActiveGameScreenBody() {
       <PaymentEditorModal
         visible={showPaymentEditor}
         player={paymentPlayer}
-        onSave={handleSavePayment}
+        onSave={handleSavePaymentOnce}
         onClose={() => { setShowPaymentEditor(false); setPaymentPlayer(null); }}
       />
 
