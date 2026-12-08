@@ -27,14 +27,16 @@
     * { box-sizing: border-box; }
     body {
       margin: 0; min-height: 100vh;
-      /* Centred vertically: the full page is taller than a phone screen so
-         it starts at the top, and the short expired page sits mid-screen. */
-      display: flex; align-items: center; justify-content: center;
+      /* Top-led: the screenshot strip starts at the top of the screen
+         (approved mockup C1). Only the short expired page is centred
+         vertically (body.centred, set by the script). */
+      display: flex; align-items: flex-start; justify-content: center;
       padding: 24px 24px 32px;
       background: #0A0A0A; color: #EBEBEB;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       text-align: center;
     }
+    body.centred { align-items: center; }
     .card { max-width: 380px; width: 100%; }
     /* Every asset URL on this page MUST stay absolute (/img/share/...):
        firebase.json rewrites /g/** to /g/index.html, so a relative src under
@@ -119,6 +121,11 @@
         var item = strip.firstElementChild;
         var step = item.getBoundingClientRect().width + 10; // + .strip gap
         var active = Math.round(strip.scrollLeft / step);
+        // The last tile can't snap to the start (the strip runs out of
+        // scroll first), so the end of the strip counts as the last tile.
+        if (strip.scrollLeft >= strip.scrollWidth - strip.clientWidth - 2) {
+          active = dots.children.length - 1;
+        }
         for (var i = 0; i < dots.children.length; i++) {
           dots.children[i].className = i === active ? 'on' : '';
         }
@@ -173,6 +180,7 @@
         // restyled (Apple forbids altering the badge).
         strip.remove();
         dots.remove();
+        document.body.className = 'centred';
         document.getElementById('host').remove();
         // Returning here also skips the click handler below, so no CC- token
         // is written: a handoff token for a document the app will refuse is

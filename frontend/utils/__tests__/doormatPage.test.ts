@@ -112,6 +112,29 @@ describe('shared-game page (public/g/index.html)', () => {
     expect(writeText).not.toHaveBeenCalled();
   });
 
+  it('lights the last dot when the strip is scrolled to its end', () => {
+    // The last tile can never snap to the start (max scrollLeft < 3 steps on
+    // phones and desktop), so the end of the strip must count as the last item.
+    const { document, window } = load(BASE);
+    const strip = document.getElementById('strip')!;
+    Object.defineProperty(strip, 'scrollWidth', { value: 878, configurable: true });
+    Object.defineProperty(strip, 'clientWidth', { value: 375, configurable: true });
+    Object.defineProperty(strip, 'scrollLeft', { value: 503, configurable: true, writable: true });
+    for (const tile of strip.children) {
+      (tile as HTMLElement).getBoundingClientRect = () => ({ width: 200 }) as DOMRect;
+    }
+    strip.dispatchEvent(new window.Event('scroll'));
+    const on = [...document.getElementById('dots')!.children].map((d) => d.className === 'on');
+    expect(on).toEqual([false, false, false, true]);
+  });
+
+  it('only the short expired page is centred vertically', () => {
+    // The full pitch is top-led (approved mockup C1); centring it leaves a gap
+    // above the strip on tall phones.
+    expect(load(BASE).document.body.classList.contains('centred')).toBe(false);
+    expect(load(`${BASE}?e=1`).document.body.classList.contains('centred')).toBe(true);
+  });
+
   it('android: iOS-only notice, strip kept', () => {
     const { document, ua, text } = load(BASE, ANDROID_UA);
     expect(/android/i.test(ua)).toBe(true);
