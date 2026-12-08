@@ -383,7 +383,7 @@ export default function HomeScreen() {
         dismissOnBackdrop={false}
         contentStyle={appModalStyles.centeredContent}
       >
-        <Ionicons name="warning" size={48} color="#C04657" style={styles.warningIcon} />
+        <Ionicons name="warning" size={48} color="#DE6170" style={styles.warningIcon} />
         <Text style={appModalStyles.title}>
           {leftoverModal.games.length === 1
             ? 'Delete 1 old game?'
@@ -410,7 +410,7 @@ export default function HomeScreen() {
         dismissOnBackdrop={false}
         contentStyle={appModalStyles.centeredContent}
       >
-        <Ionicons name="warning" size={48} color="#C04657" style={styles.warningIcon} />
+        <Ionicons name="warning" size={48} color="#DE6170" style={styles.warningIcon} />
         <Text style={appModalStyles.title}>Delete Game?</Text>
         <Text style={styles.deleteWarningText}>
           Are you sure you want to delete "{gameToDelete?.name}"? This will remove all players,

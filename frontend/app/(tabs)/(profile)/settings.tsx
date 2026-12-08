@@ -718,7 +718,7 @@ export default function SettingsScreen() {
               activeOpacity={0.7}
             >
               <View style={styles.menuItemLeft}>
-                <Ionicons name="log-out-outline" size={24} color="#C04657" />
+                <Ionicons name="log-out-outline" size={24} color="#DE6170" />
                 <Text style={[styles.menuItemLabel, styles.menuItemLabelDanger]}>Sign Out</Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color="#666" />
@@ -733,7 +733,7 @@ export default function SettingsScreen() {
               activeOpacity={0.7}
             >
               <View style={styles.menuItemLeft}>
-                <Ionicons name="trash-outline" size={24} color="#C04657" />
+                <Ionicons name="trash-outline" size={24} color="#DE6170" />
                 <Text style={[styles.menuItemLabel, styles.menuItemLabelDanger]}>
                   Delete Account
                 </Text>
@@ -903,7 +903,7 @@ export default function SettingsScreen() {
         <Ionicons
           name="log-out-outline"
           size={32}
-          color="#C04657"
+          color="#DE6170"
           style={styles.modalIcon}
         />
         <Text style={appModalStyles.title}>Sign Out</Text>
@@ -940,7 +940,7 @@ export default function SettingsScreen() {
         <Ionicons
           name="warning-outline"
           size={32}
-          color="#C04657"
+          color="#DE6170"
           style={styles.modalIcon}
         />
         <Text style={appModalStyles.title}>Delete Account</Text>
@@ -981,7 +981,7 @@ export default function SettingsScreen() {
         <Ionicons
           name="shield-checkmark-outline"
           size={32}
-          color="#C04657"
+          color="#DE6170"
           style={styles.modalIcon}
         />
         <Text style={appModalStyles.title}>Confirm Identity</Text>
@@ -1012,7 +1012,7 @@ export default function SettingsScreen() {
         ) : null}
 
         {modalLoading ? (
-          <ActivityIndicator color="#C04657" style={styles.modalSpinner} />
+          <ActivityIndicator color="#DE6170" style={styles.modalSpinner} />
         ) : (
           <View style={styles.modalButtons}>
             <ModalButton title="Cancel" variant="cancel" onPress={closeModal} />
@@ -1129,7 +1129,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   menuItemLabelDanger: {
-    color: '#C04657',
+    color: '#DE6170',
   },
   menuItemLabelPurple: {
     color: '#B072BB',
@@ -1179,7 +1179,7 @@ const styles = StyleSheet.create({
   },
   modalError: {
     fontSize: 13,
-    color: '#C04657',
+    color: '#DE6170',
     textAlign: 'center',
     marginBottom: 12,
     backgroundColor: 'transparent',

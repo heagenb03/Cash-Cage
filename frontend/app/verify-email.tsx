@@ -138,7 +138,7 @@ export default function VerifyEmailScreen() {
 
         {!isOnline && (
           <View style={styles.offlineBanner}>
-            <Ionicons name="cloud-offline-outline" size={16} color="#C04657" />
+            <Ionicons name="cloud-offline-outline" size={16} color="#DE6170" />
             <Text style={styles.offlineText}>You’re offline. Connect to verify.</Text>
           </View>
         )}
@@ -256,7 +256,7 @@ const styles = StyleSheet.create({
   },
   offlineText: {
     fontSize: 13,
-    color: '#C04657',
+    color: '#DE6170',
   },
   notice: {
     fontSize: 14,
@@ -300,6 +300,6 @@ const styles = StyleSheet.create({
   signOutText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#C04657',
+    color: '#DE6170',
   },
 });

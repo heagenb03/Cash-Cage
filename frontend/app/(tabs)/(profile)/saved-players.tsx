@@ -621,7 +621,7 @@ export default function SavedPlayersScreen() {
         dismissOnBackdrop={false}
         contentStyle={appModalStyles.centeredContent}
       >
-        <Ionicons name="warning" size={48} color="#C04657" style={styles.warningIcon} />
+        <Ionicons name="warning" size={48} color="#DE6170" style={styles.warningIcon} />
         <Text style={appModalStyles.title}>Delete Player?</Text>
         <Text style={styles.deleteWarningText}>
           This will remove {deleteTarget?.name} from your saved players.
@@ -639,7 +639,7 @@ export default function SavedPlayersScreen() {
         dismissOnBackdrop={false}
         contentStyle={appModalStyles.centeredContent}
       >
-        <Ionicons name="warning" size={48} color="#C04657" style={styles.warningIcon} />
+        <Ionicons name="warning" size={48} color="#DE6170" style={styles.warningIcon} />
         <Text style={appModalStyles.title}>
           Delete {selected.size} saved {selected.size === 1 ? 'player' : 'players'}?
         </Text>

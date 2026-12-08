@@ -2249,7 +2249,7 @@ function ActiveGameScreenBody() {
         dismissOnBackdrop={false}
         contentStyle={appModalStyles.centeredContent}
       >
-        <Ionicons name="warning" size={48} color="#C04657" style={styles.warningIcon} />
+        <Ionicons name="warning" size={48} color="#DE6170" style={styles.warningIcon} />
         <Text style={appModalStyles.title}>Delete Player?</Text>
         <Text style={styles.deleteWarningText}>
           This will remove {playerToDelete?.name} and all their transactions from this game.
@@ -2280,10 +2280,10 @@ function ActiveGameScreenBody() {
       >
               {/* Dynamic Icon */}
               {completionModalMode === 'error' && (
-                <Ionicons name="alert-circle" size={48} color="#C04657" style={styles.completionModalIcon} />
+                <Ionicons name="alert-circle" size={48} color="#DE6170" style={styles.completionModalIcon} />
               )}
               {completionModalMode === 'warning' && (
-                <Ionicons name="warning" size={48} color="#C04657" style={styles.completionModalIcon} />
+                <Ionicons name="warning" size={48} color="#DE6170" style={styles.completionModalIcon} />
               )}
               {completionModalMode === 'confirm' && (
                 <Ionicons name="checkmark-circle" size={48} color="#00D66F" style={styles.completionModalIcon} />
@@ -2813,7 +2813,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   criticalValue: {
-    color: '#C04657',
+    color: '#DE6170',
     fontWeight: 'bold',
   },
   completionModalConfirmText: {
