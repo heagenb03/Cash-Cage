@@ -135,7 +135,9 @@ describe('shared-game page (public/g/index.html)', () => {
     expect(load(`${BASE}?e=1`).document.body.classList.contains('centred')).toBe(true);
   });
 
-  it('android: iOS-only notice, strip kept', () => {
+  // No host line: "Hosting next time? ... 30 days of Pro" pitches an app this same page says
+  // Android cannot install (ultra review 3.1).
+  it('android: iOS-only notice, strip kept, no host line', () => {
     const { document, ua, text } = load(BASE, ANDROID_UA);
     expect(/android/i.test(ua)).toBe(true);
     expect(text('#lede')).toBe('Cash Cage is iOS only');
@@ -143,7 +145,7 @@ describe('shared-game page (public/g/index.html)', () => {
     expect(text('.cta--off')).toBe('Play Store coming soon');
     expect(document.querySelector('#note')).toBeNull();
     expect(document.querySelectorAll('#strip img').length).toBe(4);
-    expect(document.querySelector('#host')).not.toBeNull();
+    expect(document.querySelector('#host')).toBeNull();
   });
 
   it('android with an expired link shows the android page', () => {
