@@ -938,3 +938,41 @@ describe('purge vs a late merge (bug-576 review)', () => {
     expect(onRemote).not.toHaveBeenCalled();
   });
 });
+
+// ---------------------------------------------------------------------------
+// Ultra review 1.6: savePlayer minted legacy:<name> for a new name without checking
+// that a RENAMED entry already held that id. Add Bob, rename to Robert, add Bob again:
+// dedupeById then dropped Robert (and his payment handles), and his past games
+// re-attached to the new Bob.
+// ---------------------------------------------------------------------------
+describe('savePlayer — a re-added name whose legacy id a renamed player holds (bug 1.6)', () => {
+  const tombstonesOf = async (uid: string) =>
+    JSON.parse((await AsyncStorage.getItem(`saved_player_tombstones:${uid}`)) ?? '{}') as Record<string, number>;
+
+  it('keeps the renamed player and gives the new name its own id', async () => {
+    await savePlayer(A, 'Bob', { methods: { venmo: 'bob-v' }, defaultMethod: 'venmo' });
+    const [bob] = await getSavedPlayers(A);
+    expect(bob.id).toBe(legacyIdFor('Bob'));
+    expect(await renameSavedPlayer(A, bob.id, 'Robert')).toEqual({ ok: true });
+
+    await savePlayer(A, 'Bob');
+
+    const list = await getSavedPlayers(A);
+    const robert = list.find(p => p.name === 'Robert');
+    const newBob = list.find(p => p.name === 'Bob');
+    expect(list).toHaveLength(2);
+    expect(robert?.id).toBe('legacy:bob');
+    expect(robert?.methods?.venmo).toBe('bob-v');
+    expect(newBob?.id).toMatch(/^sp_/);
+    const tombstones = await tombstonesOf(A);
+    expect(tombstones['legacy:bob']).toBeUndefined();
+    expect(tombstones[newBob!.id]).toBeUndefined();
+  });
+
+  it('delete then re-add on the screen still gives back the legacy id', async () => {
+    await savePlayer(A, 'Bob');
+    await deleteSavedPlayer(A, 'Bob');
+    await savePlayer(A, 'Bob');
+    expect((await getSavedPlayers(A)).map(p => p.id)).toEqual(['legacy:bob']);
+  });
+});

@@ -492,7 +492,12 @@ export async function savePlayer(
     const existing = current.find(p => p.name.toLowerCase() === lower);
     if (!existing && opts?.updateOnly) return; // update-only: never create an entry
     if (!existing && current.length >= limit) return; // list full — do not add a new name
-    const merged: SavedPlayer = { id: existing?.id ?? legacyIdFor(name), name, updatedAt: Date.now() };
+    // A renamed entry keeps its legacy:<old name> id. Re-adding that old name must not
+    // reuse it, or dedupeById drops the renamed player (ultra review 1.6). A deleted
+    // entry no longer holds the id, so delete + re-add still gets legacy:<name> back.
+    const legacyId = legacyIdFor(name);
+    const id = existing?.id ?? (current.some(p => p.id === legacyId) ? newSavedPlayerId() : legacyId);
+    const merged: SavedPlayer = { id, name, updatedAt: Date.now() };
     // Whole-map replace, not a per-key union (spec §4); preferredPayment is derived at the
     // serialize boundary, not assigned here — see the note in createSavedPlayer.
     const methods = payment?.methods ?? existing?.methods;
