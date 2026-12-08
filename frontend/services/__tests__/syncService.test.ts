@@ -150,11 +150,12 @@ describe('an abort during the locked read does not save the merge', () => {
     await SyncService.loadGames(UID);
     await flush();
 
-    // Call 1 is loadGames' own read (real); call 2 is the merge's read inside the lock (held open).
-    const realLoad = StorageService.loadGames.bind(StorageService);
+    // Call 1 is start-up's read (loadGames reads through loadGamesForWrite, real); call 2 is
+    // the merge's read inside the lock (held open).
+    const realLoad = StorageService.loadGamesForWrite.bind(StorageService);
     let releaseRead!: () => void;
     let calls = 0;
-    const loadSpy = jest.spyOn(StorageService, 'loadGames').mockImplementation(async () => {
+    const loadSpy = jest.spyOn(StorageService, 'loadGamesForWrite').mockImplementation(async () => {
       calls += 1;
       if (calls === 2) await new Promise<void>(res => { releaseRead = res; });
       return realLoad();
@@ -1681,8 +1682,8 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
 
     let release!: (g: Game[]) => void;
     const held = new Promise<Game[]>(res => { release = res; });
-    const spy = jest.spyOn(StorageService, 'loadGames').mockImplementationOnce(() => held);
-    await advance(30_000);                                                  // flush parks on loadGames
+    const spy = jest.spyOn(StorageService, 'loadGamesForWrite').mockImplementationOnce(() => held);
+    await advance(30_000);                                                  // flush parks on loadGamesForWrite
 
     await SyncService.deleteGame(UID, 'game1');
     await settle();
@@ -1706,7 +1707,7 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
 
     let release!: (g: Game[]) => void;
     const held = new Promise<Game[]>(res => { release = res; });
-    const spy = jest.spyOn(StorageService, 'loadGames').mockImplementationOnce(() => held);
+    const spy = jest.spyOn(StorageService, 'loadGamesForWrite').mockImplementationOnce(() => held);
     await advance(30_000);
 
     await SyncService.deleteGame(UID, 'game1');
@@ -1730,7 +1731,7 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
 
     let release!: (g: Game[]) => void;
     const held = new Promise<Game[]>(res => { release = res; });
-    const spy = jest.spyOn(StorageService, 'loadGames').mockImplementationOnce(() => held);
+    const spy = jest.spyOn(StorageService, 'loadGamesForWrite').mockImplementationOnce(() => held);
     await advance(30_000);
 
     await SyncService.saveGame(UID, game);
@@ -1901,5 +1902,88 @@ describe('onRemoteSettled', () => {
     await SyncService.loadGames(null, () => {}, undefined, settled);
     await flush();
     expect(settled).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Ultra review 1.1: a failed games read used to look like an empty list, and every
+// read-modify-write then saved from it, erasing every other local game. Writers now
+// read through StorageService.loadGamesForWrite and fail instead; start-up still loads.
+// ---------------------------------------------------------------------------
+describe('a failed games read never overwrites storage (bug 1.1)', () => {
+  const GAMES_KEY = '@cashcage:games';
+  const getItem = AsyncStorage.getItem as jest.Mock;
+  let realGetItem: ((key: string) => Promise<string | null>) | undefined;
+
+  const seed = async () => {
+    const g1 = { ...makeGame([{ id: 'A', name: 'Alice' }]), id: 'g1' } as Game;
+    const g2 = { ...makeGame([{ id: 'B', name: 'Bob' }]), id: 'g2', status: 'completed' } as Game;
+    await StorageService.saveGames([g1, g2]);
+    return AsyncStorage.getItem(GAMES_KEY);
+  };
+  const failGamesReads = () => {
+    realGetItem = getItem.getMockImplementation();
+    getItem.mockImplementation((key: string) =>
+      key === GAMES_KEY ? Promise.reject(new Error('io')) : realGetItem!(key),
+    );
+  };
+  const restoreReads = () => {
+    if (realGetItem) getItem.mockImplementation(realGetItem);
+    realGetItem = undefined;
+  };
+  afterEach(restoreReads);
+
+  it('saveGame rejects and leaves the stored games untouched', async () => {
+    const before = await seed();
+    failGamesReads();
+    const g3 = { ...makeGame([{ id: 'C', name: 'Cat' }]), id: 'g3' } as Game;
+    await expect(SyncService.saveGame(null, g3)).rejects.toThrow('io');
+    restoreReads();
+    expect(await AsyncStorage.getItem(GAMES_KEY)).toBe(before);
+  });
+
+  it('deleteGame rejects and leaves the stored games untouched', async () => {
+    const before = await seed();
+    failGamesReads();
+    await expect(SyncService.deleteGame(null, 'g1')).rejects.toThrow('io');
+    restoreReads();
+    expect(await AsyncStorage.getItem(GAMES_KEY)).toBe(before);
+  });
+
+  it('stampCurrencyForChange rejects and leaves the stored games untouched', async () => {
+    const before = await seed();
+    failGamesReads();
+    await expect(SyncService.stampCurrencyForChange(null, 'USD', 'EUR')).rejects.toThrow('io');
+    restoreReads();
+    expect(await AsyncStorage.getItem(GAMES_KEY)).toBe(before);
+  });
+
+  it('start-up loads [] and writes nothing', async () => {
+    const before = await seed();
+    failGamesReads();
+    await expect(SyncService.loadGames(null)).resolves.toEqual([]);
+    restoreReads();
+    expect(await AsyncStorage.getItem(GAMES_KEY)).toBe(before);
+  });
+
+  it('the outbox flush and background merge keep the pending marker and the stored games', async () => {
+    await seed();
+    // An un-acked edit to g1, then process death: the durable marker survives.
+    (saveGameToFirestore as jest.Mock).mockReturnValue(new Promise<void>(() => {}));
+    const edited = { ...makeGame([{ id: 'A', name: 'Alice' }, { id: 'D', name: 'Dee' }]), id: 'g1' } as Game;
+    await SyncService.saveGame(UID, edited);
+    const before = await AsyncStorage.getItem(GAMES_KEY);
+    SyncService.clearPendingMutations();
+    (saveGameToFirestore as jest.Mock).mockResolvedValue(undefined);
+    (fetchGamesFromFirestore as jest.Mock).mockResolvedValue([]);
+
+    failGamesReads();
+    await SyncService.loadGames(UID);
+    await flush();
+    restoreReads();
+
+    const markers = JSON.parse((await AsyncStorage.getItem('@cashcage:pendingMutations')) as string);
+    expect(markers.saves).toContain('g1');
+    expect(await AsyncStorage.getItem(GAMES_KEY)).toBe(before);
   });
 });

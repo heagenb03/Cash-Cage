@@ -365,7 +365,7 @@ async function flushOutbox(uid: string): Promise<void> {
   // save) landing during loadGames bumps the generation, so the loop below skips that id:
   // the snapshot is stale for it, and the newer write owns its marker.
   const gens = new Map(saves.map(id => [id, currentGeneration(id)] as const));
-  const byId = new Map((await StorageService.loadGames()).map(g => [g.id, g]));
+  const byId = new Map((await StorageService.loadGamesForWrite()).map(g => [g.id, g]));
   for (const id of saves) {
     if (!(pendingSaves.has(id) && !pendingDeletes.has(id) && currentGeneration(id) === gens.get(id))) continue;
     const game = byId.get(id);
@@ -432,7 +432,7 @@ export class SyncService {
             // Re-check inside the lock: an account switch can land while this waits
             // behind another write, and a stale merge must not reach the next session.
             if (signal?.aborted) return null;
-            const currentLocal = (await StorageService.loadGames()).map(deserializeSyncedAt);
+            const currentLocal = (await StorageService.loadGamesForWrite()).map(deserializeSyncedAt);
             const merged = SyncService.mergeGames(currentLocal, remote);
             const next = applyPendingMutations(
               merged,
@@ -497,7 +497,7 @@ export class SyncService {
     // Read current local state, patch the target game, write back
     try {
       await withStorageLock(async () => {
-        const current = await StorageService.loadGames();
+        const current = await StorageService.loadGamesForWrite();
         const withDates = current.map(deserializeSyncedAt);
         const stored = withDates.find(g => g.id === game.id);
         // A caller's copy can predate a currency stamp that landed while this save waited
@@ -655,7 +655,7 @@ export class SyncService {
     let stamped: Game[];
     try {
       stamped = await withStorageLock(async () => {
-        const current = (await StorageService.loadGames()).map(deserializeSyncedAt);
+        const current = (await StorageService.loadGamesForWrite()).map(deserializeSyncedAt);
         const toStamp = pick(current).filter(g => !pendingDeletes.has(g.id));
         if (toStamp.length === 0) return [];
         if (uid) {
@@ -740,7 +740,7 @@ export class SyncService {
 
     try {
       await withStorageLock(async () => {
-        const current = await StorageService.loadGames();
+        const current = await StorageService.loadGamesForWrite();
         const updated = current.filter(g => g.id !== gameId);
         await StorageService.saveGames(updated);
         if (uid) await persistPending();
