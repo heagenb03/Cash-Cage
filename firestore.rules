@@ -11,13 +11,14 @@ service cloud.firestore {
       allow delete: if false;
 
       // SECURITY: create enforces tier: "free", blocks tierUpdatedAt, and caps trialEndsAt
-      // to at most 31 days from now (30-day trial + 1-day clock skew buffer).
+      // to at most 37 days from now (30-day trial + 7 days of device clock skew; a user who
+      // sets the clock ahead gains at most 7 trial days).
       allow create: if request.auth != null
                     && request.auth.uid == uid
                     && request.resource.data.tier == "free"
                     && !('tierUpdatedAt' in request.resource.data.keys())
                     && request.resource.data.trialEndsAt is timestamp
-                    && request.resource.data.trialEndsAt <= request.time + duration.value(31, 'd');
+                    && request.resource.data.trialEndsAt <= request.time + duration.value(37, 'd');
 
       // Clients cannot directly modify tier, tierUpdatedAt, or trialEndsAt (Cloud Function is the only writer).
       allow update: if request.auth != null

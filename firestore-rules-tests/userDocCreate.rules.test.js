@@ -1,7 +1,7 @@
 /**
  * Firestore rules tests for the /users/{uid} create rule: tier must be "free"
- * and trialEndsAt is capped at 31 days out (30-day trial + 1-day clock skew
- * buffer).
+ * and trialEndsAt is capped at 37 days out (30-day trial + 7 days of device
+ * clock skew; a 2.1.0 client on a clock more than a day fast was rejected at 31).
  *
  * Run with `npm test` in this directory (needs JDK 21+).
  */
@@ -58,8 +58,12 @@ describe('users/{uid} create', () => {
     await assertSucceeds(create(userDoc({ trialEndsAt: new Date(Date.now() + 7 * DAY) })));
   });
 
-  it('DENIES a trial longer than the 31-day cap', async () => {
-    await assertFails(create(userDoc({ trialEndsAt: new Date(Date.now() + 32 * DAY) })));
+  it('ALLOWS a 30-day trial written by a clock up to 6 days fast', async () => {
+    await assertSucceeds(create(userDoc({ trialEndsAt: new Date(Date.now() + 36 * DAY) })));
+  });
+
+  it('DENIES a trial longer than the 37-day cap', async () => {
+    await assertFails(create(userDoc({ trialEndsAt: new Date(Date.now() + 38 * DAY) })));
   });
 
   it('DENIES tier "pro"', async () => {
