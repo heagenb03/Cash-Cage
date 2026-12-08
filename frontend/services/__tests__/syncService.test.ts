@@ -1987,3 +1987,46 @@ describe('a failed games read never overwrites storage (bug 1.1)', () => {
     expect(await AsyncStorage.getItem(GAMES_KEY)).toBe(before);
   });
 });
+
+// Final review of the 1.1 fix: flushOutbox drains outboxIds BEFORE its games read. When
+// that read throws, the drained save ids must go back in the outbox with a retry
+// scheduled; otherwise the game keeps its marker (shielded from remote updates) but is
+// never pushed again this session.
+describe('a failed games read during an outbox flush keeps the retry (bug 1.1, final review)', () => {
+  const denied = () => Object.assign(new Error('denied'), { code: 'permission-denied' });
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await jest.advanceTimersByTimeAsync(0);
+  };
+  const advance = async (ms: number) => {
+    await jest.advanceTimersByTimeAsync(ms);
+    await settle();
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    SyncService.clearPendingMutations();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it('re-queues the save and pushes it on the next retry once the read recovers', async () => {
+    (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
+    const game = makeGame([{ id: 'A', name: 'Alice' }]);
+    await SyncService.saveGame(UID, game);
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+
+    // The 30 s retry's games read fails once.
+    jest.spyOn(StorageService, 'loadGamesForWrite').mockRejectedValueOnce(new Error('io'));
+    await advance(30_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+
+    // The read has recovered; the next backoff step (120 s) must send the game.
+    await advance(120_000);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(2);
+    expect((await StorageService.loadPendingMutations()).saves).toEqual([]);
+  });
+});

@@ -365,7 +365,18 @@ async function flushOutbox(uid: string): Promise<void> {
   // save) landing during loadGames bumps the generation, so the loop below skips that id:
   // the snapshot is stale for it, and the newer write owns its marker.
   const gens = new Map(saves.map(id => [id, currentGeneration(id)] as const));
-  const byId = new Map((await StorageService.loadGamesForWrite()).map(g => [g.id, g]));
+  let stored: Game[];
+  try {
+    stored = await StorageService.loadGamesForWrite();
+  } catch (err) {
+    // The ids were drained above. Put them back and schedule the next attempt, or the
+    // games keep their markers (shielded from remote updates) but are never pushed
+    // again this session.
+    for (const id of saves) outboxIds.add(id);
+    scheduleRetry(uid);
+    throw err;
+  }
+  const byId = new Map(stored.map(g => [g.id, g]));
   for (const id of saves) {
     if (!(pendingSaves.has(id) && !pendingDeletes.has(id) && currentGeneration(id) === gens.get(id))) continue;
     const game = byId.get(id);
