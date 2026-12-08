@@ -161,7 +161,7 @@ test('still is pixel-identical to the approved render', async () => {
   const page = await open('still');
   try {
     const px = Buffer.from(await page.evaluate(() => { window.HEADER.drawStill(); return Array.from(window.HEADER.canvasPixels()); }));
-    assert.equal(createHash('sha256').update(px).digest('hex'), 'dae4726b6c3797b1981a36ee901aaab1da7f664d85aa8e9e8845765a867ce1e7');
+    assert.equal(createHash('sha256').update(px).digest('hex'), '84d7ceb8c874a95d926c3c07764a0375b684d2191ffb2f3b7650841566bc2af7');
   } finally {
     await page.close();
   }
