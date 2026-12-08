@@ -157,13 +157,19 @@ test('edge-on chip does not jump when tilt changes sign', async () => {
   }
 });
 
+// Raw canvas bytes depend on Chrome's rasteriser (GPU vs software vs SwiftShader give different hashes),
+// so this pin runs in its own software-rendered browser. A GPU-dependent pin broke once already (bug-689).
 test('still is pixel-identical to the approved render', async () => {
-  const page = await open('still');
+  const swBrowser = await puppeteer.launch({ args: ['--force-device-scale-factor=1', '--disable-gpu'] });
   try {
+    const page = await swBrowser.newPage();
+    await page.setViewport({ width: 3840, height: 1646, deviceScaleFactor: 1 });
+    await page.goto(`${pathToFileURL(TEMPLATE).href}?mode=still`, { waitUntil: 'networkidle0' });
+    await page.evaluate(() => document.fonts.ready);
     const px = Buffer.from(await page.evaluate(() => { window.HEADER.drawStill(); return Array.from(window.HEADER.canvasPixels()); }));
-    assert.equal(createHash('sha256').update(px).digest('hex'), '84d7ceb8c874a95d926c3c07764a0375b684d2191ffb2f3b7650841566bc2af7');
+    assert.equal(createHash('sha256').update(px).digest('hex'), 'e6508819bc7e098fb2ebf7c7450193a0c26cb3d3c73ad019a3c75fcf445acd2e');
   } finally {
-    await page.close();
+    await swBrowser.close();
   }
 });
 
