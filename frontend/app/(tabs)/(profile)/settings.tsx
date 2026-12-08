@@ -718,7 +718,13 @@ export default function SettingsScreen() {
               activeOpacity={0.7}
             >
               <View style={styles.menuItemLeft}>
-                <Ionicons name="log-out-outline" size={24} color="#DE6170" />
+                {/* bug-690: log-out-outline's ink weight sits 1.25pt left of the icon column (measured on iPhone 16); optical nudge, layout unchanged */}
+                <Ionicons
+                  name="log-out-outline"
+                  size={24}
+                  color="#DE6170"
+                  style={{ transform: [{ translateX: 1.25 }] }}
+                />
                 <Text style={[styles.menuItemLabel, styles.menuItemLabelDanger]}>Sign Out</Text>
               </View>
               <Ionicons name="chevron-forward" size={20} color="#666" />
