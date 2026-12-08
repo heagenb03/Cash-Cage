@@ -3,6 +3,9 @@ import { Game } from '@/types/game';
 import { withLegacyPayment, withSynthesizedMethods } from '@/utils/paymentMethods';
 
 const GAMES_KEY = '@cashcage:games';
+// Unparseable games text is copied here before the list is treated as empty. Not cleared
+// by clearAll: it is the only copy of whatever the unreadable text held.
+const GAMES_BACKUP_KEY = '@cashcage:games.corrupt';
 const ACTIVE_GAME_ID_KEY = '@cashcage:activeGameId';
 // Durable record of games whose Firestore write/delete had not been acknowledged.
 // SyncService keeps this in step with its in-memory maps; see the comment on
@@ -38,34 +41,71 @@ export class StorageService {
     }
   }
 
+  /**
+   * Read the games for DISPLAY (app start-up). Never throws: a failed read shows an empty
+   * list for this launch and writes nothing.
+   *
+   * Anything that reads, changes and writes the list back must use loadGamesForWrite.
+   * Saving from a false [] erases every other stored game (ultra review 1.1).
+   */
   static async loadGames(): Promise<Game[]> {
     try {
-      const jsonValue = await AsyncStorage.getItem(GAMES_KEY);
-      if (!jsonValue) return [];
+      return await StorageService.loadGamesForWrite();
+    } catch (error) {
+      console.error('Error loading games:', error);
+      return [];
+    }
+  }
 
-      const games = JSON.parse(jsonValue);
+  /**
+   * Read the games for a read-modify-write. Throws when the stored text cannot be read,
+   * so the caller writes nothing. A game with a missing players/transactions list reads
+   * with an empty one, and a non-object entry is skipped, so one bad game cannot hide the
+   * others. Text that is not a JSON array is copied once to GAMES_BACKUP_KEY and reads as
+   * []; if that copy cannot be written, this throws rather than let a write replace text
+   * that was never backed up.
+   */
+  static async loadGamesForWrite(): Promise<Game[]> {
+    const jsonValue = await AsyncStorage.getItem(GAMES_KEY);
+    if (!jsonValue) return [];
 
-      // Deserialize Date objects (AsyncStorage stores JSON, dates become strings)
-      return games.map((game: any) => ({
+    let games: unknown;
+    try {
+      games = JSON.parse(jsonValue);
+    } catch {
+      games = undefined;
+    }
+    if (!Array.isArray(games)) {
+      await StorageService.backUpUnreadableGames(jsonValue);
+      return [];
+    }
+
+    // Deserialize Date objects (AsyncStorage stores JSON, dates become strings)
+    return games
+      .filter((game: any) => game !== null && typeof game === 'object')
+      .map((game: any) => ({
         ...game,
         date: new Date(game.date),
         createdAt: new Date(game.createdAt),
         // Spread, don't whitelist. A field-by-field rebuild silently drops any
         // Player field added later (preferredPayment, savedPlayerId), and the
         // stripped result gets written straight back to storage and Firestore.
-        players: game.players.map((p: any) => withSynthesizedMethods({
+        players: (Array.isArray(game.players) ? game.players : []).map((p: any) => withSynthesizedMethods({
           ...p,
           completedAt: p.completedAt ? new Date(p.completedAt) : undefined,
         })),
-        transactions: game.transactions.map((t: any) => ({
+        transactions: (Array.isArray(game.transactions) ? game.transactions : []).map((t: any) => ({
           ...t,
           timestamp: new Date(t.timestamp),
         })),
       }));
-    } catch (error) {
-      console.error('Error loading games:', error);
-      return [];
-    }
+  }
+
+  /** Keep the first unreadable copy only: a later one must not replace it. */
+  private static async backUpUnreadableGames(raw: string): Promise<void> {
+    const existing = await AsyncStorage.getItem(GAMES_BACKUP_KEY);
+    if (existing === null) await AsyncStorage.setItem(GAMES_BACKUP_KEY, raw);
+    console.error('Stored games are not a JSON array; copied to', GAMES_BACKUP_KEY);
   }
 
   static async saveActiveGameId(gameId: string | null): Promise<void> {

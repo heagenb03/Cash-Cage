@@ -272,3 +272,60 @@ describe('StorageService — a handle-less method survives the round trip (bug-4
     expect(raw[0].players[0].methods).toEqual({ cash: '', venmo: 'alice-h' });
   });
 });
+
+// ---------------------------------------------------------------------------
+// Ultra review 1.1: loadGames used to return [] on ANY failure, and every
+// read-modify-write caller then saved from that empty list, erasing every other
+// local game. Writers now read through loadGamesForWrite, which throws on a failed
+// read; both loaders repair a game with missing lists and back up unparseable text.
+// ---------------------------------------------------------------------------
+describe('StorageService game loaders — failed reads (bug 1.1)', () => {
+  const BACKUP_KEY = '@cashcage:games.corrupt';
+
+  it('loadGamesForWrite throws when the read fails', async () => {
+    (AsyncStorage.getItem as jest.Mock).mockRejectedValueOnce(new Error('io'));
+    await expect(StorageService.loadGamesForWrite()).rejects.toThrow('io');
+  });
+
+  it('loadGames returns [] when the read fails', async () => {
+    (AsyncStorage.getItem as jest.Mock).mockRejectedValueOnce(new Error('io'));
+    await expect(StorageService.loadGames()).resolves.toEqual([]);
+  });
+
+  it('one game missing players/transactions does not hide the others', async () => {
+    const good = makeGame({ id: 'good' });
+    const { players: _p, transactions: _t, ...bad } = makeGame({ id: 'bad' }) as any;
+    await AsyncStorage.setItem(GAMES_KEY, JSON.stringify([good, bad, null]));
+    const games = await StorageService.loadGamesForWrite();
+    expect(games.map(g => g.id)).toEqual(['good', 'bad']);
+    expect(games[1].players).toEqual([]);
+    expect(games[1].transactions).toEqual([]);
+  });
+
+  it('unparseable text is backed up once and reads as []', async () => {
+    await AsyncStorage.setItem(GAMES_KEY, '[{"id":"g1",');
+    await expect(StorageService.loadGamesForWrite()).resolves.toEqual([]);
+    expect(await AsyncStorage.getItem(BACKUP_KEY)).toBe('[{"id":"g1",');
+    await AsyncStorage.setItem(GAMES_KEY, 'second-bad');
+    await expect(StorageService.loadGamesForWrite()).resolves.toEqual([]);
+    expect(await AsyncStorage.getItem(BACKUP_KEY)).toBe('[{"id":"g1",');
+  });
+
+  it('a non-array top level is backed up and reads as []', async () => {
+    await AsyncStorage.setItem(GAMES_KEY, '{"id":"g1"}');
+    await expect(StorageService.loadGames()).resolves.toEqual([]);
+    expect(await AsyncStorage.getItem(BACKUP_KEY)).toBe('{"id":"g1"}');
+  });
+
+  it('loadGamesForWrite throws when the backup cannot be written', async () => {
+    await AsyncStorage.setItem(GAMES_KEY, 'not json');
+    (AsyncStorage.setItem as jest.Mock).mockRejectedValueOnce(new Error('full'));
+    await expect(StorageService.loadGamesForWrite()).rejects.toThrow('full');
+  });
+
+  it('loadGames returns [] when the backup cannot be written', async () => {
+    await AsyncStorage.setItem(GAMES_KEY, 'not json');
+    (AsyncStorage.setItem as jest.Mock).mockRejectedValueOnce(new Error('full'));
+    await expect(StorageService.loadGames()).resolves.toEqual([]);
+  });
+});
