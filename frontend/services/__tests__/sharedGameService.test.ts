@@ -376,6 +376,15 @@ describe('publishSharedGame', () => {
     expect(mockSetDoc).toHaveBeenCalledTimes(1);
     expect(mockSetDoc.mock.calls[0][0].id).toBe(existingId);
   });
+
+  // Ultra review 3.2 follow-up: a game read with empty lists from damaged storage must
+  // not REPLACE the live snapshot behind a link already in a group chat. Rejecting makes
+  // the summary share text only (GameSummaryContent's catch).
+  it('rejects a game marked listsRepaired and writes nothing', async () => {
+    const repaired: Game = { ...game, shareId: 'existingShareId000001', listsRepaired: true };
+    await expect(publishSharedGame({ ...params, game: repaired })).rejects.toThrow(/repaired/);
+    expect(mockSetDoc).not.toHaveBeenCalled();
+  });
 });
 
 describe('fetchSharedGame', () => {

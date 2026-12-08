@@ -829,6 +829,18 @@ export class SyncService {
       merged.set(game.id, game);
     }
 
+    // A repaired copy the server has no copy of has nothing to overwrite: clear the mark
+    // so it syncs again instead of staying on this device for good (ultra review 3.2).
+    // `remote` is the full server list (fetchGamesFromFirestore waits for a server
+    // snapshot).
+    const remoteIds = new Set(remote.map(g => g.id));
+    for (const game of local) {
+      if (game.listsRepaired && !remoteIds.has(game.id)) {
+        const { listsRepaired: _cleared, ...rest } = game;
+        merged.set(game.id, rest);
+      }
+    }
+
     for (const remoteGame of remote) {
       const localGame = merged.get(remoteGame.id);
       if (!localGame) {

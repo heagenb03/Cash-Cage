@@ -199,6 +199,13 @@ export async function publishSharedGame(params: {
 }): Promise<string> {
   const { uid, game, balances, settlements, totalPot, currency } = params;
 
+  // Lists read as [] from damaged storage: publishing would REPLACE the live snapshot
+  // behind a link already sent with an empty game. Reject, so the summary shares text
+  // only (ultra review 3.2 follow-up).
+  if (game.listsRepaired) {
+    throw new Error('publishSharedGame: game was repaired from damaged storage');
+  }
+
   const snapshot = buildSharedGameSnapshot({ game, balances, settlements, totalPot, currency });
 
   // Reuse the existing id when there is one, so the link already in a group chat

@@ -715,6 +715,21 @@ describe('unionRecoverablePlayerFields — recovering handles the old whitelist 
     expect(stored[0].listsRepaired).toBeUndefined();
   });
 
+  // With no remote copy there is nothing for the empty lists to overwrite, so the merge
+  // clears the mark and the game syncs again instead of staying device-only for good.
+  it('clears the repaired mark when the server has no copy of the game', async () => {
+    const repaired: Game = { ...makeGame([]), transactions: [], listsRepaired: true };
+    await StorageService.saveGames([repaired]);
+    (fetchGamesFromFirestore as jest.Mock).mockResolvedValue([]);
+
+    await SyncService.loadGames(UID, () => {});
+    await flush();
+
+    const stored = await StorageService.loadGames();
+    expect(stored).toHaveLength(1);
+    expect(stored[0].listsRepaired).toBeUndefined();
+  });
+
   it('never overwrites a live local map with a stale remote one', () => {
     const input = local([{ id: 'A', name: 'Alice', methods: { cash: '' }, defaultMethod: 'cash' }]);
     const result = unionRecoverablePlayerFields(
