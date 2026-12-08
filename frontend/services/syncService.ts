@@ -838,7 +838,9 @@ export class SyncService {
         // In both — keep the newer version
         const localTime = localGame.syncedAt ?? localGame.createdAt;
         const remoteTime = remoteGame.syncedAt ?? remoteGame.createdAt;
-        if (remoteTime > localTime) {
+        // A local copy repaired from damaged storage (lists read as []) is never the
+        // better copy: any remote one replaces it (ultra review 3.2).
+        if (localGame.listsRepaired || remoteTime > localTime) {
           merged.set(remoteGame.id, remoteGame);
         } else {
           // Local wins, but it may be a copy that the old loadGames whitelist

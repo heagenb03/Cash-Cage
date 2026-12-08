@@ -85,6 +85,11 @@ export class StorageService {
       .filter((game: any) => game !== null && typeof game === 'object')
       .map((game: any) => ({
         ...game,
+        // A repaired copy is marked so it is never pushed over the intact remote game
+        // (ultra review 3.2). Spread above keeps an existing mark through later loads.
+        ...(Array.isArray(game.players) && Array.isArray(game.transactions)
+          ? {}
+          : { listsRepaired: true as const }),
         date: new Date(game.date),
         createdAt: new Date(game.createdAt),
         // Spread, don't whitelist. A field-by-field rebuild silently drops any

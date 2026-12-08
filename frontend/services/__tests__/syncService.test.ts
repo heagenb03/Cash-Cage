@@ -689,6 +689,32 @@ describe('unionRecoverablePlayerFields — recovering handles the old whitelist 
     expect(stored[0].players[0].savedPlayerId).toBe('sp_alice');
   });
 
+  // Ultra review 3.2: a repaired local copy (lists read as []) ties remote on syncedAt;
+  // last-write-wins would keep the empty copy forever. Any remote copy replaces it.
+  it('a repaired local game loses to the remote copy even on a syncedAt tie', async () => {
+    const TIE = new Date('2026-07-02T00:00:00Z');
+    const repaired: Game = {
+      ...makeGame([]),
+      transactions: [],
+      listsRepaired: true,
+      syncedAt: TIE,
+    };
+    const remoteIntact: Game = {
+      ...makeGame([{ id: 'A', name: 'Alice' }]),
+      syncedAt: TIE,
+    };
+
+    await StorageService.saveGames([repaired]);
+    (fetchGamesFromFirestore as jest.Mock).mockResolvedValue([remoteIntact]);
+
+    await SyncService.loadGames(UID, () => {});
+    await flush();
+
+    const stored = await StorageService.loadGames();
+    expect(stored[0].players.map(p => p.name)).toEqual(['Alice']);
+    expect(stored[0].listsRepaired).toBeUndefined();
+  });
+
   it('never overwrites a live local map with a stale remote one', () => {
     const input = local([{ id: 'A', name: 'Alice', methods: { cash: '' }, defaultMethod: 'cash' }]);
     const result = unionRecoverablePlayerFields(

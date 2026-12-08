@@ -90,6 +90,12 @@ export interface Game {
    *  re-completion is then not a first completion for the reminder ask
    *  (bug-658). Absent on games never reopened. */
   reopened?: boolean;
+  /** Local-only. Set by StorageService when this game's stored players/transactions
+   *  were missing and read as []. Such a copy is never pushed to Firestore
+   *  (saveGameToFirestore skips it) and any remote copy replaces it in the merge, so
+   *  the empty lists cannot overwrite an intact remote game (ultra review 3.2). Never
+   *  written to Firestore; a remote copy does not carry it. */
+  listsRepaired?: true;
 
   /** The /sharedGames document this game was last published to, if any. Present
    *  so a re-share REFRESHES the link already sitting in a group chat instead of

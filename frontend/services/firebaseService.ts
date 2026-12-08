@@ -438,6 +438,13 @@ export async function markSampleOpened(uid: string): Promise<void> {
  * Adds syncedAt server timestamp for last-write-wins conflict resolution.
  */
 export async function saveGameToFirestore(uid: string, game: Game): Promise<void> {
+  // A copy whose stored lists were missing would replace the intact remote lists with
+  // []. Resolve without writing, so the caller releases its pending marker and nothing
+  // retries; the merge replaces the local copy with the remote one (ultra review 3.2).
+  if (game.listsRepaired) {
+    console.warn('saveGameToFirestore: skipped a game repaired from damaged storage');
+    return;
+  }
   const gameRef = doc(db, 'users', uid, 'games', game.id);
   // Exclude ephemeral cache fields that don't belong in remote storage
   const { cachedSettlements, transactionHash, syncedAt: _syncedAt, ...gameData } = game;

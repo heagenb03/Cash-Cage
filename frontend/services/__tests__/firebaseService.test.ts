@@ -317,6 +317,17 @@ describe('saveGameToFirestore — outbound legacy dual-write', () => {
     expect(payload.players[0].preferredPayment).toEqual({ method: 'venmo' });
     expect('handle' in payload.players[0].preferredPayment).toBe(false);
   });
+
+  // Ultra review 3.2: a game whose stored lists were missing is read with empty ones.
+  // Pushing it (outbox flush, currency stamp, edit) would replace the intact remote
+  // players/transactions with []. It resolves without writing, so the caller's pending
+  // marker is released and nothing retries.
+  it('never writes a game marked listsRepaired', async () => {
+    await expect(
+      saveGameToFirestore('uid1', { ...makeGame([]), listsRepaired: true }),
+    ).resolves.toBeUndefined();
+    expect(setDoc as jest.Mock).not.toHaveBeenCalled();
+  });
 });
 
 // onSnapshot test helper (bug-576): the fetches subscribe with

@@ -302,6 +302,21 @@ describe('StorageService game loaders — failed reads (bug 1.1)', () => {
     expect(games[1].transactions).toEqual([]);
   });
 
+  // Ultra review 3.2: the repaired copy must never be pushed over an intact remote one,
+  // so it is marked, and the mark survives being written back locally.
+  it('marks a repaired game listsRepaired, keeps the mark through a save, and leaves intact games unmarked', async () => {
+    const good = makeGame({ id: 'good' });
+    const { transactions: _t, ...bad } = makeGame({ id: 'bad' }) as any;
+    await AsyncStorage.setItem(GAMES_KEY, JSON.stringify([good, bad]));
+    const games = await StorageService.loadGamesForWrite();
+    expect(games[0].listsRepaired).toBeUndefined();
+    expect(games[1].listsRepaired).toBe(true);
+    await StorageService.saveGames(games);
+    const again = await StorageService.loadGamesForWrite();
+    expect(again[0].listsRepaired).toBeUndefined();
+    expect(again[1].listsRepaired).toBe(true);
+  });
+
   it('unparseable text is backed up once and reads as []', async () => {
     await AsyncStorage.setItem(GAMES_KEY, '[{"id":"g1",');
     await expect(StorageService.loadGamesForWrite()).resolves.toEqual([]);
