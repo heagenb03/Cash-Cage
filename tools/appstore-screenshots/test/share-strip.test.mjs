@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer';
 import { STRIP_SHOTS, STRIP_SIZE, renderStrip } from '../share-strip.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.join(here, 'out', 'share-strip');
+// Own temp dir: render.test.mjs runs in parallel and deletes test/out/.
+const OUT = await mkdtemp(path.join(os.tmpdir(), 'share-strip-'));
 
 // RIFF....WEBP, then one chunk: 'VP8 ' (lossy), 'VP8L' (lossless) or 'VP8X' (extended).
 function webpSize(buf) {
@@ -30,7 +30,6 @@ function webpSize(buf) {
 let written = [];
 
 test('renders four strip images at 400x616', async () => {
-  await rm(OUT, { recursive: true, force: true });
   const browser = await puppeteer.launch();
   try {
     written = await renderStrip(browser, OUT);
@@ -43,6 +42,8 @@ test('renders four strip images at 400x616', async () => {
     assert.deepEqual(webpSize(await readFile(p)), { width: 400, height: 616 }, p);
   }
 });
+
+test.after(() => rm(OUT, { recursive: true, force: true }));
 
 test('each strip image is under 60 KB', async () => {
   assert.equal(written.length, 4, 'render test must run first');
