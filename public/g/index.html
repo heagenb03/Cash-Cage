@@ -27,64 +27,78 @@
     * { box-sizing: border-box; }
     body {
       margin: 0; min-height: 100vh;
+      /* Centred vertically: the full page is taller than a phone screen so
+         it starts at the top, and the short expired page sits mid-screen. */
       display: flex; align-items: center; justify-content: center;
-      padding: 24px;
-      background: #0A0A0A; color: #FFFFFF;
+      padding: 24px 24px 32px;
+      background: #0A0A0A; color: #EBEBEB;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       text-align: center;
     }
     .card { max-width: 380px; width: 100%; }
-    /* The icon file's own corners sample #0A0A0A -- byte-identical to this
-       page's background -- so the tile has no visible fill of its own and the
-       1px hairline is what defines its shape. Do NOT "restore" a drop shadow
-       here: black on #0A0A0A renders nothing. Flat is also what it is quoting,
-       since iOS Home Screen icons carry no shadow.
-       Served from /icon.png, which MUST stay absolute: firebase.json rewrites
-       /g/** to /g/index.html, so a relative src resolves to /g/icon.png and
-       comes back as this HTML document instead of a PNG. */
-    .hero {
-      display: block; width: 88px; height: 88px;
-      margin: 0 auto 28px;
-      border-radius: 22%;
-      border: 1px solid #2A2A2A;
+    /* Every asset URL on this page MUST stay absolute (/img/share/...):
+       firebase.json rewrites /g/** to /g/index.html, so a relative src under
+       /g/<id> comes back as this HTML document instead of an image.
+       Images come from tools/appstore-screenshots/share-strip.mjs (strip)
+       and Apple's marketing tools (badge, used unaltered). */
+    .strip {
+      display: flex; gap: 10px;
+      overflow-x: auto; scroll-snap-type: x mandatory;
+      -webkit-overflow-scrolling: touch; scrollbar-width: none;
+      margin: 0 -24px 12px; padding: 0 24px 4px;
+      scroll-padding: 0 24px;
     }
-    h1 { font-size: 24px; line-height: 1.25; margin: 0 0 12px; font-weight: 700; }
-    p { font-size: 15px; line-height: 1.5; margin: 0 0 28px; color: #A0A0A0; }
-    .cta {
-      display: block; padding: 16px 24px; border-radius: 12px;
-      background: #B072BB; color: #0A0A0A;
-      font-size: 16px; font-weight: 700; text-decoration: none;
+    .strip::-webkit-scrollbar { display: none; }
+    .strip img {
+      flex: 0 0 200px; width: 200px; height: 308px;
+      border-radius: 14px; scroll-snap-align: start;
+      background: #1A1A1A;
     }
-    /* Not a button: nothing to tap, so it must not look tappable. */
+    .dots { display: flex; gap: 6px; justify-content: center; margin: 0 0 18px; }
+    .dots span { width: 6px; height: 6px; border-radius: 50%; background: #3A3A3A; }
+    .dots span.on { background: #B072BB; }
+    h1 { font-size: 22px; line-height: 1.25; margin: 0 0 8px; font-weight: 700; color: #EBEBEB; }
+    p { font-size: 15px; line-height: 1.45; margin: 0 0 18px; color: #A0A0A0; }
+    /* Apple's badge, unaltered. 48px tall (Apple's floor is 40px). Apple's
+       clear space is 1/4 of the badge height (12px): the line above keeps
+       18px and the note below 14px. */
+    .badge { display: inline-block; line-height: 0; }
+    .badge img { height: 48px; width: auto; }
+    /* Android only: a notice in the badge's place. Not a button: nothing to
+       tap, so it must not look tappable. */
     .cta--off {
+      display: block; padding: 16px 24px; border-radius: 12px;
+      font-size: 16px; text-decoration: none;
       background: transparent; border: 1px solid #2A2A2A;
       /* #8A8A8A on #0A0A0A is 5.73:1 -- clears WCAG AA (4.5:1) for 16px text,
          and this badge is the one line that tells an Android recipient why
          nothing is happening. */
       color: #8A8A8A; font-weight: 600; cursor: default;
     }
-    /* Tappable, unlike .cta--off: the App Store link still works on the
-       expired branch. Demoted because the message is the point there, not the
-       button. #B072BB on #0A0A0A measures 5.63:1 -- clears WCAG AA (4.5:1)
-       for 16px text. */
-    .cta--secondary {
-      background: transparent; border: 1px solid #B072BB;
-      color: #B072BB; font-weight: 600;
-    }
     /* Same #8A8A8A as .cta--off above, same reason: the plain #6A6A6A this
        replaced was 3.66:1 on #0A0A0A, below the WCAG AA 4.5:1 floor for
        13px text -- and this line sits on the primary iOS path, seen by
        every recipient without the app installed. */
-    .note { margin: 20px 0 0; font-size: 13px; color: #8A8A8A; }
+    .note { margin: 14px 0 0; font-size: 13px; color: #8A8A8A; }
+    .host { margin-top: 24px; padding-top: 18px; border-top: 1px solid #1F1F1F; }
+    .host b { display: block; font-size: 15px; color: #EBEBEB; margin-bottom: 4px; }
+    .host span { font-size: 14px; color: #8A8A8A; }
   </style>
 </head>
 <body>
   <div class="card">
-    <img class="hero" src="/icon.png" alt="Cash Cage" width="88" height="88" decoding="async" />
-    <h1 id="headline">Someone shared a Cash Cage game with you</h1>
-    <p id="lede">Get the app below to see who owes what and pay them in a tap.</p>
-    <a class="cta" id="cta" href="https://apps.apple.com/app/id6759301097">Download on the App Store</a>
+    <div class="strip" id="strip">
+      <img src="/img/share/share-pay.webp" alt="Share &amp; Pay: tap the link, pay in one tap" width="200" height="308" decoding="async" />
+      <img src="/img/share/who-pays.webp" alt="Settle up: who pays who and how" width="200" height="308" decoding="async" loading="lazy" />
+      <img src="/img/share/stats.webp" alt="Poker Stats: know your table game after game" width="200" height="308" decoding="async" loading="lazy" />
+      <img src="/img/share/settle-modes.webp" alt="Two Ways to Settle: direct or banker, your call" width="200" height="308" decoding="async" loading="lazy" />
+    </div>
+    <div class="dots" id="dots" aria-hidden="true"><span class="on"></span><span></span><span></span><span></span></div>
+    <h1 id="headline">Someone shared a poker game with you</h1>
+    <p id="lede">Get the free app to open it.</p>
+    <a class="badge" id="cta" href="https://apps.apple.com/app/id6759301097"><img src="/img/share/app-store-badge.svg" alt="Download on the App Store" height="48" /></a>
     <p class="note" id="note">Already have it? Tap or hold down the original link again.</p>
+    <div class="host" id="host"><b>Hosting next time?</b><span>Free to use, and new accounts get 30 days of Pro.</span></div>
   </div>
 
   <script>
@@ -96,6 +110,19 @@
 
       var isAndroid = /android/i.test(navigator.userAgent);
       var cta = document.getElementById('cta');
+
+      // Page dots follow the screenshot strip. Set up before the branches
+      // below: Android keeps the strip, the expired branch removes both.
+      var strip = document.getElementById('strip');
+      var dots = document.getElementById('dots');
+      strip.addEventListener('scroll', function () {
+        var item = strip.firstElementChild;
+        var step = item.getBoundingClientRect().width + 10; // + .strip gap
+        var active = Math.round(strip.scrollLeft / step);
+        for (var i = 0; i < dots.children.length; i++) {
+          dots.children[i].className = i === active ? 'on' : '';
+        }
+      }, { passive: true });
 
       // Android is a terminal state, not a store handoff. Cash Cage has no Play
       // listing -- play.google.com/store/apps/details?id=com.heagenb03.CashCage
@@ -138,10 +165,15 @@
         document.getElementById('headline').textContent = 'This shared game link has expired';
         document.getElementById('lede').textContent =
           'Links last 30 days. Ask whoever sent it to share the game again.';
-        // Kept, unlike the Android branch above: this destination is live and
-        // installing is still the right next step. Demoted so it doesn't read
-        // as "tap here to see the game", which it no longer does.
-        cta.className = 'cta cta--secondary';
+        // Message first, no pitch (spec 2026-12-07): only people without the
+        // app reach this page, and what they need is a fresh link -- which
+        // lands them on the full pitch anyway. The badge is kept, unlike the
+        // Android branch above: this destination is live and installing is
+        // still a useful next step. It is Apple's artwork, so it is not
+        // restyled (Apple forbids altering the badge).
+        strip.remove();
+        dots.remove();
+        document.getElementById('host').remove();
         // Returning here also skips the click handler below, so no CC- token
         // is written: a handoff token for a document the app will refuse is
         // noise, and Android 12+ pops a visible paste toast for it.
