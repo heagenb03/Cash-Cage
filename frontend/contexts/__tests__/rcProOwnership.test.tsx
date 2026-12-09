@@ -217,6 +217,28 @@ describe('AuthContext RevenueCat timeout', () => {
     expect(seen!.isPro).toBe(true);
   });
 
+  it('a stale sign-in answer arriving after a newer refresh does not overwrite it', async () => {
+    await mount();
+    const signIn = deferred<boolean>();
+    mockGetIsPro.mockReturnValueOnce(signIn.promise);
+    mockGetAppUserId.mockResolvedValue('A');
+    await act(async () => {
+      void mockAuthCb!(user('A'));
+    });
+    await pastTimeout();
+    // The user buys Pro; the paywall's refresh answers Pro.
+    mockGetIsPro.mockResolvedValueOnce(true);
+    await act(async () => {
+      await seen!.refreshEntitlements();
+    });
+    expect(seen!.isPro).toBe(true);
+    // The original sign-in call finally answers with its pre-purchase snapshot.
+    await act(async () => {
+      signIn.resolve(false);
+    });
+    expect(seen!.isPro).toBe(true);
+  });
+
   it("A's timeout does not overwrite B's answer", async () => {
     await mount();
     mockGetIsPro.mockReturnValueOnce(new Promise(() => {}));

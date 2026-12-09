@@ -199,7 +199,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // tierKnown can never wedge false for a signed-in account. A RevenueCat call that has not
   // settled after RC_TIER_TIMEOUT_MS counts as "not Pro from RC" (and lets sign-in finish);
   // the real answer replaces it when it arrives. `prepare` (the SDK logIn) is timed too.
+  // Only the most recently started fetch may commit: an older call that answers late (a
+  // sign-in call left pending by the timeout) must not overwrite a newer refresh's answer.
+  const rcFetchGenRef = useRef(0);
   const fetchRcEntitlements = (uid: string, prepare?: () => Promise<void>): Promise<void> => {
+    const gen = ++rcFetchGenRef.current;
+    const isLatest = () => rcFetchGenRef.current === gen;
     const work = (async (): Promise<RcPro> => {
       let answer: RcPro = { uid, isPro: false };
       try {
@@ -219,14 +224,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return new Promise<void>(resolve => {
       const timer = setTimeout(() => {
         console.warn('AuthContext: RevenueCat did not answer in time; treating as not Pro for now');
-        if (auth.currentUser?.uid === uid) {
+        if (isLatest() && auth.currentUser?.uid === uid) {
           setRcPro(prev => (prev?.uid === uid ? prev : { uid, isPro: false }));
         }
         resolve();
       }, RC_TIER_TIMEOUT_MS);
       void work.then(answer => {
         clearTimeout(timer);
-        if (auth.currentUser?.uid === uid) setRcPro(answer);
+        if (isLatest() && auth.currentUser?.uid === uid) setRcPro(answer);
         resolve();
       });
     });
