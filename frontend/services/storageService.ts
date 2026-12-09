@@ -11,6 +11,13 @@ const GAMES_KEY = '@cashcage:games';
 // (ACCOUNT_KEY_BASES).
 export const GAMES_BACKUP_KEY_BASE = '@cashcage:games.corrupt';
 export const GAMES_BACKUP_LIMIT = 3;
+
+/** One stored copy of unreadable games text. */
+type BackupEntry = { at: number; raw: string };
+
+function isBackupEntry(e: unknown): e is BackupEntry {
+  return e !== null && typeof e === 'object' && typeof (e as { raw?: unknown }).raw === 'string';
+}
 // Total `raw.length` across all entries. The backup is ONE AsyncStorage value, and Android's
 // async-storage reads a row only up to ~2 MB (DB limit 6 MB), so three copies of a large
 // history could make it unwritable and, because loadGamesForWrite throws when the backup
@@ -126,7 +133,7 @@ export class StorageService {
   private static async backUpUnreadableGames(raw: string, uid?: string): Promise<void> {
     const key = uid ? prefKeyFor(GAMES_BACKUP_KEY_BASE, uid) : GAMES_BACKUP_KEY_BASE;
     const existing = await AsyncStorage.getItem(key);
-    let entries: { at: number; raw: string }[] = [];
+    let entries: BackupEntry[] = [];
     if (existing !== null) {
       let parsed: unknown;
       try {
@@ -134,12 +141,8 @@ export class StorageService {
       } catch {
         parsed = undefined;
       }
-      const isEntries =
-        Array.isArray(parsed) &&
-        parsed.every(
-          (e) => e !== null && typeof e === 'object' && typeof (e as any).raw === 'string',
-        );
-      entries = isEntries ? (parsed as { at: number; raw: string }[]) : [{ at: 0, raw: existing }];
+      const isEntries = Array.isArray(parsed) && parsed.every(isBackupEntry);
+      entries = isEntries ? (parsed as BackupEntry[]) : [{ at: 0, raw: existing }];
     }
     if (!entries.some((e) => e.raw === raw)) {
       entries = [...entries, { at: Date.now(), raw }].slice(-GAMES_BACKUP_LIMIT);

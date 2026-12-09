@@ -49,6 +49,9 @@ export async function purgeAccountLocalData(uid: string): Promise<void> {
   const keys = ACCOUNT_KEY_BASES.filter((base) => !SAVED_PLAYERS_BASES.has(base)).map((base) =>
     prefKeyFor(base, uid),
   );
+  // The unscoped games backup is written by a signed-out read; it holds the device's
+  // games text, so an account delete removes it too.
+  keys.push(GAMES_BACKUP_KEY_BASE);
   for (const key of keys) {
     try {
       await AsyncStorage.removeItem(key);

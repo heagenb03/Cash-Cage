@@ -102,6 +102,12 @@ describe('purgeAccountLocalData', () => {
     expect(await AsyncStorage.getItem('@cashcage:games.corrupt:u2')).toBe('[]');
   });
 
+  it('purgeAccountLocalData removes the unscoped (signed-out) games backup', async () => {
+    await AsyncStorage.setItem('@cashcage:games.corrupt', '[]');
+    await purgeAccountLocalData('u1');
+    expect(await AsyncStorage.getItem('@cashcage:games.corrupt')).toBeNull();
+  });
+
   it('purgeAccountLocalData removes unsent-pref markers', async () => {
     await AsyncStorage.setItem('cc.currency.unsent:u1', 'EUR');
     await AsyncStorage.setItem('cc.defaultBuyIn.unsent:u1', '20');
