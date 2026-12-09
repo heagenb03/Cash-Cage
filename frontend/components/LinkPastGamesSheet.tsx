@@ -13,8 +13,7 @@ import { Text, View } from '@/components/Themed';
 import ModalButton from '@/components/ModalButton';
 import { CONTENT_MAX_WIDTH, contentWidth } from '@/constants/Layout';
 import Colors from '@/constants/Colors';
-import { CurrencyCode, SUPPORTED_CURRENCIES } from '@/constants/Currencies';
-import { createCurrencyFormatters } from '@/utils/currencyFormat';
+import { formattersFor, gameCurrencyCode } from '@/utils/gameCurrency';
 import { formatShortDate, netBalanceDisplay } from '@/utils/formatUtils';
 import { linkButtonLabel, olderGamesLabel } from '@/utils/linkFlow';
 import {
@@ -119,19 +118,11 @@ export default function LinkPastGamesSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
-  const formatters = useMemo(() => {
-    const cache = new Map<string, (n: number) => string>();
-    const known = (c: string): CodeOrNull => (c in SUPPORTED_CURRENCIES ? (c as CurrencyCode) : null);
-    return (code: string | undefined): ((n: number) => string) => {
-      const use = (code && known(code)) || known(accountCurrency) || 'USD';
-      let f = cache.get(use);
-      if (!f) {
-        f = createCurrencyFormatters(use).formatAmount;
-        cache.set(use, f);
-      }
-      return f;
-    };
-  }, [accountCurrency]);
+  const formatters = useMemo(
+    () => (code: string | undefined): ((n: number) => string) =>
+      formattersFor(gameCurrencyCode({ currency: code }, accountCurrency)).formatAmount,
+    [accountCurrency],
+  );
 
   const allEntries = useMemo(() => groups.flatMap((g) => g.entries), [groups]);
   const tickedRefs = allEntries.filter((e) => ticked.has(refKey(e.ref))).map((e) => e.ref);
@@ -275,8 +266,6 @@ export default function LinkPastGamesSheet({
     </Modal>
   );
 }
-
-type CodeOrNull = CurrencyCode | null;
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },

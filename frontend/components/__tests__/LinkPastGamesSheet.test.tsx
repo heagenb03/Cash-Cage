@@ -236,6 +236,16 @@ describe('LinkPastGamesSheet', () => {
     expect(texts(t2.toJSON()).some((s) => s.includes('£'))).toBe(true);
   });
 
+  it('renders an entry whose game currency is "constructor"', () => {
+    const g = group('mike', 'Mike', [entry('g1', 'Corrupt Night', 20, { currency: 'constructor' })]);
+    let t!: ReactTestRenderer;
+    expect(() => {
+      t = render({ groups: [g], accountCurrency: 'USD' });
+    }).not.toThrow();
+    expand(t, 'mike');
+    expect(texts(t.toJSON()).some((s) => s.includes('$20.00'))).toBe(true);
+  });
+
   it('empty groups show the empty state and no confirm button', () => {
     const t = render({ groups: [] });
     expect(texts(t.toJSON())).toContain('No unlinked past games.');
