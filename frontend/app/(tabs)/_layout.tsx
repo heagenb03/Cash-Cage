@@ -14,6 +14,7 @@ import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useDelayedOffline, useOutageId } from '@/hooks/useDelayedOffline';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { HelpProvider, useHelp } from '@/contexts/HelpContext';
+import { showsHeaderHelp } from '@/utils/headerButtons';
 
 // Offline strip — neutral, palette-derived (see constants/Colors.ts) + one soft brand accent
 const OFFLINE_BG = '#1A1A1A';                     // Colors.dark.card
@@ -200,7 +201,7 @@ function DynamicCashCageHeader() {
           justifyContent: 'center',
           paddingRight: 16,
         }}>
-          {isGameScreen && (
+          {showsHeaderHelp(pathname) && (
             <TouchableOpacity
               onPress={requestHelp}
               style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
