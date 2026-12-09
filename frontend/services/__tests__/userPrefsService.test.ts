@@ -276,8 +276,16 @@ describe('sendPref / unsent markers', () => {
 
   it('writes the marker before sending', async () => {
     const d = deferred();
-    const send = jest.fn(() => d.promise);
+    let markerAtSend: string | null | undefined;
+    const send = jest.fn(async () => {
+      markerAtSend = await AsyncStorage.getItem(markerKey('u_w'));
+      return d.promise;
+    });
     await sendPref('u_w', BASE, FIELD, 'EUR', 'EUR', send);
+    await flush();
+    expect(send).toHaveBeenCalledTimes(1);
+    // The marker must already be stored at the moment send runs, not just afterwards.
+    expect(markerAtSend).toBe('EUR');
     expect(await AsyncStorage.getItem(markerKey('u_w'))).toBe('EUR');
     expect(await readUnsentPref(BASE, 'u_w')).toBe('EUR');
     d.resolve();
@@ -301,13 +309,16 @@ describe('sendPref / unsent markers', () => {
   it('never throws when AsyncStorage itself rejects', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const orig = (AsyncStorage.setItem as jest.Mock).getMockImplementation();
-    (AsyncStorage.setItem as jest.Mock).mockImplementationOnce(() => Promise.reject(new Error('disk')));
-    await expect(
-      sendPref('u_s', BASE, FIELD, 'EUR', 'EUR', jest.fn(() => Promise.resolve()))
-    ).resolves.toBeUndefined();
-    expect(warn).toHaveBeenCalled();
-    warn.mockRestore();
-    if (orig) (AsyncStorage.setItem as jest.Mock).mockImplementation(orig);
+    try {
+      (AsyncStorage.setItem as jest.Mock).mockImplementationOnce(() => Promise.reject(new Error('disk')));
+      await expect(
+        sendPref('u_s', BASE, FIELD, 'EUR', 'EUR', jest.fn(() => Promise.resolve()))
+      ).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      if (orig) (AsyncStorage.setItem as jest.Mock).mockImplementation(orig);
+    }
   });
 
   it('ack of an older value keeps the newer marker', async () => {

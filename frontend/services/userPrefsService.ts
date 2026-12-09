@@ -131,7 +131,7 @@ function defaultSend(uid: string, patch: Record<string, unknown>): Promise<void>
   // Lazy so importing this module (accountKeys, tests) does not initialise Firebase.
   /* eslint-disable @typescript-eslint/no-require-imports */
   const { doc, updateDoc } = require('firebase/firestore');
-  const { db } = require('@/services/firebaseService');
+  const { db } = require('./firebaseService');
   /* eslint-enable @typescript-eslint/no-require-imports */
   return updateDoc(doc(db, 'users', uid), patch);
 }
