@@ -256,3 +256,46 @@ describe('AuthContext RevenueCat timeout', () => {
     expect(seen!.isPro).toBe(true);
   });
 });
+
+describe('refreshEntitlements after a purchase (2.3)', () => {
+  async function signedInFree() {
+    await mount();
+    mockGetIsPro.mockResolvedValueOnce(false);
+    mockGetAppUserId.mockResolvedValue('A');
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    expect(seen!.isPro).toBe(false);
+  }
+
+  it('refreshEntitlements(true) shows Pro before RevenueCat answers', async () => {
+    await signedInFree();
+    mockGetIsPro.mockReturnValueOnce(new Promise<boolean>(() => {}));
+    await act(async () => {
+      void seen!.refreshEntitlements(true);
+    });
+    expect(seen!.isPro).toBe(true);
+  });
+
+  it('a late not-Pro answer after a purchase does not remove Pro', async () => {
+    await signedInFree();
+    const rc = deferred<boolean>();
+    mockGetIsPro.mockReturnValueOnce(rc.promise);
+    await act(async () => {
+      void seen!.refreshEntitlements(true);
+    });
+    await act(async () => {
+      rc.resolve(false);
+    });
+    expect(seen!.isPro).toBe(true);
+  });
+
+  it('refreshEntitlements() with no purchase answer still takes RevenueCat at its word', async () => {
+    await signedInFree();
+    mockGetIsPro.mockResolvedValueOnce(false);
+    await act(async () => {
+      await seen!.refreshEntitlements();
+    });
+    expect(seen!.isPro).toBe(false);
+  });
+});

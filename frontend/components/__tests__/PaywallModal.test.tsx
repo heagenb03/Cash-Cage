@@ -20,13 +20,15 @@ jest.mock('@/services/revenueCatService', () => ({
   getOfferings: jest.fn(() => new Promise(() => {})),
   purchasePackage: jest.fn(() => Promise.resolve(null)),
   restorePurchases: jest.fn(),
+  PRO_ENTITLEMENT_ID: 'pro',
 }));
 import { getOfferings, purchasePackage, restorePurchases } from '@/services/revenueCatService';
 import { setProSince, setProTrigger } from '@/services/firebaseService';
+const mockRefreshEntitlements = jest.fn((_knownPro?: boolean) => Promise.resolve());
 jest.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     user: { uid: 'u1' },
-    refreshEntitlements: jest.fn(),
+    refreshEntitlements: mockRefreshEntitlements,
     lapsed: false,
     trialExpired: true,
   }),
@@ -159,6 +161,37 @@ describe('proTrigger write', () => {
     expect(purchasePackage).toHaveBeenCalledTimes(2);
     expect(setProTrigger).not.toHaveBeenCalled();
     expect(setProSince).not.toHaveBeenCalled();
+  });
+});
+
+describe('Pro shows before the paywall closes (2.3)', () => {
+  it('passes knownPro true when the purchase reports Pro', async () => {
+    (purchasePackage as jest.Mock).mockResolvedValueOnce({ entitlements: { active: { pro: {} } } });
+    const r = await openReady();
+    await act(async () => {
+      press(r, 'get-pro').props.onPress();
+    });
+    expect(mockRefreshEntitlements).toHaveBeenCalledWith(true);
+  });
+
+  it('passes knownPro false when the purchase info has no active Pro', async () => {
+    (purchasePackage as jest.Mock).mockResolvedValueOnce({ entitlements: { active: {} } });
+    const r = await openReady();
+    await act(async () => {
+      press(r, 'get-pro').props.onPress();
+    });
+    expect(mockRefreshEntitlements).toHaveBeenCalledWith(false);
+  });
+
+  it('passes knownPro true when a restore finds Pro', async () => {
+    (restorePurchases as jest.Mock).mockResolvedValueOnce({ entitlements: { active: { pro: {} } } });
+    const r = await openReady();
+    await act(async () => {
+      r.root
+        .findAll((n: any) => n.props.accessibilityLabel === 'Restore purchases' && typeof n.props.onPress === 'function')[0]
+        .props.onPress();
+    });
+    expect(mockRefreshEntitlements).toHaveBeenCalledWith(true);
   });
 });
 

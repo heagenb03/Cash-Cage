@@ -120,8 +120,12 @@ interface AuthContextType {
    * not lock a feature on it.
    */
   tierKnown: boolean;
-  /** Re-fetch RevenueCat entitlements (e.g., after a purchase or restore) */
-  refreshEntitlements: () => Promise<void>;
+  /**
+   * Re-fetch RevenueCat entitlements (e.g., after a purchase or restore). Pass
+   * `knownPro` true when the purchase or restore result already shows Pro: Pro then
+   * shows at once, and a slow or stale "not Pro" from this refresh cannot remove it.
+   */
+  refreshEntitlements: (knownPro?: boolean) => Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +206,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Only the most recently started fetch may commit: an older call that answers late (a
   // sign-in call left pending by the timeout) must not overwrite a newer refresh's answer.
   const rcFetchGenRef = useRef(0);
-  const fetchRcEntitlements = (uid: string, prepare?: () => Promise<void>): Promise<void> => {
+  // `proFloor` is a Pro answer already known for this uid (a purchase result): the
+  // fetch can confirm it but never commit "not Pro" over it.
+  const fetchRcEntitlements = (
+    uid: string,
+    prepare?: () => Promise<void>,
+    proFloor = false,
+  ): Promise<void> => {
     const gen = ++rcFetchGenRef.current;
     const isLatest = () => rcFetchGenRef.current === gen;
     const work = (async (): Promise<RcPro> => {
@@ -225,13 +235,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const timer = setTimeout(() => {
         console.warn('AuthContext: RevenueCat did not answer in time; treating as not Pro for now');
         if (isLatest() && auth.currentUser?.uid === uid) {
-          setRcPro(prev => (prev?.uid === uid ? prev : { uid, isPro: false }));
+          setRcPro(prev => (prev?.uid === uid ? prev : { uid, isPro: proFloor }));
         }
         resolve();
       }, RC_TIER_TIMEOUT_MS);
       void work.then(answer => {
         clearTimeout(timer);
-        if (isLatest() && auth.currentUser?.uid === uid) setRcPro(answer);
+        if (isLatest() && auth.currentUser?.uid === uid) {
+          setRcPro({ uid, isPro: answer.isPro || proFloor });
+        }
         resolve();
       });
     });
@@ -426,8 +438,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline, unresolvedDeletionUid]);
 
-  const refreshEntitlements = async (): Promise<void> => {
-    if (user) await fetchRcEntitlements(user.uid);
+  const refreshEntitlements = async (knownPro = false): Promise<void> => {
+    if (user && knownPro) setRcPro({ uid: user.uid, isPro: true });
+    if (user) await fetchRcEntitlements(user.uid, undefined, knownPro);
     // Also refresh the Firestore doc in case the webhook has already updated the tier
     if (user) {
       await fetchUserDoc(user.uid);

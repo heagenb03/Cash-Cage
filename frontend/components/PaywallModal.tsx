@@ -15,6 +15,7 @@ import {
   getOfferings,
   purchasePackage,
   restorePurchases,
+  PRO_ENTITLEMENT_ID,
 } from '@/services/revenueCatService';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGame } from '@/contexts/GameContext';
@@ -170,7 +171,7 @@ export default function PaywallModal({ visible, onClose, trigger }: PaywallModal
           setProSince(user.uid).catch(err => console.warn('setProSince failed:', err));
           setProTrigger(user.uid, proTriggerId(trigger));
         }
-        await refreshEntitlements();
+        await refreshEntitlements(customerInfo.entitlements?.active?.[PRO_ENTITLEMENT_ID] !== undefined);
         onClose();
       }
       // null = user cancelled — stay on paywall
@@ -186,11 +187,11 @@ export default function PaywallModal({ visible, onClose, trigger }: PaywallModal
     setError('');
     try {
       const customerInfo = await restorePurchases();
-      if (customerInfo?.entitlements?.active?.['pro']) {
+      if (customerInfo?.entitlements?.active?.[PRO_ENTITLEMENT_ID]) {
         if (user?.uid) {
           setProSince(user.uid).catch(err => console.warn('setProSince failed:', err));
         }
-        await refreshEntitlements();
+        await refreshEntitlements(true);
         onClose();
       } else {
         setError('No active Pro subscription found to restore.');
