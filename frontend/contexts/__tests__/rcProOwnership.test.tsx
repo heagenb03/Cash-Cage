@@ -41,6 +41,7 @@ jest.mock('@/services/revenueCatService', () => ({
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
+import { RC_TIER_TIMEOUT_MS } from '@/utils/rcPro';
 
 let seen: ReturnType<typeof useAuth> | null = null;
 function Probe() {
@@ -167,5 +168,69 @@ describe('AuthContext RevenueCat ownership', () => {
     expect(seen!.isPro).toBe(false);
     expect(seen!.tierKnown).toBe(true);
     err.mockRestore();
+  });
+});
+
+describe('AuthContext RevenueCat timeout', () => {
+  let warn: jest.SpyInstance;
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'] });
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    warn.mockRestore();
+  });
+  const pastTimeout = () =>
+    act(async () => {
+      await jest.advanceTimersByTimeAsync(RC_TIER_TIMEOUT_MS);
+    });
+
+  it('a RevenueCat call that never settles still settles tierKnown after the timeout', async () => {
+    await mount();
+    mockGetIsPro.mockReturnValue(new Promise(() => {}));
+    mockGetAppUserId.mockResolvedValue('A');
+    await act(async () => {
+      void mockAuthCb!(user('A'));
+    });
+    expect(seen!.tierKnown).toBe(false);
+    await pastTimeout();
+    expect(seen!.tierKnown).toBe(true);
+    expect(seen!.isPro).toBe(false);
+    expect(seen!.isLoading).toBe(false);
+  });
+
+  it('a late Pro answer after the timeout still makes the user Pro', async () => {
+    await mount();
+    const rc = deferred<boolean>();
+    mockGetIsPro.mockReturnValueOnce(rc.promise);
+    mockGetAppUserId.mockResolvedValue('A');
+    await act(async () => {
+      void mockAuthCb!(user('A'));
+    });
+    await pastTimeout();
+    expect(seen!.isPro).toBe(false);
+    expect(seen!.tierKnown).toBe(true);
+    await act(async () => {
+      rc.resolve(true);
+    });
+    expect(seen!.isPro).toBe(true);
+  });
+
+  it("A's timeout does not overwrite B's answer", async () => {
+    await mount();
+    mockGetIsPro.mockReturnValueOnce(new Promise(() => {}));
+    mockGetAppUserId.mockResolvedValue('A');
+    await act(async () => {
+      void mockAuthCb!(user('A'));
+    });
+    mockGetIsPro.mockResolvedValueOnce(true);
+    mockGetAppUserId.mockResolvedValue('B');
+    await act(async () => {
+      await mockAuthCb!(user('B'));
+    });
+    expect(seen!.isPro).toBe(true);
+    await pastTimeout();
+    expect(seen!.isPro).toBe(true);
   });
 });

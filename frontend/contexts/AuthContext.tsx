@@ -15,7 +15,7 @@ import {
 } from '@/services/revenueCatService';
 import { isTrialActive, getTrialDaysRemaining } from '@/utils/trialUtils';
 import { deriveLapsed } from './authDerivations';
-import { RcPro, rcProFor, shouldCommitRc, tierKnownFor } from '@/utils/rcPro';
+import { RC_TIER_TIMEOUT_MS, RcPro, rcProFor, shouldCommitRc, tierKnownFor } from '@/utils/rcPro';
 import { fetchUserDocFor, UserDocFetchOutcome } from '@/services/userDocFetch';
 import {
   effectiveTierDoc,
@@ -196,21 +196,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
 
   // Every exit leaves an answer for `uid` while it is still the signed-in user, so
-  // tierKnown can never wedge false for a signed-in account.
-  const fetchRcEntitlements = async (uid: string): Promise<void> => {
-    let answer: RcPro = { uid, isPro: false };
-    try {
-      const proStatus = await getIsPro();
-      const appUserId = await getAppUserId();
-      // Commit the real answer only while this account is signed in and the SDK is logged in
-      // as it; a failed logIn leaves the SDK on someone else, which is not Pro from RC.
-      if (shouldCommitRc(uid, auth.currentUser?.uid, appUserId)) {
-        answer = { uid, isPro: proStatus };
+  // tierKnown can never wedge false for a signed-in account. A RevenueCat call that has not
+  // settled after RC_TIER_TIMEOUT_MS counts as "not Pro from RC" (and lets sign-in finish);
+  // the real answer replaces it when it arrives. `prepare` (the SDK logIn) is timed too.
+  const fetchRcEntitlements = (uid: string, prepare?: () => Promise<void>): Promise<void> => {
+    const work = (async (): Promise<RcPro> => {
+      let answer: RcPro = { uid, isPro: false };
+      try {
+        if (prepare) await prepare();
+        const proStatus = await getIsPro();
+        const appUserId = await getAppUserId();
+        // Commit the real answer only while this account is signed in and the SDK is logged in
+        // as it; a failed logIn leaves the SDK on someone else, which is not Pro from RC.
+        if (shouldCommitRc(uid, auth.currentUser?.uid, appUserId)) {
+          answer = { uid, isPro: proStatus };
+        }
+      } catch (err) {
+        console.error('AuthContext: failed to fetch RC entitlements', err);
       }
-    } catch (err) {
-      console.error('AuthContext: failed to fetch RC entitlements', err);
-    }
-    if (auth.currentUser?.uid === uid) setRcPro(answer);
+      return answer;
+    })();
+    return new Promise<void>(resolve => {
+      const timer = setTimeout(() => {
+        console.warn('AuthContext: RevenueCat did not answer in time; treating as not Pro for now');
+        if (auth.currentUser?.uid === uid) {
+          setRcPro(prev => (prev?.uid === uid ? prev : { uid, isPro: false }));
+        }
+        resolve();
+      }, RC_TIER_TIMEOUT_MS);
+      void work.then(answer => {
+        clearTimeout(timer);
+        if (auth.currentUser?.uid === uid) setRcPro(answer);
+        resolve();
+      });
+    });
   };
 
   // Live subscription to /users/{uid} so stat/tier/trial changes reflect in the
@@ -322,10 +341,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             }
           }),
           fetchUserDoc(firebaseUser.uid),
-          (async () => {
-            await loginPurchases(firebaseUser.uid);
-            await fetchRcEntitlements(firebaseUser.uid);
-          })(),
+          fetchRcEntitlements(firebaseUser.uid, () => loginPurchases(firebaseUser.uid)),
         ]);
       } else {
         // Tear down the listener and clear state on sign-out.

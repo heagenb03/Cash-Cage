@@ -1,3 +1,10 @@
+/**
+ * How long sign-in waits for RevenueCat before treating the account as "not Pro from
+ * RevenueCat" so tierKnown can settle (a call that never returns would otherwise hide the
+ * upgrade card for good). A later real answer still replaces it.
+ */
+export const RC_TIER_TIMEOUT_MS = 10_000;
+
 /** A RevenueCat Pro answer tagged with the account it was fetched for. */
 export interface RcPro {
   uid: string;
