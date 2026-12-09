@@ -1,11 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '@/services/firebaseService';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   PREF_KEYS,
   readPref,
+  readUnsentPref,
   writePref,
+  sendPref,
   ensureLegacyPrefsPurged,
   seedPrefIfAbsent,
   resolveIntPref,
@@ -82,21 +82,54 @@ export function GameDefaultsProvider({ children }: { children: ReactNode }) {
       // Signed out: hold "unset" and read no account's preferences.
       if (!uid) return;
 
-      const [storedUnit, storedMode, storedTol, storedBuyIn] = await Promise.all([
-        readPref(PREF_KEYS.defaultCashUnit, uid),
-        readPref(PREF_KEYS.defaultSettlementMode, uid),
-        readPref(PREF_KEYS.defaultTolerance, uid),
-        readPref(PREF_KEYS.defaultBuyIn, uid),
+      const [
+        [storedUnit, storedMode, storedTol, storedBuyIn],
+        [unsentUnit, unsentMode, unsentTol, unsentBuyIn],
+      ] = await Promise.all([
+        Promise.all([
+          readPref(PREF_KEYS.defaultCashUnit, uid),
+          readPref(PREF_KEYS.defaultSettlementMode, uid),
+          readPref(PREF_KEYS.defaultTolerance, uid),
+          readPref(PREF_KEYS.defaultBuyIn, uid),
+        ]),
+        Promise.all([
+          readUnsentPref(PREF_KEYS.defaultCashUnit, uid),
+          readUnsentPref(PREF_KEYS.defaultSettlementMode, uid),
+          readUnsentPref(PREF_KEYS.defaultTolerance, uid),
+          readUnsentPref(PREF_KEYS.defaultBuyIn, uid),
+        ]),
       ]);
       // A fast account switch can resolve this read after the next account's
-      // reset has already run — dropping it here is what keeps A's value from
+      // reset has already run; dropping it here is what keeps A's value from
       // landing on top of B.
       if (cancelled) return;
 
-      const unit = resolveIntPref(userDoc?.defaultCashUnit, storedUnit);
-      const mode = resolveEnumPref(userDoc?.defaultSettlementMode, storedMode, SETTLEMENT_MODES);
-      const tol = resolveFloatPref(userDoc?.defaultTolerance, storedTol);
-      const buyIn = resolveFloatPref(userDoc?.defaultBuyIn, storedBuyIn);
+      // A preference with an unsent marker was changed locally and never reached
+      // the server: the local value wins over the (still old) doc and is re-sent.
+      // The marker text is parsed back the same way stored values are.
+      const unsentUnitValue = resolveIntPref(undefined, unsentUnit);
+      const unsentModeValue = resolveEnumPref(undefined, unsentMode, SETTLEMENT_MODES);
+      const unsentTolValue = resolveFloatPref(undefined, unsentTol);
+      const unsentBuyInValue = resolveFloatPref(undefined, unsentBuyIn);
+
+      const unit = unsentUnitValue ?? resolveIntPref(userDoc?.defaultCashUnit, storedUnit);
+      const mode =
+        unsentModeValue ?? resolveEnumPref(userDoc?.defaultSettlementMode, storedMode, SETTLEMENT_MODES);
+      const tol = unsentTolValue ?? resolveFloatPref(userDoc?.defaultTolerance, storedTol);
+      const buyIn = unsentBuyInValue ?? resolveFloatPref(userDoc?.defaultBuyIn, storedBuyIn);
+
+      if (unsentUnitValue !== undefined && unsentUnit !== null) {
+        void sendPref(uid, PREF_KEYS.defaultCashUnit, 'defaultCashUnit', unsentUnitValue, unsentUnit);
+      }
+      if (unsentModeValue !== undefined) {
+        void sendPref(uid, PREF_KEYS.defaultSettlementMode, 'defaultSettlementMode', unsentModeValue, unsentModeValue);
+      }
+      if (unsentTolValue !== undefined && unsentTol !== null) {
+        void sendPref(uid, PREF_KEYS.defaultTolerance, 'defaultTolerance', unsentTolValue, unsentTol);
+      }
+      if (unsentBuyInValue !== undefined && unsentBuyIn !== null) {
+        void sendPref(uid, PREF_KEYS.defaultBuyIn, 'defaultBuyIn', unsentBuyInValue, unsentBuyIn);
+      }
 
       setCashUnitState(unit);
       setModeState(mode);
@@ -123,49 +156,25 @@ export function GameDefaultsProvider({ children }: { children: ReactNode }) {
   const setDefaultCashUnit = useCallback(async (unit: number) => {
     setCashUnitState(unit);
     await writePref(PREF_KEYS.defaultCashUnit, uid, String(unit));
-    if (uid) {
-      try {
-        await updateDoc(doc(db, 'users', uid), { defaultCashUnit: unit });
-      } catch {
-        // offline or permission failure — the per-account local copy stands in
-      }
-    }
+    if (uid) await sendPref(uid, PREF_KEYS.defaultCashUnit, 'defaultCashUnit', unit, String(unit));
   }, [uid]);
 
   const setDefaultSettlementMode = useCallback(async (mode: SettlementMode) => {
     setModeState(mode);
     await writePref(PREF_KEYS.defaultSettlementMode, uid, mode);
-    if (uid) {
-      try {
-        await updateDoc(doc(db, 'users', uid), { defaultSettlementMode: mode });
-      } catch {
-        // offline or permission failure — the per-account local copy stands in
-      }
-    }
+    if (uid) await sendPref(uid, PREF_KEYS.defaultSettlementMode, 'defaultSettlementMode', mode, mode);
   }, [uid]);
 
   const setDefaultTolerance = useCallback(async (tolerance: number) => {
     setToleranceState(tolerance);
     await writePref(PREF_KEYS.defaultTolerance, uid, String(tolerance));
-    if (uid) {
-      try {
-        await updateDoc(doc(db, 'users', uid), { defaultTolerance: tolerance });
-      } catch {
-        // offline or permission failure — the per-account local copy stands in
-      }
-    }
+    if (uid) await sendPref(uid, PREF_KEYS.defaultTolerance, 'defaultTolerance', tolerance, String(tolerance));
   }, [uid]);
 
   const setDefaultBuyIn = useCallback(async (amount: number) => {
     setBuyInState(amount);
     await writePref(PREF_KEYS.defaultBuyIn, uid, String(amount));
-    if (uid) {
-      try {
-        await updateDoc(doc(db, 'users', uid), { defaultBuyIn: amount });
-      } catch {
-        // offline or permission failure — the per-account local copy stands in
-      }
-    }
+    if (uid) await sendPref(uid, PREF_KEYS.defaultBuyIn, 'defaultBuyIn', amount, String(amount));
   }, [uid]);
 
   return (

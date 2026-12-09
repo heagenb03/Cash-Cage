@@ -10,6 +10,10 @@ import {
   resolveFloatPref,
   resolveIntPref,
   resolveEnumPref,
+  UNSENT_SUFFIX,
+  UNSENT_PREF_KEY_BASES,
+  readUnsentPref,
+  sendPref,
 } from '@/services/userPrefsService';
 
 const UID_A = 'uid_account_a';
@@ -241,5 +245,130 @@ describe('purgeLegacyPrefKeys', () => {
   it('is idempotent and safe when nothing is stored', async () => {
     await expect(purgeLegacyPrefKeys()).resolves.toBeUndefined();
     await expect(purgeLegacyPrefKeys()).resolves.toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Unsent-preference markers
+// ---------------------------------------------------------------------------
+
+describe('sendPref / unsent markers', () => {
+  const BASE = PREF_KEYS.currency;
+  const FIELD = 'currency';
+  const markerKey = (uid: string) => prefKeyFor(BASE + UNSENT_SUFFIX, uid);
+
+  type Deferred = { promise: Promise<void>; resolve: () => void; reject: (e: unknown) => void };
+  function deferred(): Deferred {
+    let resolve!: () => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<void>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  }
+  const flush = () => new Promise<void>((r) => setImmediate(r));
+
+  it('exposes one marker base per preference, outside PREF_KEYS', () => {
+    expect(UNSENT_PREF_KEY_BASES).toEqual(Object.values(PREF_KEYS).map((b) => b + UNSENT_SUFFIX));
+    expect(UNSENT_PREF_KEY_BASES.some((b) => LEGACY_PREF_KEYS.includes(b))).toBe(false);
+  });
+
+  it('writes the marker before sending', async () => {
+    const d = deferred();
+    const send = jest.fn(() => d.promise);
+    await sendPref('u_w', BASE, FIELD, 'EUR', 'EUR', send);
+    expect(await AsyncStorage.getItem(markerKey('u_w'))).toBe('EUR');
+    expect(await readUnsentPref(BASE, 'u_w')).toBe('EUR');
+    d.resolve();
+  });
+
+  it('ack clears the marker', async () => {
+    const send = jest.fn(() => Promise.resolve());
+    await sendPref('u_a', BASE, FIELD, 'EUR', 'EUR', send);
+    await flush();
+    expect(send).toHaveBeenCalledWith('u_a', { currency: 'EUR' });
+    expect(await AsyncStorage.getItem(markerKey('u_a'))).toBeNull();
+  });
+
+  it('failed send keeps the marker and does not throw', async () => {
+    const send = jest.fn(() => Promise.reject(new Error('offline')));
+    await expect(sendPref('u_f', BASE, FIELD, 'EUR', 'EUR', send)).resolves.toBeUndefined();
+    await flush();
+    expect(await AsyncStorage.getItem(markerKey('u_f'))).toBe('EUR');
+  });
+
+  it('never throws when AsyncStorage itself rejects', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const orig = (AsyncStorage.setItem as jest.Mock).getMockImplementation();
+    (AsyncStorage.setItem as jest.Mock).mockImplementationOnce(() => Promise.reject(new Error('disk')));
+    await expect(
+      sendPref('u_s', BASE, FIELD, 'EUR', 'EUR', jest.fn(() => Promise.resolve()))
+    ).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+    if (orig) (AsyncStorage.setItem as jest.Mock).mockImplementation(orig);
+  });
+
+  it('ack of an older value keeps the newer marker', async () => {
+    const eur = deferred();
+    const gbp = deferred();
+    await sendPref('u_o', BASE, FIELD, 'EUR', 'EUR', () => eur.promise);
+    await sendPref('u_o', BASE, FIELD, 'GBP', 'GBP', () => gbp.promise);
+    eur.resolve();
+    await flush();
+    expect(await AsyncStorage.getItem(markerKey('u_o'))).toBe('GBP');
+    gbp.resolve();
+    await flush();
+    expect(await AsyncStorage.getItem(markerKey('u_o'))).toBeNull();
+  });
+
+  it('a newer send in the same tick as an ack is not erased', async () => {
+    const eur = deferred();
+    await sendPref('u_r', BASE, FIELD, 'EUR', 'EUR', () => eur.promise);
+    eur.resolve();
+    // Same tick: the EUR ack's compare-and-remove is queued; GBP is sent now.
+    const gbp = deferred();
+    const pending = sendPref('u_r', BASE, FIELD, 'GBP', 'GBP', () => gbp.promise);
+    await pending;
+    await flush();
+    expect(await AsyncStorage.getItem(markerKey('u_r'))).toBe('GBP');
+    gbp.resolve();
+  });
+
+  it('ack clears only its own uid marker', async () => {
+    const d1 = deferred();
+    const d2 = deferred();
+    await sendPref('u1', BASE, FIELD, 'EUR', 'EUR', () => d1.promise);
+    await sendPref('u2', BASE, FIELD, 'EUR', 'EUR', () => d2.promise);
+    d1.resolve();
+    await flush();
+    expect(await AsyncStorage.getItem(markerKey('u1'))).toBeNull();
+    expect(await AsyncStorage.getItem(markerKey('u2'))).toBe('EUR');
+    d2.resolve();
+  });
+
+  it('repeat send of the same text while pending sends once', async () => {
+    const d = deferred();
+    const send = jest.fn(() => d.promise);
+    await sendPref('u_p', BASE, FIELD, 'EUR', 'EUR', send);
+    await sendPref('u_p', BASE, FIELD, 'EUR', 'EUR', send);
+    expect(send).toHaveBeenCalledTimes(1);
+    d.resolve();
+    await flush();
+  });
+
+  it('an older send settling does not drop a newer pending entry', async () => {
+    const eur = deferred();
+    const gbp = deferred();
+    const sendGbp = jest.fn(() => gbp.promise);
+    await sendPref('u_i', BASE, FIELD, 'EUR', 'EUR', () => eur.promise);
+    await sendPref('u_i', BASE, FIELD, 'GBP', 'GBP', sendGbp);
+    eur.resolve();
+    await flush();
+    await sendPref('u_i', BASE, FIELD, 'GBP', 'GBP', sendGbp);
+    expect(sendGbp).toHaveBeenCalledTimes(1);
+    gbp.resolve();
+    await flush();
   });
 });

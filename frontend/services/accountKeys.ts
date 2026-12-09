@@ -8,7 +8,7 @@ import { GAMES_BACKUP_KEY_BASE } from '@/services/storageService';
 import { forgetTierCacheMemo, TIER_CACHE_KEY } from '@/services/tierCache';
 import { LEFTOVER_DISMISSED_KEY } from '@/services/leftoverDismissal';
 import { REMINDER_PREF_KEY } from '@/services/reminderPrefs';
-import { PREF_KEYS, prefKeyFor } from '@/services/userPrefsService';
+import { PREF_KEYS, prefKeyFor, UNSENT_PREF_KEY_BASES } from '@/services/userPrefsService';
 import { LAST_OFFERED_KEY_BASE } from '@/utils/clipboardHandoff';
 
 /**
@@ -19,6 +19,7 @@ import { LAST_OFFERED_KEY_BASE } from '@/utils/clipboardHandoff';
  */
 export const ACCOUNT_KEY_BASES: readonly string[] = [
   ...Object.values(PREF_KEYS),
+  ...UNSENT_PREF_KEY_BASES,
   TIER_CACHE_KEY,
   SAVED_PLAYER_NAMES_KEY_BASE,
   SAVED_PLAYER_TOMBSTONES_KEY_BASE,

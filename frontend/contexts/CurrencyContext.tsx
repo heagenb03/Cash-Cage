@@ -1,6 +1,4 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo, ReactNode } from 'react';
-import { doc, updateDoc } from 'firebase/firestore';
-import { db } from '@/services/firebaseService';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   CurrencyCode,
@@ -11,7 +9,9 @@ import {
 import {
   PREF_KEYS,
   readPref,
+  readUnsentPref,
   writePref,
+  sendPref,
   ensureLegacyPrefsPurged,
   seedPrefIfAbsent,
   resolveEnumPref,
@@ -104,17 +104,24 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       ensureLegacyPrefsPurged();
       // Signed out: stay on the default and read no account's preference.
       if (!uid) return;
-      const stored = await readPref(PREF_KEYS.currency, uid);
+      const [stored, unsent] = await Promise.all([
+        readPref(PREF_KEYS.currency, uid),
+        readUnsentPref(PREF_KEYS.currency, uid),
+      ]);
       // Guard against a fast account switch resolving out of order.
       if (cancelled) return;
       // Trust userDoc only when it is THIS account's fetched, existing doc: on an
       // account switch it can still hold the previous account's data for a moment.
       const docIsOurs = userDocUid === uid;
-      const resolved = resolveEnumPref<CurrencyCode>(
-        docIsOurs ? userDoc?.currency : undefined,
-        stored,
-        CURRENCY_CODES,
-      );
+      // An unsent marker means the local change never reached the server: the
+      // local copy wins over the (still old) doc, and the change is sent again.
+      const unsentCode = resolveEnumPref<CurrencyCode>(undefined, unsent, CURRENCY_CODES);
+      const resolved =
+        unsentCode ??
+        resolveEnumPref<CurrencyCode>(docIsOurs ? userDoc?.currency : undefined, stored, CURRENCY_CODES);
+      if (unsentCode !== undefined) {
+        void sendPref(uid, PREF_KEYS.currency, 'currency', unsentCode, unsentCode);
+      }
       setLocalReadUid(uid);
       if (resolved !== undefined) {
         setCurrencyState(resolved);
@@ -141,14 +148,9 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
     setCurrencyState(code);
     // Persist locally immediately (works offline)
     await writePref(PREF_KEYS.currency, uid, code);
-    // Sync to Firestore if signed in
-    if (uid) {
-      try {
-        await updateDoc(doc(db, 'users', uid), { currency: code });
-      } catch {
-        // Offline or permission failure — the per-account local copy stands in
-      }
-    }
+    // Sync to Firestore if signed in. Resolves once the unsent marker is written;
+    // the server ack is NOT awaited (offline it never comes).
+    if (uid) await sendPref(uid, PREF_KEYS.currency, 'currency', code, code);
   }, [uid]);
 
   // One formatter bundle per currency, not one per call. PlayerCardActive calls

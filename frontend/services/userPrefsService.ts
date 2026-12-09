@@ -96,6 +96,107 @@ export async function seedPrefIfAbsent(
   await writePref(base, uid, String(resolved));
 }
 
+// ---------------------------------------------------------------------------
+// Unsent-preference markers.
+//
+// Firestore's `updateDoc` does not reject offline: it resolves only when the
+// server acks, and with the in-memory cache a queued write dies with the
+// process. So a preference changed offline would (a) hold any caller that awaits
+// the write, and (b) after a kill + relaunch lose to the still-old `userDoc`.
+// `sendPref` writes a per-preference, per-uid marker holding the local text
+// BEFORE sending and removes it only on ack, only if it still holds that text.
+// While a marker is set, the loads resolve the preference from the local copy
+// and send it again.
+// ---------------------------------------------------------------------------
+
+/** Appended to a preference base key to form its unsent-marker base key. */
+export const UNSENT_SUFFIX = '.unsent';
+
+/**
+ * Marker base keys, one per preference. Deliberately NOT part of `PREF_KEYS`
+ * (which feeds the legacy purge); they are in `ACCOUNT_KEY_BASES` instead.
+ */
+export const UNSENT_PREF_KEY_BASES: readonly string[] = Object.values(PREF_KEYS).map(
+  (base) => base + UNSENT_SUFFIX
+);
+
+/** The local text of a preference whose Firestore write has not been acked, or null. */
+export async function readUnsentPref(base: string, uid: string | undefined): Promise<string | null> {
+  return readPref(base + UNSENT_SUFFIX, uid);
+}
+
+type PrefSender = (uid: string, patch: Record<string, unknown>) => Promise<void>;
+
+function defaultSend(uid: string, patch: Record<string, unknown>): Promise<void> {
+  // Lazy so importing this module (accountKeys, tests) does not initialise Firebase.
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { doc, updateDoc } = require('firebase/firestore');
+  const { db } = require('@/services/firebaseService');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return updateDoc(doc(db, 'users', uid), patch);
+}
+
+// Marker writes and compare-and-removes for one marker key run one at a time, in
+// call order: the ack's read-compare-remove spans awaits, and a newer marker
+// written between them would otherwise be deleted.
+const markerChains = new Map<string, Promise<void>>();
+
+function enqueueMarkerOp(key: string, op: () => Promise<void>): Promise<void> {
+  const prev = markerChains.get(key) ?? Promise.resolve();
+  const next = prev.then(op, op);
+  const tail = next.catch(() => undefined);
+  markerChains.set(key, tail);
+  void tail.then(() => {
+    if (markerChains.get(key) === tail) markerChains.delete(key);
+  });
+  return next;
+}
+
+// Pending sends by marker key, so a repeat call with the same text is a no-op
+// (the contexts' load runs on every userDoc snapshot).
+const inFlight = new Map<string, { text: string }>();
+
+/**
+ * Send a preference to the user doc with an unsent marker around it.
+ *
+ * Resolves once the marker is written; the Firestore send continues in the
+ * background and clears the marker on ack. Never throws.
+ */
+export async function sendPref(
+  uid: string,
+  base: string,
+  field: string,
+  value: string | number,
+  text: string,
+  send: PrefSender = defaultSend
+): Promise<void> {
+  const key = prefKeyFor(base + UNSENT_SUFFIX, uid);
+  if (inFlight.get(key)?.text === text) return;
+  const entry = { text };
+  inFlight.set(key, entry);
+  const release = () => {
+    if (inFlight.get(key) === entry) inFlight.delete(key);
+  };
+  try {
+    await enqueueMarkerOp(key, () => AsyncStorage.setItem(key, text));
+  } catch (err) {
+    // Not fatal: the send below still carries the value while the app lives.
+    console.warn('sendPref: could not write the unsent marker', key, err);
+  }
+  try {
+    send(uid, { [field]: value }).then(
+      () =>
+        enqueueMarkerOp(key, async () => {
+          if ((await AsyncStorage.getItem(key)) === text) await AsyncStorage.removeItem(key);
+        }).catch((err) => console.warn('sendPref: could not clear the unsent marker', key, err)),
+      () => undefined // offline or rejected: the marker stays so the next load retries
+    ).finally(release);
+  } catch (err) {
+    release();
+    console.warn('sendPref: send threw', key, err);
+  }
+}
+
 /** Drop the legacy device-global keys. Idempotent; never throws. */
 export async function purgeLegacyPrefKeys(): Promise<void> {
   try {

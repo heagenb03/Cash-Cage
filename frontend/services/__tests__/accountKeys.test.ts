@@ -25,7 +25,7 @@ beforeEach(async () => {
 describe('accountKeysFor', () => {
   it('builds <base>:<uid> for every base', () => {
     const keys = accountKeysFor('u1');
-    expect(keys).toHaveLength(13);
+    expect(keys).toHaveLength(18);
     expect(keys).toEqual(ACCOUNT_KEY_BASES.map((b) => `${b}:u1`));
     expect(keys).toEqual(
       expect.arrayContaining([
@@ -100,6 +100,16 @@ describe('purgeAccountLocalData', () => {
     await purgeAccountLocalData('u1');
     expect(await AsyncStorage.getItem('@cashcage:games.corrupt:u1')).toBeNull();
     expect(await AsyncStorage.getItem('@cashcage:games.corrupt:u2')).toBe('[]');
+  });
+
+  it('purgeAccountLocalData removes unsent-pref markers', async () => {
+    await AsyncStorage.setItem('cc.currency.unsent:u1', 'EUR');
+    await AsyncStorage.setItem('cc.defaultBuyIn.unsent:u1', '20');
+    await AsyncStorage.setItem('cc.currency.unsent:u2', 'GBP');
+    await purgeAccountLocalData('u1');
+    expect(await AsyncStorage.getItem('cc.currency.unsent:u1')).toBeNull();
+    expect(await AsyncStorage.getItem('cc.defaultBuyIn.unsent:u1')).toBeNull();
+    expect(await AsyncStorage.getItem('cc.currency.unsent:u2')).toBe('GBP');
   });
 
   it('keeps going when one removeItem rejects', async () => {
