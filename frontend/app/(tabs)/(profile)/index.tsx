@@ -37,6 +37,8 @@ import {
   RECORDS_PREVIEW,
   SECTIONS_PREVIEW,
   previewSlice,
+  showUpgradeCard,
+  viewGameAction,
   visibleRecords,
   type SectionsExpanded,
 } from '@/utils/accountSections';
@@ -159,15 +161,15 @@ export default function AccountScreen() {
   const chartRows = useMemo(() => potRows(games, currency), [games, currency]);
 
   const handleViewGame = (gameId: string) => {
-    if (isPro || visibleHistoryIds(games, isPro).has(gameId)) {
+    const action = viewGameAction(isPro, tierKnown, visibleHistoryIds(games, isPro).has(gameId));
+    if (action === 'none') return; // tier unknown: no paywall until it is known
+    if (action === 'open') {
       nav.push({ pathname: '/played-game', params: { gameId } } as any);
       return;
     }
     setPaywallTrigger({ kind: 'history' });
     setShowPaywall(true);
   };
-
-  const isFree = !isPro && !isTrialing;
 
   const stats: { label: string; value: string }[] = [
     { label: 'AVG TABLE', value: ready && host.avgTable != null ? host.avgTable.toFixed(1) : DASH },
@@ -240,7 +242,7 @@ export default function AccountScreen() {
         />
 
         {/* Upgrade card: free and trial */}
-        {(isFree || isTrialing) && (
+        {showUpgradeCard(isPro, isTrialing, tierKnown) && (
           <UpgradeCard
             copy={upgradeCopy}
             onPress={() => {

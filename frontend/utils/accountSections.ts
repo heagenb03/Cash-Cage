@@ -41,3 +41,26 @@ export function previewSlice<T>(
     hasMore: total > limit,
   };
 }
+
+/**
+ * The Account upgrade card shows for free and trial users, and only once the tier is
+ * known: before that `isPro` is false for a paid Pro too, so the card would flash.
+ */
+export function showUpgradeCard(isPro: boolean, isTrialing: boolean, tierKnown: boolean): boolean {
+  return tierKnown && (isTrialing || !isPro);
+}
+
+export type ViewGameAction = 'open' | 'paywall' | 'none';
+
+/**
+ * What tapping "View game" on the Account chart does. A game free users may see opens;
+ * otherwise nothing happens until the tier is known, and then it is the history paywall.
+ */
+export function viewGameAction(
+  isPro: boolean,
+  tierKnown: boolean,
+  visibleToFree: boolean,
+): ViewGameAction {
+  if (isPro || visibleToFree) return 'open';
+  return tierKnown ? 'paywall' : 'none';
+}

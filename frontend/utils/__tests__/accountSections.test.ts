@@ -1,5 +1,7 @@
 import {
   previewSlice,
+  showUpgradeCard,
+  viewGameAction,
   visibleRecords,
 } from '@/utils/accountSections';
 import { formatRecordValue } from '@/utils/recordFormat';
@@ -59,5 +61,27 @@ describe('formatRecordValue', () => {
     expect(formatRecordValue(rec('mostGames', { value: 1 }), fmt)).toBe('1 game');
     expect(formatRecordValue(rec('mostGames', { value: 3 }), fmt)).toBe('3 games');
     expect(formatRecordValue(rec('sharpest', { value: 0.666 }), fmt)).toBe('67%');
+  });
+});
+
+describe('showUpgradeCard', () => {
+  it.each([
+    [false, false, false, false],
+    [false, false, true, true],
+    [true, true, true, true],
+    [true, false, true, false],
+  ])('isPro=%s isTrialing=%s tierKnown=%s -> %s', (isPro, isTrialing, tierKnown, expected) => {
+    expect(showUpgradeCard(isPro, isTrialing, tierKnown)).toBe(expected);
+  });
+});
+
+describe('viewGameAction', () => {
+  it.each([
+    [false, false, true, 'open'],
+    [false, false, false, 'none'],
+    [false, true, false, 'paywall'],
+    [true, false, false, 'open'],
+  ])('isPro=%s tierKnown=%s visibleToFree=%s -> %s', (isPro, tierKnown, visible, expected) => {
+    expect(viewGameAction(isPro, tierKnown, visible)).toBe(expected);
   });
 });
