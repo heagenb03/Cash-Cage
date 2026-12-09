@@ -9,6 +9,7 @@ import {
   TableRecord,
 } from '../tableStats';
 import { visibleRecords } from '../accountSections';
+import { GameService } from '@/services/gameService';
 
 const tx = (
   id: string,
@@ -319,5 +320,23 @@ describe('record game names and streak dates', () => {
     expect(visibleRecords(records, true).map((r) => r.id)).toEqual(
       RECORD_ORDER.filter((id) => present.has(id)),
     );
+  });
+});
+
+describe('tableView cost (2.8)', () => {
+  it("computes each counted game's balances once", () => {
+    const seats = [
+      { sp: 'a', net: 10 },
+      { sp: 'b', net: -5 },
+      { sp: 'c', net: -5 },
+    ];
+    const games = [1, 2, 3, 4].map((d) => game(`g${d}`, d, seats));
+    const spy = jest.spyOn(GameService, 'calculateBalances');
+    try {
+      tableView(games, saved('a', 'b', 'c'), 'USD');
+      expect(spy).toHaveBeenCalledTimes(4);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -1,6 +1,6 @@
 import { GameService } from '@/services/gameService';
 import type { SavedPlayer } from '@/services/savedPlayersService';
-import { Game } from '@/types/game';
+import { Game, PlayerBalance } from '@/types/game';
 
 /** Rounds to 2 dp. `|| 0` keeps float noise from returning -0 (renders "-$0"). */
 export const round2 = (x: number): number => Math.sign(x) * Math.round(Math.abs(x) * 100) / 100 || 0;
@@ -171,21 +171,32 @@ export interface PlayerStats {
   lastPlayed: Date | null;
 }
 
-/** One row per counted game the saved player was in, oldest first. */
-export function playerRows(
-  games: Game[],
-  savedPlayerId: string,
-  accountCurrency: string,
-): PlayerGameRow[] {
+/** Each game's balances, computed on first use and kept for the rest of the call. */
+type BalancesOf = (game: Game) => PlayerBalance[];
+
+function memoBalances(): BalancesOf {
+  const cache = new Map<string, PlayerBalance[]>();
+  return (game) => {
+    let b = cache.get(game.id);
+    if (!b) {
+      b = GameService.calculateBalances(game);
+      cache.set(game.id, b);
+    }
+    return b;
+  };
+}
+
+/** Rows for one saved player over already-counted games. */
+function rowsFor(counted: Game[], balancesOf: BalancesOf, savedPlayerId: string): PlayerGameRow[] {
   const rows: PlayerGameRow[] = [];
-  for (const g of countedGames(games, accountCurrency)) {
+  for (const g of counted) {
     const bound = new Set(
       g.players.filter((p) => p.savedPlayerId === savedPlayerId).map((p) => p.id),
     );
     if (bound.size === 0) continue;
     let net = 0;
     let buyIn = 0;
-    for (const b of GameService.calculateBalances(g)) {
+    for (const b of balancesOf(g)) {
       if (!bound.has(b.playerId)) continue;
       net += b.netBalance;
       buyIn += b.totalBuyins;
@@ -201,12 +212,24 @@ export function playerRows(
   return rows;
 }
 
+/** One row per counted game the saved player was in, oldest first. */
+export function playerRows(
+  games: Game[],
+  savedPlayerId: string,
+  accountCurrency: string,
+): PlayerGameRow[] {
+  return rowsFor(countedGames(games, accountCurrency), memoBalances(), savedPlayerId);
+}
+
 export function playerStats(
   games: Game[],
   savedPlayerId: string,
   accountCurrency: string,
 ): PlayerStats {
-  const rows = playerRows(games, savedPlayerId, accountCurrency);
+  return statsFromRows(savedPlayerId, playerRows(games, savedPlayerId, accountCurrency));
+}
+
+function statsFromRows(savedPlayerId: string, rows: PlayerGameRow[]): PlayerStats {
   const n = rows.length;
 
   let total = 0;
@@ -400,13 +423,16 @@ export function tableView(
   savedPlayers: SavedPlayer[],
   accountCurrency: string,
 ): TableView {
+  const counted = countedGames(games, accountCurrency);
   const gameById = new Map<string, Game>();
-  for (const g of countedGames(games, accountCurrency)) gameById.set(g.id, g);
+  for (const g of counted) gameById.set(g.id, g);
+  // Balances once per game, not once per saved player.
+  const balancesOf = memoBalances();
 
   const statsById: Record<string, PlayerStats> = {};
   const people: { sp: SavedPlayer; stats: PlayerStats }[] = [];
   for (const sp of savedPlayers) {
-    const stats = playerStats(games, sp.id, accountCurrency);
+    const stats = statsFromRows(sp.id, rowsFor(counted, balancesOf, sp.id));
     if (stats.games < 1) continue;
     statsById[sp.id] = stats;
     people.push({ sp, stats });
