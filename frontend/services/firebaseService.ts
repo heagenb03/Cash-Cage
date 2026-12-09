@@ -34,7 +34,6 @@ import {
   updateDoc,
   collection,
   serverTimestamp,
-  increment,
   runTransaction,
   disableNetwork,
   enableNetwork,
@@ -321,66 +320,6 @@ export async function deleteCurrentUser(): Promise<void> {
 // ---------------------------------------------------------------------------
 // Profile Stats
 // ---------------------------------------------------------------------------
-
-/**
- * Increment profile stat counters and raise biggestPot on the user document.
- *
- * Split into two writes on purpose: the three counters use offline-durable
- * `updateDoc(...increment())` writes, which Firestore serves from cache and
- * queues in the offline write buffer. `biggestPot` needs a read-modify-write
- * for `max` (no offline-safe FieldValue sentinel exists for that), so it is
- * isolated in its own `runTransaction` call — transactions require a live
- * server round-trip and are NOT queued offline. The counters are written
- * first so they persist even if the game completes offline and the
- * biggestPot transaction rejects.
- */
-export async function incrementProfileStats(
-  uid: string,
-  stats: { gamesPlayed: number; moneyTracked: number; playersHosted: number; gamePot: number },
-): Promise<void> {
-  const userRef = doc(db, 'users', uid);
-
-  // Offline-durable: cached locally and queued for sync if there's no connection.
-  await updateDoc(userRef, {
-    totalGamesPlayed: increment(stats.gamesPlayed),
-    totalMoneyTracked: increment(stats.moneyTracked),
-    totalPlayersHosted: increment(stats.playersHosted),
-  });
-
-  // Online-only: requires a live read-modify-write, so it runs after and
-  // separately from the counters so its failure doesn't lose them.
-  await runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(userRef);
-    const currentBiggest =
-      typeof snapshot.data()?.biggestPot === 'number'
-        ? (snapshot.data()!.biggestPot as number)
-        : 0;
-    transaction.update(userRef, { biggestPot: Math.max(currentBiggest, stats.gamePot) });
-  });
-}
-
-/**
- * Reverse a previously counted game's contribution to the profile stat
- * counters. Called when a counted game is reopened; re-completion then
- * re-counts the corrected values through incrementProfileStats.
- *
- * Deliberately never touches biggestPot: that field is a transactional max
- * and is not reversible without recomputing across all games. If the
- * record-holding game shrinks on re-completion, biggestPot stays at the old
- * high (accepted limitation — records don't shrink).
- */
-export async function reverseProfileStats(
-  uid: string,
-  stats: { gamesPlayed: number; moneyTracked: number; playersHosted: number },
-): Promise<void> {
-  const userRef = doc(db, 'users', uid);
-  // Offline-durable, same as the counter half of incrementProfileStats.
-  await updateDoc(userRef, {
-    totalGamesPlayed: increment(-stats.gamesPlayed),
-    totalMoneyTracked: increment(-stats.moneyTracked),
-    totalPlayersHosted: increment(-stats.playersHosted),
-  });
-}
 
 /** Update the user's preferred currency code. */
 export async function updateUserCurrency(uid: string, currencyCode: string): Promise<void> {

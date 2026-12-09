@@ -10,7 +10,6 @@ import { useAuth } from '@/contexts/AuthContext';
 import HelpSheet from '@/components/HelpSheet';
 import { getSummaryTopicIds, getTopicsByIds } from '@/constants/helpTopics';
 import { GameService } from '@/services/gameService';
-import { reverseProfileStats } from '@/services/firebaseService';
 import { getSettlements, calculateBankerSettlements, isFallbackSource, isNothingToSettle, SOLVER_TIMEOUT_SENTINEL } from '@/services/settlementService';
 import { Game, PlayerBalance, SettlementResult } from '@/types/game';
 import { groupSettlementsByRecipient } from '@/utils/settlementUtils';
@@ -362,27 +361,8 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
   const handleReopen = async () => {
     if (!game) return;
     setShowReopenConfirm(false);
-    // Capture the counted contribution from the still-intact completed game
-    // BEFORE reopenGame clears statsCounted and the user can edit amounts.
-    const wasCounted = game.statsCounted === true;
-    const balances = GameService.calculateBalances(game);
-    const totalPot = balances.reduce((sum, b) => sum + b.totalBuyins, 0);
-    const playerCount = game.players.length;
     GameService.reopenGame(game);
     await updateGame(game);
-    // Fire-and-forget reversal, mirroring the completion increment's guards
-    // (active.tsx) so offline/failure drift stays symmetric. This assumes
-    // wasCounted (statsCounted === true) implies the increment actually ran;
-    // that holds only because the auth gate (app/_layout.tsx) keeps user
-    // non-null on these game screens — otherwise we could subtract a
-    // contribution that was never added.
-    if (wasCounted && user?.uid && Number.isFinite(totalPot) && totalPot > 0 && playerCount > 0) {
-      reverseProfileStats(user.uid, {
-        gamesPlayed: 1,
-        moneyTracked: Math.round(totalPot * 100) / 100,
-        playersHosted: playerCount,
-      }).catch(err => console.warn('Profile stats reversal failed:', err));
-    }
     nav.replace('/game/active' as any);
   };
 

@@ -37,7 +37,7 @@ jest.mock('@/contexts/CurrencyContext', () => ({
 }));
 jest.mock('@/hooks/useReduceMotion', () => ({ useReduceMotion: () => false }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
-jest.mock('@/services/firebaseService', () => ({ reverseProfileStats: jest.fn() }));
+jest.mock('@/services/firebaseService', () => ({}));
 jest.mock('@/services/sharedGameService', () => ({
   publishSharedGame: jest.fn(),
   mintShareId: jest.fn(),

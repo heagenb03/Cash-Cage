@@ -271,11 +271,8 @@ export class GameService {
   /**
    * Reopen a completed game for editing. Flips status back to active, clears
    * the cached settlement so the next completion re-solves from corrected
-   * data, and clears statsCounted so the next completion re-counts profile
-   * stats with the corrected values. The call site is responsible for
-   * reversing the previously counted contribution (reverseProfileStats)
-   * BEFORE this flag is cleared — see the reopen handler in summary.tsx.
-   * Marks the game reopened for good, so a re-completion is not a first
+   * data, and clears statsCounted so the next completion counts as completed
+   * again. Marks the game reopened for good, so a re-completion is not a first
    * completion for reminders (bug-658).
    */
   static reopenGame(game: Game): void {

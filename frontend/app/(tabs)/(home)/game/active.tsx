@@ -21,7 +21,6 @@ import { ACTIVE_GAME_TOPIC_IDS, getTopicsByIds } from '@/constants/helpTopics';
 import { GameService } from '@/services/gameService';
 import { getSettlements, calculateBankerSettlements } from '@/services/settlementService';
 import { Player, PlayerBalance, Validation, PaymentCarrier } from '@/types/game';
-import { incrementProfileStats } from '@/services/firebaseService';
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { stepBuyInTotal } from '@/utils/buyInStep';
 import { SavedPlayer, savedCapFor, canAddMoreSavedPlayers, getSavedPlayersByName, getSavedPlayerById, createSavedPlayer, updateSavedPlayer } from '@/services/savedPlayersService';
@@ -1283,10 +1282,9 @@ function ActiveGameScreenBody() {
               },
             });
 
-      // Count profile stats only when not already counted. Reopening a game
-      // CLEARS statsCounted (after reverseProfileStats), so a re-completion
-      // re-counts the corrected values. Set the flag before this persist so
-      // the existing updateGame writes it.
+      // statsCounted marks a game's first completion. Reopening a game CLEARS it, and
+      // the reopened flag keeps a re-completion out of the reminder ask (bug-658). Set
+      // the flag before this persist so the existing updateGame writes it.
       const alreadyCounted = activeGame.statsCounted === true;
       if (!alreadyCounted) activeGame.statsCounted = true;
 
@@ -1296,23 +1294,12 @@ function ActiveGameScreenBody() {
       // Fire-and-forget: flag that a game just completed so Home may ask for a review
       markReviewPending();
 
-      // Fire-and-forget profile stat increment — only when not already counted
       if (!alreadyCounted && user?.uid) {
         // Reminders: record the first completion only. Reopening clears
         // statsCounted, so a re-completion reaches this branch; the reopened
         // flag keeps it out of the reminder ask (bug-658).
         if (shouldRecordFirstCompletion(activeGame, alreadyCounted)) {
           void recordFirstCompletion(user.uid, games);
-        }
-        const totalPot = balances.reduce((sum, b) => sum + b.totalBuyins, 0);
-        const playerCount = activeGame.players.length;
-        if (Number.isFinite(totalPot) && totalPot > 0 && playerCount > 0) {
-          incrementProfileStats(user.uid, {
-            gamesPlayed: 1,
-            moneyTracked: Math.round(totalPot * 100) / 100,
-            playersHosted: playerCount,
-            gamePot: Math.round(totalPot * 100) / 100,
-          }).catch(err => console.warn('Profile stats increment failed:', err));
         }
       }
 
