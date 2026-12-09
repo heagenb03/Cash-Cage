@@ -246,6 +246,13 @@ function requeue(
     // switch (clearPendingMutations) belongs to the previous account and must not be
     // re-sent as the next one.
     if (!pendingSharedDeletes.has(id)) return;
+    // The rules allow a share delete only when the doc exists and is the caller's, so the
+    // only refusals are "already gone" and "not yours"; a retry fixes neither. Release it.
+    if ((err as { code?: unknown } | null)?.code === 'permission-denied') {
+      console.warn('SyncService: share delete refused (permission-denied), dropping it');
+      void releaseSharedDelete(id);
+      return;
+    }
     outboxShareIds.add(id);
   } else {
     const map = kind === 'save' ? pendingSaves : pendingDeletes;

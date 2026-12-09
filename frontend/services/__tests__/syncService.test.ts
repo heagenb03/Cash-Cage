@@ -1401,7 +1401,8 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
   });
 
   it('rejected share delete is retried', async () => {
-    (deleteSharedGame as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
+    const transient = Object.assign(new Error('timeout'), { code: 'deadline-exceeded' });
+    (deleteSharedGame as jest.Mock).mockRejectedValueOnce(transient).mockResolvedValue(undefined);
     await StorageService.saveGames([makeGame([{ id: 'A', name: 'Alice' }])]);
 
     await SyncService.deleteGame(UID, 'game1', 'share1');
@@ -1409,6 +1410,38 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     expect(deleteSharedGame).toHaveBeenCalledTimes(1);
 
     await advance(30_000);
+    expect(deleteSharedGame).toHaveBeenCalledTimes(2);
+    expect((await StorageService.loadPendingMutations()).sharedDeletes).toEqual([]);
+  });
+
+  it('drops a share delete refused with permission-denied', async () => {
+    // The rules allow the delete only when the share doc exists and is the caller's,
+    // so a refusal means "already gone" or "not yours": a retry can never succeed.
+    (deleteSharedGame as jest.Mock).mockRejectedValue(denied());
+    await StorageService.saveGames([makeGame([{ id: 'A', name: 'Alice' }])]);
+
+    await SyncService.deleteGame(UID, 'game1', 'share1');
+    await settle();
+    expect(deleteSharedGame).toHaveBeenCalledTimes(1);
+
+    await advance(600_000);
+    expect(deleteSharedGame).toHaveBeenCalledTimes(1);
+    expect((await StorageService.loadPendingMutations()).sharedDeletes).toEqual([]);
+  });
+
+  it('still retries a share delete that failed offline', async () => {
+    const offline = Object.assign(new Error('offline'), { code: 'unavailable' });
+    (deleteSharedGame as jest.Mock).mockRejectedValueOnce(offline).mockResolvedValue(undefined);
+    await StorageService.saveGames([makeGame([{ id: 'A', name: 'Alice' }])]);
+
+    await SyncService.deleteGame(UID, 'game1', 'share1');
+    await settle();
+    expect(deleteSharedGame).toHaveBeenCalledTimes(1);
+    expect((await StorageService.loadPendingMutations()).sharedDeletes).toEqual(['share1']);
+
+    // Offline waits for the reconnect re-sync, which flushes the outbox.
+    await SyncService.loadGames(UID, () => {});
+    await settle();
     expect(deleteSharedGame).toHaveBeenCalledTimes(2);
     expect((await StorageService.loadPendingMutations()).sharedDeletes).toEqual([]);
   });
