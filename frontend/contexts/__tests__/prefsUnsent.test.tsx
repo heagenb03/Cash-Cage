@@ -27,7 +27,7 @@ jest.mock('@/contexts/AuthContext', () => ({
 
 import { CurrencyProvider, useCurrency } from '@/contexts/CurrencyContext';
 import { GameDefaultsProvider, useGameDefaults } from '@/contexts/GameDefaultsContext';
-import { PREF_KEYS, readUnsentPref } from '@/services/userPrefsService';
+import { PREF_KEYS, readUnsentPref, __resetUnsentPrefStateForTests } from '@/services/userPrefsService';
 
 let currency: ReturnType<typeof useCurrency> | null = null;
 let defaults: ReturnType<typeof useGameDefaults> | null = null;
@@ -51,6 +51,7 @@ async function mount() {
 
 beforeEach(async () => {
   await AsyncStorage.clear();
+  __resetUnsentPrefStateForTests();
   mockUpdateDoc.mockReset();
   mockUpdateDoc.mockImplementation(() => Promise.resolve());
   currency = null;
