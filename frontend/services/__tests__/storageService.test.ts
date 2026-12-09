@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { Game } from '@/types/game';
-import { StorageService } from '@/services/storageService';
+import { GAMES_BACKUP_LIMIT, StorageService } from '@/services/storageService';
 
 // Not exported from storageService.ts — mirrors the literal at storageService.ts:4.
 const GAMES_KEY = '@cashcage:games';
@@ -317,19 +317,61 @@ describe('StorageService game loaders — failed reads (bug 1.1)', () => {
     expect(again[1].listsRepaired).toBe(true);
   });
 
-  it('unparseable text is backed up once and reads as []', async () => {
+  const readBackup = async (key = BACKUP_KEY): Promise<{ at: number; raw: string }[]> =>
+    JSON.parse((await AsyncStorage.getItem(key)) as string);
+
+  it('unparseable text is backed up and reads as []; the same text is not stored twice', async () => {
     await AsyncStorage.setItem(GAMES_KEY, '[{"id":"g1",');
     await expect(StorageService.loadGamesForWrite()).resolves.toEqual([]);
-    expect(await AsyncStorage.getItem(BACKUP_KEY)).toBe('[{"id":"g1",');
-    await AsyncStorage.setItem(GAMES_KEY, 'second-bad');
     await expect(StorageService.loadGamesForWrite()).resolves.toEqual([]);
-    expect(await AsyncStorage.getItem(BACKUP_KEY)).toBe('[{"id":"g1",');
+    expect((await readBackup()).map(e => e.raw)).toEqual(['[{"id":"g1",']);
   });
 
   it('a non-array top level is backed up and reads as []', async () => {
     await AsyncStorage.setItem(GAMES_KEY, '{"id":"g1"}');
     await expect(StorageService.loadGames()).resolves.toEqual([]);
-    expect(await AsyncStorage.getItem(BACKUP_KEY)).toBe('{"id":"g1"}');
+    expect((await readBackup()).map(e => e.raw)).toEqual(['{"id":"g1"}']);
+  });
+
+  it("backs up unreadable games under the account's key", async () => {
+    await AsyncStorage.setItem(GAMES_KEY, '{oops');
+    await expect(StorageService.loadGamesForWrite('u1')).resolves.toEqual([]);
+    const entries = await readBackup('@cashcage:games.corrupt:u1');
+    expect(entries).toHaveLength(1);
+    expect(entries[0].raw).toBe('{oops');
+    expect(await AsyncStorage.getItem(BACKUP_KEY)).toBeNull();
+  });
+
+  it('keeps a second corruption', async () => {
+    await AsyncStorage.setItem(GAMES_KEY, '{one');
+    await StorageService.loadGamesForWrite('u1');
+    await AsyncStorage.setItem(GAMES_KEY, '{two');
+    await StorageService.loadGamesForWrite('u1');
+    expect((await readBackup('@cashcage:games.corrupt:u1')).map(e => e.raw)).toEqual(['{one', '{two']);
+  });
+
+  it('caps the backup at GAMES_BACKUP_LIMIT, dropping the oldest', async () => {
+    for (const raw of ['{a', '{b', '{c', '{d']) {
+      await AsyncStorage.setItem(GAMES_KEY, raw);
+      await StorageService.loadGamesForWrite('u1');
+    }
+    expect(GAMES_BACKUP_LIMIT).toBe(3);
+    expect((await readBackup('@cashcage:games.corrupt:u1')).map(e => e.raw)).toEqual(['{b', '{c', '{d']);
+  });
+
+  it('backs up without a uid to the unscoped key', async () => {
+    await AsyncStorage.setItem(GAMES_KEY, '{oops');
+    await expect(StorageService.loadGames()).resolves.toEqual([]);
+    expect((await readBackup()).map(e => e.raw)).toEqual(['{oops']);
+  });
+
+  it('wraps a legacy plain-text backup as one entry instead of dropping it', async () => {
+    await AsyncStorage.setItem(BACKUP_KEY, 'old raw text');
+    await AsyncStorage.setItem(GAMES_KEY, '{new');
+    await StorageService.loadGamesForWrite();
+    const entries = await readBackup();
+    expect(entries.map(e => e.raw)).toEqual(['old raw text', '{new']);
+    expect(entries[0].at).toBe(0);
   });
 
   it('loadGamesForWrite throws when the backup cannot be written', async () => {

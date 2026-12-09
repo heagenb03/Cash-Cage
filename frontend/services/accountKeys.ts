@@ -4,6 +4,7 @@ import {
   SAVED_PLAYER_NAMES_KEY_BASE,
   SAVED_PLAYER_TOMBSTONES_KEY_BASE,
 } from '@/services/savedPlayersService';
+import { GAMES_BACKUP_KEY_BASE } from '@/services/storageService';
 import { forgetTierCacheMemo, TIER_CACHE_KEY } from '@/services/tierCache';
 import { LEFTOVER_DISMISSED_KEY } from '@/services/leftoverDismissal';
 import { REMINDER_PREF_KEY } from '@/services/reminderPrefs';
@@ -13,7 +14,7 @@ import { LAST_OFFERED_KEY_BASE } from '@/utils/clipboardHandoff';
 /**
  * Every AsyncStorage key that belongs to ONE account (`<base>:<uid>`). Account
  * deletion removes them all, so a new account on the same uid-less device starts
- * clean. Games keys are not here: they are device-wide and cleared by
+ * clean. The games list keys are not here: they are device-wide and cleared by
  * `StorageService.clearAll()` on user switch.
  */
 export const ACCOUNT_KEY_BASES: readonly string[] = [
@@ -24,6 +25,7 @@ export const ACCOUNT_KEY_BASES: readonly string[] = [
   LAST_OFFERED_KEY_BASE,
   LEFTOVER_DISMISSED_KEY,
   REMINDER_PREF_KEY,
+  GAMES_BACKUP_KEY_BASE,
   // Retired and unread; may still sit in storage on older installs.
   'cc.accountSectionsExpanded',
 ];

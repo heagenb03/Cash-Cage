@@ -1,11 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Game } from '@/types/game';
+import { prefKeyFor } from '@/services/userPrefsService';
 import { withLegacyPayment, withSynthesizedMethods } from '@/utils/paymentMethods';
 
 const GAMES_KEY = '@cashcage:games';
-// Unparseable games text is copied here before the list is treated as empty. Not cleared
-// by clearAll: it is the only copy of whatever the unreadable text held.
-const GAMES_BACKUP_KEY = '@cashcage:games.corrupt';
+// Unparseable games text is copied here (per account: `<base>:<uid>`, the bare base with
+// no uid) before the list is treated as empty. The value is a JSON array of
+// { at, raw } entries, oldest first, at most GAMES_BACKUP_LIMIT. Not cleared by clearAll:
+// it is the only copy of whatever the unreadable text held. Account deletion removes it
+// (ACCOUNT_KEY_BASES).
+export const GAMES_BACKUP_KEY_BASE = '@cashcage:games.corrupt';
+export const GAMES_BACKUP_LIMIT = 3;
 const ACTIVE_GAME_ID_KEY = '@cashcage:activeGameId';
 // Durable record of games whose Firestore write/delete had not been acknowledged.
 // SyncService keeps this in step with its in-memory maps; see the comment on
@@ -48,9 +53,9 @@ export class StorageService {
    * Anything that reads, changes and writes the list back must use loadGamesForWrite.
    * Saving from a false [] erases every other stored game (ultra review 1.1).
    */
-  static async loadGames(): Promise<Game[]> {
+  static async loadGames(uid?: string): Promise<Game[]> {
     try {
-      return await StorageService.loadGamesForWrite();
+      return await StorageService.loadGamesForWrite(uid);
     } catch (error) {
       console.error('Error loading games:', error);
       return [];
@@ -61,11 +66,12 @@ export class StorageService {
    * Read the games for a read-modify-write. Throws when the stored text cannot be read,
    * so the caller writes nothing. A game with a missing players/transactions list reads
    * with an empty one, and a non-object entry is skipped, so one bad game cannot hide the
-   * others. Text that is not a JSON array is copied once to GAMES_BACKUP_KEY and reads as
+   * others. Text that is not a JSON array is copied to the account's backup key (see
+   * GAMES_BACKUP_KEY_BASE; the last GAMES_BACKUP_LIMIT distinct copies are kept) and reads as
    * []; if that copy cannot be written, this throws rather than let a write replace text
    * that was never backed up.
    */
-  static async loadGamesForWrite(): Promise<Game[]> {
+  static async loadGamesForWrite(uid?: string): Promise<Game[]> {
     const jsonValue = await AsyncStorage.getItem(GAMES_KEY);
     if (!jsonValue) return [];
 
@@ -76,7 +82,7 @@ export class StorageService {
       games = undefined;
     }
     if (!Array.isArray(games)) {
-      await StorageService.backUpUnreadableGames(jsonValue);
+      await StorageService.backUpUnreadableGames(jsonValue, uid);
       return [];
     }
 
@@ -106,11 +112,34 @@ export class StorageService {
       }));
   }
 
-  /** Keep the first unreadable copy only: a later one must not replace it. */
-  private static async backUpUnreadableGames(raw: string): Promise<void> {
-    const existing = await AsyncStorage.getItem(GAMES_BACKUP_KEY);
-    if (existing === null) await AsyncStorage.setItem(GAMES_BACKUP_KEY, raw);
-    console.error('Stored games are not a JSON array; copied to', GAMES_BACKUP_KEY);
+  /**
+   * Append the unreadable text to this account's backup, dropping the oldest entry past
+   * GAMES_BACKUP_LIMIT. The same text again (every launch re-reads it) is not stored twice.
+   * A pre-existing value that is not an entry array is kept as one legacy entry.
+   */
+  private static async backUpUnreadableGames(raw: string, uid?: string): Promise<void> {
+    const key = uid ? prefKeyFor(GAMES_BACKUP_KEY_BASE, uid) : GAMES_BACKUP_KEY_BASE;
+    const existing = await AsyncStorage.getItem(key);
+    let entries: { at: number; raw: string }[] = [];
+    if (existing !== null) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(existing);
+      } catch {
+        parsed = undefined;
+      }
+      const isEntries =
+        Array.isArray(parsed) &&
+        parsed.every(
+          (e) => e !== null && typeof e === 'object' && typeof (e as any).raw === 'string',
+        );
+      entries = isEntries ? (parsed as { at: number; raw: string }[]) : [{ at: 0, raw: existing }];
+    }
+    if (!entries.some((e) => e.raw === raw)) {
+      entries = [...entries, { at: Date.now(), raw }].slice(-GAMES_BACKUP_LIMIT);
+      await AsyncStorage.setItem(key, JSON.stringify(entries));
+    }
+    console.error('Stored games are not a JSON array; copied to', key);
   }
 
   static async saveActiveGameId(gameId: string | null): Promise<void> {

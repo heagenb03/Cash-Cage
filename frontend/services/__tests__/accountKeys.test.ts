@@ -25,7 +25,7 @@ beforeEach(async () => {
 describe('accountKeysFor', () => {
   it('builds <base>:<uid> for every base', () => {
     const keys = accountKeysFor('u1');
-    expect(keys).toHaveLength(12);
+    expect(keys).toHaveLength(13);
     expect(keys).toEqual(ACCOUNT_KEY_BASES.map((b) => `${b}:u1`));
     expect(keys).toEqual(
       expect.arrayContaining([
@@ -36,6 +36,7 @@ describe('accountKeysFor', () => {
         'cc.currency:u1',
         'cc.leftoverDismissed:u1',
         'cc.reminders:u1',
+        '@cashcage:games.corrupt:u1',
       ]),
     );
   });
@@ -91,6 +92,14 @@ describe('purgeAccountLocalData', () => {
     await purgeAccountLocalData('u1');
     expect(await AsyncStorage.getItem('cc.reminders:u1')).toBeNull();
     expect(await AsyncStorage.getItem('cc.reminders:u2')).toBe('{}');
+  });
+
+  it('purgeAccountLocalData removes the games backup', async () => {
+    await AsyncStorage.setItem('@cashcage:games.corrupt:u1', '[]');
+    await AsyncStorage.setItem('@cashcage:games.corrupt:u2', '[]');
+    await purgeAccountLocalData('u1');
+    expect(await AsyncStorage.getItem('@cashcage:games.corrupt:u1')).toBeNull();
+    expect(await AsyncStorage.getItem('@cashcage:games.corrupt:u2')).toBe('[]');
   });
 
   it('keeps going when one removeItem rejects', async () => {
