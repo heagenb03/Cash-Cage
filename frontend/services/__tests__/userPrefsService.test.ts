@@ -13,6 +13,8 @@ import {
   UNSENT_SUFFIX,
   UNSENT_PREF_KEY_BASES,
   readUnsentPref,
+  readUnsentMarker,
+  resendUnsentPref,
   sendPref,
 } from '@/services/userPrefsService';
 
@@ -285,8 +287,8 @@ describe('sendPref / unsent markers', () => {
     await flush();
     expect(send).toHaveBeenCalledTimes(1);
     // The marker must already be stored at the moment send runs, not just afterwards.
-    expect(markerAtSend).toBe('EUR');
-    expect(await AsyncStorage.getItem(markerKey('u_w'))).toBe('EUR');
+    expect(markerAtSend).toMatch(/^v2:[^:]+:EUR$/);
+    expect(await readUnsentPref(BASE, 'u_w')).toBe('EUR');
     expect(await readUnsentPref(BASE, 'u_w')).toBe('EUR');
     d.resolve();
   });
@@ -303,7 +305,7 @@ describe('sendPref / unsent markers', () => {
     const send = jest.fn(() => Promise.reject(new Error('offline')));
     await expect(sendPref('u_f', BASE, FIELD, 'EUR', 'EUR', send)).resolves.toBeUndefined();
     await flush();
-    expect(await AsyncStorage.getItem(markerKey('u_f'))).toBe('EUR');
+    expect(await readUnsentPref(BASE, 'u_f')).toBe('EUR');
   });
 
   it('never throws when AsyncStorage itself rejects', async () => {
@@ -328,7 +330,7 @@ describe('sendPref / unsent markers', () => {
     await sendPref('u_o', BASE, FIELD, 'GBP', 'GBP', () => gbp.promise);
     eur.resolve();
     await flush();
-    expect(await AsyncStorage.getItem(markerKey('u_o'))).toBe('GBP');
+    expect(await readUnsentPref(BASE, 'u_o')).toBe('GBP');
     gbp.resolve();
     await flush();
     expect(await AsyncStorage.getItem(markerKey('u_o'))).toBeNull();
@@ -343,7 +345,7 @@ describe('sendPref / unsent markers', () => {
     const pending = sendPref('u_r', BASE, FIELD, 'GBP', 'GBP', () => gbp.promise);
     await pending;
     await flush();
-    expect(await AsyncStorage.getItem(markerKey('u_r'))).toBe('GBP');
+    expect(await readUnsentPref(BASE, 'u_r')).toBe('GBP');
     gbp.resolve();
   });
 
@@ -355,7 +357,7 @@ describe('sendPref / unsent markers', () => {
     d1.resolve();
     await flush();
     expect(await AsyncStorage.getItem(markerKey('u1'))).toBeNull();
-    expect(await AsyncStorage.getItem(markerKey('u2'))).toBe('EUR');
+    expect(await readUnsentPref(BASE, 'u2')).toBe('EUR');
     d2.resolve();
   });
 
@@ -381,5 +383,94 @@ describe('sendPref / unsent markers', () => {
     expect(sendGbp).toHaveBeenCalledTimes(1);
     gbp.resolve();
     await flush();
+  });
+
+  it('A, B, A with slow acks: the first A ack keeps the last A marker', async () => {
+    const a1 = deferred();
+    const b = deferred();
+    const a2 = deferred();
+    await sendPref('u_m2', BASE, FIELD, 'EUR', 'EUR', () => a1.promise);
+    await sendPref('u_m2', BASE, FIELD, 'GBP', 'GBP', () => b.promise);
+    await sendPref('u_m2', BASE, FIELD, 'EUR', 'EUR', () => a2.promise);
+    a1.resolve();
+    await flush();
+    expect(await readUnsentPref(BASE, 'u_m2')).toBe('EUR');
+    b.resolve();
+    await flush();
+    expect(await readUnsentPref(BASE, 'u_m2')).toBe('EUR');
+    a2.resolve();
+    await flush();
+    expect(await readUnsentPref(BASE, 'u_m2')).toBeNull();
+  });
+
+  it('resend skips when the marker changed', async () => {
+    const never = () => new Promise<void>(() => {});
+    await sendPref('u_m1', BASE, FIELD, 'EUR', 'EUR', never);
+    const m = await readUnsentMarker(BASE, 'u_m1');
+    await sendPref('u_m1', BASE, FIELD, 'GBP', 'GBP', never);
+    const resend = jest.fn(() => Promise.resolve());
+    await resendUnsentPref('u_m1', BASE, FIELD, 'EUR', m!, resend);
+    await flush();
+    expect(resend).not.toHaveBeenCalled();
+    expect(await readUnsentPref(BASE, 'u_m1')).toBe('GBP');
+  });
+
+  it('resend sends and clears an unchanged marker without rewriting it', async () => {
+    await sendPref('u_rs', BASE, FIELD, 'EUR', 'EUR', () => Promise.reject(new Error('offline')));
+    await flush();
+    const m = await readUnsentMarker(BASE, 'u_rs');
+    expect(m?.text).toBe('EUR');
+    const d = deferred();
+    const resend = jest.fn(() => d.promise);
+    await resendUnsentPref('u_rs', BASE, FIELD, 'EUR', m!, resend);
+    await flush();
+    expect(resend).toHaveBeenCalledTimes(1);
+    expect(resend).toHaveBeenCalledWith('u_rs', { currency: 'EUR' });
+    expect(await AsyncStorage.getItem(markerKey('u_rs'))).toBe(m!.raw);
+    d.resolve();
+    await flush();
+    expect(await AsyncStorage.getItem(markerKey('u_rs'))).toBeNull();
+  });
+
+  it('resend ack keeps a newer marker', async () => {
+    await sendPref('u_rk', BASE, FIELD, 'EUR', 'EUR', () => Promise.reject(new Error('offline')));
+    await flush();
+    const m = await readUnsentMarker(BASE, 'u_rk');
+    const d = deferred();
+    await resendUnsentPref('u_rk', BASE, FIELD, 'EUR', m!, () => d.promise);
+    await flush();
+    await sendPref('u_rk', BASE, FIELD, 'GBP', 'GBP', () => new Promise<void>(() => {}));
+    d.resolve();
+    await flush();
+    expect(await readUnsentPref(BASE, 'u_rk')).toBe('GBP');
+  });
+
+  it('repeat resend of the same marker while pending sends once', async () => {
+    await sendPref('u_rr', BASE, FIELD, 'EUR', 'EUR', () => Promise.reject(new Error('offline')));
+    await flush();
+    const m = await readUnsentMarker(BASE, 'u_rr');
+    const d = deferred();
+    const resend = jest.fn(() => d.promise);
+    await resendUnsentPref('u_rr', BASE, FIELD, 'EUR', m!, resend);
+    await resendUnsentPref('u_rr', BASE, FIELD, 'EUR', m!, resend);
+    await flush();
+    expect(resend).toHaveBeenCalledTimes(1);
+    d.resolve();
+    await flush();
+  });
+
+  it('legacy plain marker reads and clears', async () => {
+    await AsyncStorage.setItem(markerKey('u_lg'), '2.5');
+    const m = await readUnsentMarker(BASE, 'u_lg');
+    expect(m).toEqual({ text: '2.5', raw: '2.5' });
+    expect(await readUnsentPref(BASE, 'u_lg')).toBe('2.5');
+    await resendUnsentPref('u_lg', BASE, FIELD, 2.5, m!, () => Promise.resolve());
+    await flush();
+    expect(await AsyncStorage.getItem(markerKey('u_lg'))).toBeNull();
+  });
+
+  it('marker text containing a colon round-trips', async () => {
+    await sendPref('u_cl', BASE, FIELD, 'a:b', 'a:b', () => new Promise<void>(() => {}));
+    expect(await readUnsentPref(BASE, 'u_cl')).toBe('a:b');
   });
 });

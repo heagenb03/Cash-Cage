@@ -27,6 +27,7 @@ jest.mock('@/contexts/AuthContext', () => ({
 
 import { CurrencyProvider, useCurrency } from '@/contexts/CurrencyContext';
 import { GameDefaultsProvider, useGameDefaults } from '@/contexts/GameDefaultsContext';
+import { PREF_KEYS, readUnsentPref } from '@/services/userPrefsService';
 
 let currency: ReturnType<typeof useCurrency> | null = null;
 let defaults: ReturnType<typeof useGameDefaults> | null = null;
@@ -91,7 +92,7 @@ describe('unsent preference markers', () => {
     });
     expect(done).toBe(true);
     expect(currency!.currency).toBe('GBP');
-    expect(await AsyncStorage.getItem('cc.currency.unsent:u1')).toBe('GBP');
+    expect(await readUnsentPref(PREF_KEYS.currency, 'u1')).toBe('GBP');
   });
 
   it('a default setter resolves while updateDoc never settles', async () => {
@@ -103,6 +104,16 @@ describe('unsent preference markers', () => {
       done = true;
     });
     expect(done).toBe(true);
-    expect(await AsyncStorage.getItem('cc.defaultTolerance.unsent:u1')).toBe('5');
+    expect(await readUnsentPref(PREF_KEYS.defaultTolerance, 'u1')).toBe('5');
+  });
+
+  it('a sequenced marker wins, is re-sent, and its ack clears it', async () => {
+    await AsyncStorage.setItem('cc.currency:u1', 'EUR');
+    await AsyncStorage.setItem('cc.currency.unsent:u1', 'v2:1.1:EUR');
+    await mount();
+    expect(currency!.currency).toBe('EUR');
+    expect(mockUpdateDoc).toHaveBeenCalledWith(expect.anything(), { currency: 'EUR' });
+    await act(async () => { await new Promise<void>((r) => setImmediate(r)); });
+    expect(await AsyncStorage.getItem('cc.currency.unsent:u1')).toBeNull();
   });
 });

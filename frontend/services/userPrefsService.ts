@@ -103,10 +103,14 @@ export async function seedPrefIfAbsent(
 // server acks, and with the in-memory cache a queued write dies with the
 // process. So a preference changed offline would (a) hold any caller that awaits
 // the write, and (b) after a kill + relaunch lose to the still-old `userDoc`.
-// `sendPref` writes a per-preference, per-uid marker holding the local text
-// BEFORE sending and removes it only on ack, only if it still holds that text.
+// `sendPref` writes a per-preference, per-uid marker BEFORE sending and removes
+// it only on ack, only if it still holds exactly what that call wrote. The
+// marker is `v2:<seq>:<text>`: the seq is unique per call, so an ack for an
+// earlier pick of the same value (A, B, A) cannot clear the latest one.
 // While a marker is set, the loads resolve the preference from the local copy
-// and send it again.
+// and re-send it with `resendUnsentPref`, which sends only if the marker is
+// still the one the load read, and never rewrites it. A marker without the
+// `v2:` prefix (written by an earlier build) is plain text.
 // ---------------------------------------------------------------------------
 
 /** Appended to a preference base key to form its unsent-marker base key. */
@@ -120,9 +124,38 @@ export const UNSENT_PREF_KEY_BASES: readonly string[] = Object.values(PREF_KEYS)
   (base) => base + UNSENT_SUFFIX
 );
 
+const MARKER_PREFIX = 'v2:';
+
+/** An unsent marker: the preference text and the exact stored value. */
+export interface UnsentMarker {
+  text: string;
+  raw: string;
+}
+
+function parseMarker(raw: string): UnsentMarker {
+  if (raw.startsWith(MARKER_PREFIX)) {
+    const rest = raw.slice(MARKER_PREFIX.length);
+    const sep = rest.indexOf(':');
+    if (sep >= 0) return { text: rest.slice(sep + 1), raw };
+  }
+  return { text: raw, raw };
+}
+
+let markerSeq = 0;
+function newMarkerRaw(text: string): string {
+  markerSeq += 1;
+  return `${MARKER_PREFIX}${Date.now()}.${markerSeq}:${text}`;
+}
+
+/** The unsent marker of a preference whose Firestore write has not been acked, or null. */
+export async function readUnsentMarker(base: string, uid: string | undefined): Promise<UnsentMarker | null> {
+  const raw = await readPref(base + UNSENT_SUFFIX, uid);
+  return raw === null ? null : parseMarker(raw);
+}
+
 /** The local text of a preference whose Firestore write has not been acked, or null. */
 export async function readUnsentPref(base: string, uid: string | undefined): Promise<string | null> {
-  return readPref(base + UNSENT_SUFFIX, uid);
+  return (await readUnsentMarker(base, uid))?.text ?? null;
 }
 
 type PrefSender = (uid: string, patch: Record<string, unknown>) => Promise<void>;
@@ -152,9 +185,36 @@ function enqueueMarkerOp(key: string, op: () => Promise<void>): Promise<void> {
   return next;
 }
 
-// Pending sends by marker key, so a repeat call with the same text is a no-op
-// (the contexts' load runs on every userDoc snapshot).
-const inFlight = new Map<string, { text: string }>();
+// Pending sends by marker key, so a repeat call with the same text (sendPref) or
+// the same marker (resendUnsentPref) is a no-op (the contexts' load runs on
+// every userDoc snapshot).
+const inFlight = new Map<string, { text: string; raw: string }>();
+
+/** Ack handler: remove the marker only if it still holds `raw`. */
+function clearMarkerIf(key: string, raw: string): Promise<void> {
+  return enqueueMarkerOp(key, async () => {
+    if ((await AsyncStorage.getItem(key)) === raw) await AsyncStorage.removeItem(key);
+  }).catch((err) => console.warn('sendPref: could not clear the unsent marker', key, err));
+}
+
+function startSend(
+  key: string,
+  entry: { text: string; raw: string },
+  run: () => Promise<void>
+): void {
+  const release = () => {
+    if (inFlight.get(key) === entry) inFlight.delete(key);
+  };
+  try {
+    run().then(
+      () => clearMarkerIf(key, entry.raw),
+      () => undefined // offline or rejected: the marker stays so the next load retries
+    ).finally(release);
+  } catch (err) {
+    release();
+    console.warn('sendPref: send threw', key, err);
+  }
+}
 
 /**
  * Send a preference to the user doc with an unsent marker around it.
@@ -172,28 +232,47 @@ export async function sendPref(
 ): Promise<void> {
   const key = prefKeyFor(base + UNSENT_SUFFIX, uid);
   if (inFlight.get(key)?.text === text) return;
-  const entry = { text };
+  const entry = { text, raw: newMarkerRaw(text) };
   inFlight.set(key, entry);
-  const release = () => {
-    if (inFlight.get(key) === entry) inFlight.delete(key);
-  };
   try {
-    await enqueueMarkerOp(key, () => AsyncStorage.setItem(key, text));
+    await enqueueMarkerOp(key, () => AsyncStorage.setItem(key, entry.raw));
   } catch (err) {
     // Not fatal: the send below still carries the value while the app lives.
     console.warn('sendPref: could not write the unsent marker', key, err);
   }
+  startSend(key, entry, () => send(uid, { [field]: value }));
+}
+
+/**
+ * Re-send a preference whose unsent marker a load read (`readUnsentMarker`).
+ *
+ * Sends only if the stored marker is still exactly `marker.raw` (a newer pick
+ * wins otherwise), never writes the marker, and on ack removes it only if it
+ * still holds `marker.raw`. A repeat call for the same marker while one is
+ * pending is a no-op. Resolves once the check has run; never throws.
+ */
+export async function resendUnsentPref(
+  uid: string,
+  base: string,
+  field: string,
+  value: string | number,
+  marker: UnsentMarker,
+  send: PrefSender = defaultSend
+): Promise<void> {
+  const key = prefKeyFor(base + UNSENT_SUFFIX, uid);
+  if (inFlight.get(key)?.raw === marker.raw) return;
   try {
-    send(uid, { [field]: value }).then(
-      () =>
-        enqueueMarkerOp(key, async () => {
-          if ((await AsyncStorage.getItem(key)) === text) await AsyncStorage.removeItem(key);
-        }).catch((err) => console.warn('sendPref: could not clear the unsent marker', key, err)),
-      () => undefined // offline or rejected: the marker stays so the next load retries
-    ).finally(release);
+    await enqueueMarkerOp(key, async () => {
+      if ((await AsyncStorage.getItem(key)) !== marker.raw) return;
+      if (inFlight.get(key)?.raw === marker.raw) return;
+      const entry = { text: marker.text, raw: marker.raw };
+      inFlight.set(key, entry);
+      // Started inside the marker op, so no newer marker write can land between
+      // the check and the send; Firestore applies this client's writes in order.
+      startSend(key, entry, () => send(uid, { [field]: value }));
+    });
   } catch (err) {
-    release();
-    console.warn('sendPref: send threw', key, err);
+    console.warn('resendUnsentPref: could not read the unsent marker', key, err);
   }
 }
 

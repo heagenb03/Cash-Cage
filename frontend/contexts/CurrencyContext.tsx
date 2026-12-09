@@ -9,7 +9,8 @@ import {
 import {
   PREF_KEYS,
   readPref,
-  readUnsentPref,
+  readUnsentMarker,
+  resendUnsentPref,
   writePref,
   sendPref,
   ensureLegacyPrefsPurged,
@@ -104,10 +105,11 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       ensureLegacyPrefsPurged();
       // Signed out: stay on the default and read no account's preference.
       if (!uid) return;
-      const [stored, unsent] = await Promise.all([
+      const [stored, unsentMarker] = await Promise.all([
         readPref(PREF_KEYS.currency, uid),
-        readUnsentPref(PREF_KEYS.currency, uid),
+        readUnsentMarker(PREF_KEYS.currency, uid),
       ]);
+      const unsent = unsentMarker?.text ?? null;
       // Guard against a fast account switch resolving out of order.
       if (cancelled) return;
       // Trust userDoc only when it is THIS account's fetched, existing doc: on an
@@ -119,8 +121,9 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       const resolved =
         unsentCode ??
         resolveEnumPref<CurrencyCode>(docIsOurs ? userDoc?.currency : undefined, stored, CURRENCY_CODES);
-      if (unsentCode !== undefined) {
-        void sendPref(uid, PREF_KEYS.currency, 'currency', unsentCode, unsentCode);
+      // Re-send only while the marker is still the one read here (a newer pick wins).
+      if (unsentCode !== undefined && unsentMarker) {
+        void resendUnsentPref(uid, PREF_KEYS.currency, 'currency', unsentCode, unsentMarker);
       }
       setLocalReadUid(uid);
       if (resolved !== undefined) {

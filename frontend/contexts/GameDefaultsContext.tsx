@@ -3,7 +3,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   PREF_KEYS,
   readPref,
-  readUnsentPref,
+  readUnsentMarker,
+  resendUnsentPref,
   writePref,
   sendPref,
   ensureLegacyPrefsPurged,
@@ -84,7 +85,7 @@ export function GameDefaultsProvider({ children }: { children: ReactNode }) {
 
       const [
         [storedUnit, storedMode, storedTol, storedBuyIn],
-        [unsentUnit, unsentMode, unsentTol, unsentBuyIn],
+        [unitMarker, modeMarker, tolMarker, buyInMarker],
       ] = await Promise.all([
         Promise.all([
           readPref(PREF_KEYS.defaultCashUnit, uid),
@@ -93,12 +94,16 @@ export function GameDefaultsProvider({ children }: { children: ReactNode }) {
           readPref(PREF_KEYS.defaultBuyIn, uid),
         ]),
         Promise.all([
-          readUnsentPref(PREF_KEYS.defaultCashUnit, uid),
-          readUnsentPref(PREF_KEYS.defaultSettlementMode, uid),
-          readUnsentPref(PREF_KEYS.defaultTolerance, uid),
-          readUnsentPref(PREF_KEYS.defaultBuyIn, uid),
+          readUnsentMarker(PREF_KEYS.defaultCashUnit, uid),
+          readUnsentMarker(PREF_KEYS.defaultSettlementMode, uid),
+          readUnsentMarker(PREF_KEYS.defaultTolerance, uid),
+          readUnsentMarker(PREF_KEYS.defaultBuyIn, uid),
         ]),
       ]);
+      const unsentUnit = unitMarker?.text ?? null;
+      const unsentMode = modeMarker?.text ?? null;
+      const unsentTol = tolMarker?.text ?? null;
+      const unsentBuyIn = buyInMarker?.text ?? null;
       // A fast account switch can resolve this read after the next account's
       // reset has already run; dropping it here is what keeps A's value from
       // landing on top of B.
@@ -118,17 +123,18 @@ export function GameDefaultsProvider({ children }: { children: ReactNode }) {
       const tol = unsentTolValue ?? resolveFloatPref(userDoc?.defaultTolerance, storedTol);
       const buyIn = unsentBuyInValue ?? resolveFloatPref(userDoc?.defaultBuyIn, storedBuyIn);
 
-      if (unsentUnitValue !== undefined && unsentUnit !== null) {
-        void sendPref(uid, PREF_KEYS.defaultCashUnit, 'defaultCashUnit', unsentUnitValue, unsentUnit);
+      // Re-send only while each marker is still the one read here (a newer pick wins).
+      if (unsentUnitValue !== undefined && unitMarker) {
+        void resendUnsentPref(uid, PREF_KEYS.defaultCashUnit, 'defaultCashUnit', unsentUnitValue, unitMarker);
       }
-      if (unsentModeValue !== undefined) {
-        void sendPref(uid, PREF_KEYS.defaultSettlementMode, 'defaultSettlementMode', unsentModeValue, unsentModeValue);
+      if (unsentModeValue !== undefined && modeMarker) {
+        void resendUnsentPref(uid, PREF_KEYS.defaultSettlementMode, 'defaultSettlementMode', unsentModeValue, modeMarker);
       }
-      if (unsentTolValue !== undefined && unsentTol !== null) {
-        void sendPref(uid, PREF_KEYS.defaultTolerance, 'defaultTolerance', unsentTolValue, unsentTol);
+      if (unsentTolValue !== undefined && tolMarker) {
+        void resendUnsentPref(uid, PREF_KEYS.defaultTolerance, 'defaultTolerance', unsentTolValue, tolMarker);
       }
-      if (unsentBuyInValue !== undefined && unsentBuyIn !== null) {
-        void sendPref(uid, PREF_KEYS.defaultBuyIn, 'defaultBuyIn', unsentBuyInValue, unsentBuyIn);
+      if (unsentBuyInValue !== undefined && buyInMarker) {
+        void resendUnsentPref(uid, PREF_KEYS.defaultBuyIn, 'defaultBuyIn', unsentBuyInValue, buyInMarker);
       }
 
       setCashUnitState(unit);
