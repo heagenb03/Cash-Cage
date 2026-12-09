@@ -1419,14 +1419,21 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     // so a refusal means "already gone" or "not yours": a retry can never succeed.
     (deleteSharedGame as jest.Mock).mockRejectedValue(denied());
     await StorageService.saveGames([makeGame([{ id: 'A', name: 'Alice' }])]);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await SyncService.deleteGame(UID, 'game1', 'share1');
+      await settle();
+      expect(deleteSharedGame).toHaveBeenCalledTimes(1);
 
-    await SyncService.deleteGame(UID, 'game1', 'share1');
-    await settle();
-    expect(deleteSharedGame).toHaveBeenCalledTimes(1);
-
-    await advance(600_000);
-    expect(deleteSharedGame).toHaveBeenCalledTimes(1);
-    expect((await StorageService.loadPendingMutations()).sharedDeletes).toEqual([]);
+      await advance(600_000);
+      expect(deleteSharedGame).toHaveBeenCalledTimes(1);
+      expect((await StorageService.loadPendingMutations()).sharedDeletes).toEqual([]);
+      const shareWarns = warn.mock.calls.filter(c => String(c[0]).includes('share'));
+      expect(shareWarns).toHaveLength(1);
+      expect(String(shareWarns[0][0])).toContain('dropping it');
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('still retries a share delete that failed offline', async () => {

@@ -238,8 +238,15 @@ function requeue(
 ): void {
   if (kind !== 'share' && gen !== undefined && gen !== currentGeneration(id)) return;
   const offline = isFirestoreOfflineError(err);
-  if (offline) console.debug(`SyncService: Firestore ${kind} deferred — device offline`);
-  else console.warn(`SyncService: Firestore ${kind} failed, will retry`, err);
+  // A refused share delete is dropped, not retried, and logs only its own warning (below).
+  const refusedShare =
+    kind === 'share' &&
+    pendingSharedDeletes.has(id) &&
+    (err as { code?: unknown } | null)?.code === 'permission-denied';
+  if (!refusedShare) {
+    if (offline) console.debug(`SyncService: Firestore ${kind} deferred — device offline`);
+    else console.warn(`SyncService: Firestore ${kind} failed, will retry`, err);
+  }
 
   if (kind === 'share') {
     // Same ownership gate as the game kinds: a share delete that rejects after a user
