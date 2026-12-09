@@ -19,6 +19,15 @@ type SettlementMode = 'optimal' | 'banker';
 
 const SETTLEMENT_MODES: readonly SettlementMode[] = ['optimal', 'banker'];
 
+/** How the load resolves one game-default preference. */
+interface PrefLoadSpec {
+  base: string;
+  field: string;
+  docValue: unknown;
+  resolve: (docValue: unknown, stored: string | null) => string | number | undefined;
+  apply: (value: string | number | undefined) => void;
+}
+
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
@@ -84,27 +93,42 @@ export function GameDefaultsProvider({ children }: { children: ReactNode }) {
       // Signed out: hold "unset" and read no account's preferences.
       if (!uid) return;
 
-      const [
-        [storedUnit, storedMode, storedTol, storedBuyIn],
-        [unitMarker, modeMarker, tolMarker, buyInMarker],
-      ] = await Promise.all([
-        Promise.all([
-          readPref(PREF_KEYS.defaultCashUnit, uid),
-          readPref(PREF_KEYS.defaultSettlementMode, uid),
-          readPref(PREF_KEYS.defaultTolerance, uid),
-          readPref(PREF_KEYS.defaultBuyIn, uid),
-        ]),
-        Promise.all([
-          readUnsentMarker(PREF_KEYS.defaultCashUnit, uid),
-          readUnsentMarker(PREF_KEYS.defaultSettlementMode, uid),
-          readUnsentMarker(PREF_KEYS.defaultTolerance, uid),
-          readUnsentMarker(PREF_KEYS.defaultBuyIn, uid),
-        ]),
+      // One entry per preference; every step below runs over them in this order.
+      const specs: PrefLoadSpec[] = [
+        {
+          base: PREF_KEYS.defaultCashUnit,
+          field: 'defaultCashUnit',
+          docValue: userDoc?.defaultCashUnit,
+          resolve: resolveIntPref,
+          apply: (v) => setCashUnitState(v as number | undefined),
+        },
+        {
+          base: PREF_KEYS.defaultSettlementMode,
+          field: 'defaultSettlementMode',
+          docValue: userDoc?.defaultSettlementMode,
+          resolve: (doc, stored) => resolveEnumPref(doc, stored, SETTLEMENT_MODES),
+          apply: (v) => setModeState(v as SettlementMode | undefined),
+        },
+        {
+          base: PREF_KEYS.defaultTolerance,
+          field: 'defaultTolerance',
+          docValue: userDoc?.defaultTolerance,
+          resolve: resolveFloatPref,
+          apply: (v) => setToleranceState(v as number | undefined),
+        },
+        {
+          base: PREF_KEYS.defaultBuyIn,
+          field: 'defaultBuyIn',
+          docValue: userDoc?.defaultBuyIn,
+          resolve: resolveFloatPref,
+          apply: (v) => setBuyInState(v as number | undefined),
+        },
+      ];
+
+      const [stored, markers] = await Promise.all([
+        Promise.all(specs.map((spec) => readPref(spec.base, uid))),
+        Promise.all(specs.map((spec) => readUnsentMarker(spec.base, uid))),
       ]);
-      const unsentUnit = unitMarker?.text ?? null;
-      const unsentMode = modeMarker?.text ?? null;
-      const unsentTol = tolMarker?.text ?? null;
-      const unsentBuyIn = buyInMarker?.text ?? null;
       // A fast account switch can resolve this read after the next account's
       // reset has already run; dropping it here is what keeps A's value from
       // landing on top of B.
@@ -113,59 +137,36 @@ export function GameDefaultsProvider({ children }: { children: ReactNode }) {
       // A preference with an unsent marker was changed locally and never reached
       // the server: the local value wins over the (still old) doc and is re-sent.
       // The marker text is parsed back the same way stored values are.
-      const unsentUnitValue = resolveIntPref(undefined, unsentUnit);
-      const unsentModeValue = resolveEnumPref(undefined, unsentMode, SETTLEMENT_MODES);
-      const unsentTolValue = resolveFloatPref(undefined, unsentTol);
-      const unsentBuyInValue = resolveFloatPref(undefined, unsentBuyIn);
-
-      const unit = unsentUnitValue ?? resolveIntPref(userDoc?.defaultCashUnit, storedUnit);
-      const mode =
-        unsentModeValue ?? resolveEnumPref(userDoc?.defaultSettlementMode, storedMode, SETTLEMENT_MODES);
-      const tol = unsentTolValue ?? resolveFloatPref(userDoc?.defaultTolerance, storedTol);
-      const buyIn = unsentBuyInValue ?? resolveFloatPref(userDoc?.defaultBuyIn, storedBuyIn);
+      const unsentValues = specs.map((spec, i) => spec.resolve(undefined, markers[i]?.text ?? null));
+      const values = specs.map(
+        (spec, i) => unsentValues[i] ?? spec.resolve(spec.docValue, stored[i]),
+      );
 
       // Re-send only while each marker is still the one read here (a newer pick wins).
-      if (unsentUnitValue !== undefined && unitMarker) {
-        void resendUnsentPref(uid, PREF_KEYS.defaultCashUnit, 'defaultCashUnit', unsentUnitValue, unitMarker);
-      }
-      if (unsentModeValue !== undefined && modeMarker) {
-        void resendUnsentPref(uid, PREF_KEYS.defaultSettlementMode, 'defaultSettlementMode', unsentModeValue, modeMarker);
-      }
-      if (unsentTolValue !== undefined && tolMarker) {
-        void resendUnsentPref(uid, PREF_KEYS.defaultTolerance, 'defaultTolerance', unsentTolValue, tolMarker);
-      }
-      if (unsentBuyInValue !== undefined && buyInMarker) {
-        void resendUnsentPref(uid, PREF_KEYS.defaultBuyIn, 'defaultBuyIn', unsentBuyInValue, buyInMarker);
-      }
+      specs.forEach((spec, i) => {
+        const marker = markers[i];
+        const unsent = unsentValues[i];
+        if (unsent !== undefined && marker) {
+          void resendUnsentPref(uid, spec.base, spec.field, unsent, marker);
+        }
+      });
       // A marker whose text does not parse can never be sent: drop it.
-      if (unsentUnitValue === undefined && unitMarker) {
-        void dropUnsentMarker(uid, PREF_KEYS.defaultCashUnit, unitMarker);
-      }
-      if (unsentModeValue === undefined && modeMarker) {
-        void dropUnsentMarker(uid, PREF_KEYS.defaultSettlementMode, modeMarker);
-      }
-      if (unsentTolValue === undefined && tolMarker) {
-        void dropUnsentMarker(uid, PREF_KEYS.defaultTolerance, tolMarker);
-      }
-      if (unsentBuyInValue === undefined && buyInMarker) {
-        void dropUnsentMarker(uid, PREF_KEYS.defaultBuyIn, buyInMarker);
-      }
+      specs.forEach((spec, i) => {
+        const marker = markers[i];
+        if (unsentValues[i] === undefined && marker) {
+          void dropUnsentMarker(uid, spec.base, marker);
+        }
+      });
 
-      setCashUnitState(unit);
-      setModeState(mode);
-      setToleranceState(tol);
-      setBuyInState(buyIn);
+      specs.forEach((spec, i) => spec.apply(values[i]));
 
       // Cache anything that came from the user doc, so this account keeps an
       // offline copy. Without it, purging the legacy keys loses the value for a
       // user whose first launch after the update is offline (userDoc is null on
       // that path) and it never self-heals.
-      await Promise.all([
-        seedPrefIfAbsent(PREF_KEYS.defaultCashUnit, uid, storedUnit, unit),
-        seedPrefIfAbsent(PREF_KEYS.defaultSettlementMode, uid, storedMode, mode),
-        seedPrefIfAbsent(PREF_KEYS.defaultTolerance, uid, storedTol, tol),
-        seedPrefIfAbsent(PREF_KEYS.defaultBuyIn, uid, storedBuyIn, buyIn),
-      ]);
+      await Promise.all(
+        specs.map((spec, i) => seedPrefIfAbsent(spec.base, uid, stored[i], values[i])),
+      );
     };
     load();
     return () => {
