@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { Game } from '@/types/game';
-import { GAMES_BACKUP_LIMIT, StorageService } from '@/services/storageService';
+import { GAMES_BACKUP_LIMIT, GAMES_BACKUP_MAX_CHARS, StorageService } from '@/services/storageService';
 
 // Not exported from storageService.ts — mirrors the literal at storageService.ts:4.
 const GAMES_KEY = '@cashcage:games';
@@ -357,6 +357,26 @@ describe('StorageService game loaders — failed reads (bug 1.1)', () => {
     }
     expect(GAMES_BACKUP_LIMIT).toBe(3);
     expect((await readBackup('@cashcage:games.corrupt:u1')).map(e => e.raw)).toEqual(['{b', '{c', '{d']);
+  });
+
+  it('drops the oldest entries when the total would exceed GAMES_BACKUP_MAX_CHARS', async () => {
+    const big = (c: string) => '{' + c.repeat(Math.floor(GAMES_BACKUP_MAX_CHARS * 0.4));
+    for (const raw of [big('a'), big('b'), big('c')]) {
+      await AsyncStorage.setItem(GAMES_KEY, raw);
+      await StorageService.loadGamesForWrite('u1');
+    }
+    const entries = await readBackup('@cashcage:games.corrupt:u1');
+    expect(entries.map(e => e.raw)).toEqual([big('b'), big('c')]);
+    expect(entries.reduce((n, e) => n + e.raw.length, 0)).toBeLessThanOrEqual(GAMES_BACKUP_MAX_CHARS);
+  });
+
+  it('still stores a single entry larger than the max, alone', async () => {
+    await AsyncStorage.setItem(GAMES_KEY, '{small');
+    await StorageService.loadGamesForWrite('u1');
+    const huge = '{' + 'z'.repeat(GAMES_BACKUP_MAX_CHARS + 10);
+    await AsyncStorage.setItem(GAMES_KEY, huge);
+    await StorageService.loadGamesForWrite('u1');
+    expect((await readBackup('@cashcage:games.corrupt:u1')).map(e => e.raw)).toEqual([huge]);
   });
 
   it('backs up without a uid to the unscoped key', async () => {

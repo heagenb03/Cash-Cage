@@ -11,6 +11,12 @@ const GAMES_KEY = '@cashcage:games';
 // (ACCOUNT_KEY_BASES).
 export const GAMES_BACKUP_KEY_BASE = '@cashcage:games.corrupt';
 export const GAMES_BACKUP_LIMIT = 3;
+// Total `raw.length` across all entries. The backup is ONE AsyncStorage value, and Android's
+// async-storage reads a row only up to ~2 MB (DB limit 6 MB), so three copies of a large
+// history could make it unwritable and, because loadGamesForWrite throws when the backup
+// cannot be written, block every game write. Oldest entries go first; the newest is always
+// kept, even alone over the cap, since it is the one that must be preserved.
+export const GAMES_BACKUP_MAX_CHARS = 1_500_000;
 const ACTIVE_GAME_ID_KEY = '@cashcage:activeGameId';
 // Durable record of games whose Firestore write/delete had not been acknowledged.
 // SyncService keeps this in step with its in-memory maps; see the comment on
@@ -137,6 +143,11 @@ export class StorageService {
     }
     if (!entries.some((e) => e.raw === raw)) {
       entries = [...entries, { at: Date.now(), raw }].slice(-GAMES_BACKUP_LIMIT);
+      let total = entries.reduce((n, e) => n + e.raw.length, 0);
+      while (entries.length > 1 && total > GAMES_BACKUP_MAX_CHARS) {
+        total -= entries[0].raw.length;
+        entries = entries.slice(1);
+      }
       await AsyncStorage.setItem(key, JSON.stringify(entries));
     }
     console.error('Stored games are not a JSON array; copied to', key);
