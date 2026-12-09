@@ -11,8 +11,15 @@ import type { Stack } from 'expo-router';
  * an earlier navigation (whose lock the fallback already freed) would free a
  * newer lock early. A state-change release is too early: it
  * fires at render, while the push animation still runs and queued taps arrive.
+ *
+ * Async work taken under the lock (withNavLockAsync: create a game, then push)
+ * holds it with the longer NAV_LOCK_ASYNC_MAX_MS safety timer while the work runs,
+ * and only starts the 1000 ms fallback once the work is done (armNavFallback), so a
+ * slow create cannot let a second tap through.
  */
 export const NAV_LOCK_FALLBACK_MS = 1000;
+/** Longest the lock is held for async work that never finishes. */
+export const NAV_LOCK_ASYNC_MAX_MS = 10_000;
 
 let locked = false;
 /** True once a transitionStart has been seen since the current acquire. */
@@ -26,13 +33,20 @@ function clearTimer(): void {
   }
 }
 
-export function tryAcquireNav(): boolean {
+export function tryAcquireNav(fallbackMs: number = NAV_LOCK_FALLBACK_MS): boolean {
   if (locked) return false;
   locked = true;
   transitionStarted = false;
   clearTimer();
-  timer = setTimeout(releaseNav, NAV_LOCK_FALLBACK_MS);
+  timer = setTimeout(releaseNav, fallbackMs);
   return true;
+}
+
+/** While locked, restart the fallback timer at NAV_LOCK_FALLBACK_MS. */
+export function armNavFallback(): void {
+  if (!locked) return;
+  clearTimer();
+  timer = setTimeout(releaseNav, NAV_LOCK_FALLBACK_MS);
 }
 
 export function releaseNav(): void {

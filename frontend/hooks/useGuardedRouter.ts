@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useRouter, type Href, type Router } from 'expo-router';
 
-import { releaseNav, tryAcquireNav } from '@/utils/navLock';
+import { armNavFallback, NAV_LOCK_ASYNC_MAX_MS, releaseNav, tryAcquireNav } from '@/utils/navLock';
 
 export type GuardedRouter = {
   push(href: Href): boolean;
@@ -19,8 +19,9 @@ export type GuardedRouter = {
    * during the await is dropped instead of orphaning the work `fn` started
    * (e.g. a created game that is never opened). Resolves false without calling
    * `fn` when the lock is held. Releases and rethrows if `fn` rejects;
-   * otherwise release is left to transitionEnd / the fallback timer, which
-   * starts at acquire.
+   * otherwise release is left to transitionEnd / the fallback timer. While `fn`
+   * runs the lock is held for up to NAV_LOCK_ASYNC_MAX_MS; the 1000 ms fallback
+   * starts when `fn` resolves.
    */
   withNavLockAsync(fn: (router: Router) => Promise<void>): Promise<boolean>;
 };
@@ -50,9 +51,10 @@ export function useGuardedRouter(): GuardedRouter {
       dismissAll: () => guard(() => router.dismissAll()),
       withNavLock: (fn) => guard(() => fn(router)),
       withNavLockAsync: async (fn) => {
-        if (!tryAcquireNav()) return false;
+        if (!tryAcquireNav(NAV_LOCK_ASYNC_MAX_MS)) return false;
         try {
           await fn(router);
+          armNavFallback();
           return true;
         } catch (e) {
           releaseNav();

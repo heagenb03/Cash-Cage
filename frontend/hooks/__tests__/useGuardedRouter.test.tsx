@@ -145,3 +145,55 @@ describe('useGuardedRouter', () => {
     expect(first).toBe(second);
   });
 });
+
+describe('withNavLockAsync with a slow createGame (2.6)', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  function slowWork(ms: number) {
+    return nav.withNavLockAsync(
+      () => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+    );
+  }
+
+  it('a push during a 1.5 s await is still dropped at 1.2 s', async () => {
+    void slowWork(1500);
+    await act(async () => {
+      jest.advanceTimersByTime(1200);
+    });
+    expect(nav.push('/game/active' as any)).toBe(false);
+    expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+
+  it('after the await, the lock falls back 1000 ms later', async () => {
+    const p = slowWork(1500);
+    await act(async () => {
+      jest.advanceTimersByTime(1500);
+      await p;
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(900);
+    });
+    expect(isNavLocked()).toBe(true);
+    await act(async () => {
+      jest.advanceTimersByTime(100);
+    });
+    expect(isNavLocked()).toBe(false);
+  });
+
+  it('work that never finishes frees the lock after 10 s', async () => {
+    void nav.withNavLockAsync(() => new Promise<void>(() => {}));
+    await act(async () => {
+      jest.advanceTimersByTime(9999);
+    });
+    expect(isNavLocked()).toBe(true);
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(isNavLocked()).toBe(false);
+  });
+});
