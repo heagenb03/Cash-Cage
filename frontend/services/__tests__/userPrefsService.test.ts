@@ -516,12 +516,46 @@ describe('sendPref / unsent markers', () => {
     expect(await readUnsentPref(BASE, 'u_ts')).toBe('EUR');
   });
 
-  it('a send rejected with permission-denied clears its marker', async () => {
+  it('a first permission-denied keeps the marker (the token can still be propagating after signup)', async () => {
+    await sendPref('u_pd1', BASE, FIELD, 'EUR', 'EUR', () => Promise.reject({ code: 'permission-denied' }));
+    await flush();
+    await flush();
+    expect(await readUnsentPref(BASE, 'u_pd1')).toBe('EUR');
+  });
+
+  it('a second permission-denied for the same marker clears it', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    await sendPref('u_pd', BASE, FIELD, 'EUR', 'EUR', () => Promise.reject({ code: 'permission-denied' }));
+    const refuse = () => Promise.reject({ code: 'permission-denied' });
+    await sendPref('u_pd', BASE, FIELD, 'EUR', 'EUR', refuse);
+    await flush();
+    await flush();
+    const m = await readUnsentMarker(BASE, 'u_pd');
+    await resendUnsentPref('u_pd', BASE, FIELD, 'EUR', m!, refuse);
     await flush();
     await flush();
     expect(await readUnsentMarker(BASE, 'u_pd')).toBeNull();
+    warn.mockRestore();
+  });
+
+  it('a re-send that succeeds after a first permission-denied clears the marker normally', async () => {
+    await sendPref('u_pdok', BASE, FIELD, 'EUR', 'EUR', () => Promise.reject({ code: 'permission-denied' }));
+    await flush();
+    await flush();
+    const m = await readUnsentMarker(BASE, 'u_pdok');
+    const ok = jest.fn(() => Promise.resolve());
+    await resendUnsentPref('u_pdok', BASE, FIELD, 'EUR', m!, ok);
+    await flush();
+    await flush();
+    expect(ok).toHaveBeenCalledWith('u_pdok', { currency: 'EUR' });
+    expect(await readUnsentMarker(BASE, 'u_pdok')).toBeNull();
+  });
+
+  it('a send rejected with invalid-argument clears its marker at once', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await sendPref('u_ia', BASE, FIELD, 'EUR', 'EUR', () => Promise.reject({ code: 'invalid-argument' }));
+    await flush();
+    await flush();
+    expect(await readUnsentMarker(BASE, 'u_ia')).toBeNull();
     warn.mockRestore();
   });
 

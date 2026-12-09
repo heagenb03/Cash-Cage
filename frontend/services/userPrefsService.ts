@@ -196,6 +196,7 @@ const inFlight = new Map<string, InFlightEntry>();
 export function __resetUnsentPrefStateForTests(): void {
   inFlight.clear();
   markerChains.clear();
+  deniedOnce.clear();
   markerSeq = 0;
 }
 
@@ -207,16 +208,23 @@ function clearMarkerIf(key: string, raw: string): Promise<void> {
 }
 
 /**
- * True when the server refused a preference write for good (the rules or the value),
- * not because the device is offline. Such a marker would otherwise be re-sent on every
- * user-doc snapshot forever.
+ * How the server refused a preference write: 'invalid' (the value, never accepted),
+ * 'denied' (the rules), or 'retry' (offline or transient: keep the marker).
  */
-export function isPermanentPrefRejection(err: unknown): boolean {
+export function prefRejectionKind(err: unknown): 'invalid' | 'denied' | 'retry' {
   const code = (err as { code?: unknown } | null)?.code;
-  if (typeof code !== 'string') return false;
+  if (typeof code !== 'string') return 'retry';
   const bare = code.startsWith('firestore/') ? code.slice('firestore/'.length) : code;
-  return bare === 'permission-denied' || bare === 'invalid-argument';
+  if (bare === 'invalid-argument') return 'invalid';
+  if (bare === 'permission-denied') return 'denied';
+  return 'retry';
 }
+
+// Marker raws refused once with permission-denied. Right after signup the rules refuse
+// writes for a few seconds while the auth token propagates, so one refusal is not proof:
+// the marker is kept and the next load's re-send tries again. A second refusal of the
+// same marker drops it, so a write the rules really refuse is not re-sent forever.
+const deniedOnce = new Set<string>();
 
 function startSend(
   key: string,
@@ -228,11 +236,20 @@ function startSend(
   };
   try {
     run().then(
-      () => clearMarkerIf(key, entry.raw),
+      () => {
+        deniedOnce.delete(entry.raw);
+        return clearMarkerIf(key, entry.raw);
+      },
       (err) => {
+        const kind = prefRejectionKind(err);
         // Offline or a transient failure: the marker stays so the next load retries.
-        if (!isPermanentPrefRejection(err)) return undefined;
-        console.warn('sendPref: the server refused the preference; dropping its unsent marker', key, (err as { code?: unknown }).code);
+        if (kind === 'retry') return undefined;
+        if (kind === 'denied' && !deniedOnce.has(entry.raw)) {
+          deniedOnce.add(entry.raw);
+          return undefined;
+        }
+        deniedOnce.delete(entry.raw);
+        console.warn('sendPref: the server refused the preference; dropping its unsent marker', key, kind);
         return clearMarkerIf(key, entry.raw);
       }
     ).finally(release);
