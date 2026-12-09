@@ -56,6 +56,13 @@ describe('tableStats host', () => {
     expect(round2(0.1 + 0.2)).toBe(0.3);
   });
 
+  it('round2 rounds exact halves away from zero', () => {
+    expect(round2(-0.125)).toBe(-0.13);
+    expect(round2(0.125)).toBe(0.13);
+    expect(round2(-0.001)).toBe(0);
+    expect(Object.is(round2(-0.001), 0)).toBe(true);
+  });
+
   it('resolveGameCurrency falls back to account currency', () => {
     expect(resolveGameCurrency(makeGame({ id: 'a' }), 'GBP')).toBe('GBP');
     expect(resolveGameCurrency(makeGame({ id: 'a', currency: 'EUR' }), 'GBP')).toBe('EUR');
