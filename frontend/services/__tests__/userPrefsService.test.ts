@@ -16,6 +16,7 @@ import {
   readUnsentMarker,
   resendUnsentPref,
   sendPref,
+  __resetUnsentPrefStateForTests,
 } from '@/services/userPrefsService';
 
 const UID_A = 'uid_account_a';
@@ -23,6 +24,7 @@ const UID_B = 'uid_account_b';
 
 beforeEach(async () => {
   await AsyncStorage.clear();
+  __resetUnsentPrefStateForTests();
 });
 
 // ---------------------------------------------------------------------------
@@ -467,6 +469,50 @@ describe('sendPref / unsent markers', () => {
     await resendUnsentPref('u_lg', BASE, FIELD, 2.5, m!, () => Promise.resolve());
     await flush();
     expect(await AsyncStorage.getItem(markerKey('u_lg'))).toBeNull();
+  });
+
+  it('a duplicate sendPref resolves only after the first call wrote its marker', async () => {
+    const gate = deferred();
+    const setItem = AsyncStorage.setItem as jest.Mock;
+    const realSet = setItem.getMockImplementation()!;
+    setItem.mockImplementationOnce(async (k: string, v: string) => {
+      await gate.promise;
+      return realSet(k, v);
+    });
+    const never = () => new Promise<void>(() => {});
+    const first = sendPref('u_dup', BASE, FIELD, 'EUR', 'EUR', never);
+    let secondDone = false;
+    const second = sendPref('u_dup', BASE, FIELD, 'EUR', 'EUR', never).then(() => {
+      secondDone = true;
+    });
+    await flush();
+    expect(secondDone).toBe(false);
+    gate.resolve();
+    await Promise.all([first, second]);
+    expect(secondDone).toBe(true);
+    expect(await readUnsentPref(BASE, 'u_dup')).toBe('EUR');
+  });
+
+  it('a load re-send does not take the slot of a newer pending pick', async () => {
+    await AsyncStorage.setItem(markerKey('u_ts'), 'v2:1.1:EUR');
+    const m = await readUnsentMarker(BASE, 'u_ts');
+    const resend = jest.fn(() => new Promise<void>(() => {}));
+    const sends: unknown[] = [];
+    const send = jest.fn((_uid: string, patch: Record<string, unknown>) => {
+      sends.push(patch);
+      return new Promise<void>(() => {});
+    });
+    // The load's re-send is queued first; the user's GBP pick starts before its check runs.
+    const r = resendUnsentPref('u_ts', BASE, FIELD, 'EUR', m!, resend);
+    const g = sendPref('u_ts', BASE, FIELD, 'GBP', 'GBP', send);
+    await Promise.all([r, g]);
+    await flush();
+    expect(resend).not.toHaveBeenCalled();
+    // The user then picks EUR again: it must be sent and become the marker, not be deduped.
+    await sendPref('u_ts', BASE, FIELD, 'EUR', 'EUR', send);
+    await flush();
+    expect(sends).toEqual([{ currency: 'GBP' }, { currency: 'EUR' }]);
+    expect(await readUnsentPref(BASE, 'u_ts')).toBe('EUR');
   });
 
   it('marker text containing a colon round-trips', async () => {

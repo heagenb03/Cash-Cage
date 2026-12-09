@@ -187,8 +187,17 @@ function enqueueMarkerOp(key: string, op: () => Promise<void>): Promise<void> {
 
 // Pending sends by marker key, so a repeat call with the same text (sendPref) or
 // the same marker (resendUnsentPref) is a no-op (the contexts' load runs on
-// every userDoc snapshot).
-const inFlight = new Map<string, { text: string; raw: string }>();
+// every userDoc snapshot). `written` settles once that entry's marker write has run,
+// so a duplicate sendPref resolves no earlier than the first one.
+type InFlightEntry = { text: string; raw: string; written: Promise<void> };
+const inFlight = new Map<string, InFlightEntry>();
+
+/** Tests only: forget the module-level marker state so one test cannot leak into the next. */
+export function __resetUnsentPrefStateForTests(): void {
+  inFlight.clear();
+  markerChains.clear();
+  markerSeq = 0;
+}
 
 /** Ack handler: remove the marker only if it still holds `raw`. */
 function clearMarkerIf(key: string, raw: string): Promise<void> {
@@ -199,7 +208,7 @@ function clearMarkerIf(key: string, raw: string): Promise<void> {
 
 function startSend(
   key: string,
-  entry: { text: string; raw: string },
+  entry: InFlightEntry,
   run: () => Promise<void>
 ): void {
   const release = () => {
@@ -231,15 +240,19 @@ export async function sendPref(
   send: PrefSender = defaultSend
 ): Promise<void> {
   const key = prefKeyFor(base + UNSENT_SUFFIX, uid);
-  if (inFlight.get(key)?.text === text) return;
-  const entry = { text, raw: newMarkerRaw(text) };
-  inFlight.set(key, entry);
-  try {
-    await enqueueMarkerOp(key, () => AsyncStorage.setItem(key, entry.raw));
-  } catch (err) {
+  const pending = inFlight.get(key);
+  if (pending?.text === text) {
+    await pending.written;
+    return;
+  }
+  const raw = newMarkerRaw(text);
+  const written = enqueueMarkerOp(key, () => AsyncStorage.setItem(key, raw)).catch((err) => {
     // Not fatal: the send below still carries the value while the app lives.
     console.warn('sendPref: could not write the unsent marker', key, err);
-  }
+  });
+  const entry: InFlightEntry = { text, raw, written };
+  inFlight.set(key, entry);
+  await written;
   startSend(key, entry, () => send(uid, { [field]: value }));
 }
 
@@ -264,8 +277,10 @@ export async function resendUnsentPref(
   try {
     await enqueueMarkerOp(key, async () => {
       if ((await AsyncStorage.getItem(key)) !== marker.raw) return;
-      if (inFlight.get(key)?.raw === marker.raw) return;
-      const entry = { text: marker.text, raw: marker.raw };
+      // Any other pending send is a newer pick (its marker write is queued behind this
+      // op): it owns the slot, and taking it would dedupe a later pick of this text.
+      if (inFlight.has(key)) return;
+      const entry: InFlightEntry = { text: marker.text, raw: marker.raw, written: Promise.resolve() };
       inFlight.set(key, entry);
       // Started inside the marker op, so no newer marker write can land between
       // the check and the send; Firestore applies this client's writes in order.
