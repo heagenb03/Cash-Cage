@@ -143,12 +143,13 @@ export class StorageService {
     }
     if (!entries.some((e) => e.raw === raw)) {
       entries = [...entries, { at: Date.now(), raw }].slice(-GAMES_BACKUP_LIMIT);
-      let total = entries.reduce((n, e) => n + e.raw.length, 0);
-      while (entries.length > 1 && total > GAMES_BACKUP_MAX_CHARS) {
-        total -= entries[0].raw.length;
+      // Measured on the stored JSON: escaping can make it much longer than the raw text.
+      let serialized = JSON.stringify(entries);
+      while (entries.length > 1 && serialized.length > GAMES_BACKUP_MAX_CHARS) {
         entries = entries.slice(1);
+        serialized = JSON.stringify(entries);
       }
-      await AsyncStorage.setItem(key, JSON.stringify(entries));
+      await AsyncStorage.setItem(key, serialized);
     }
     console.error('Stored games are not a JSON array; copied to', key);
   }

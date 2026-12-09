@@ -367,7 +367,19 @@ describe('StorageService game loaders — failed reads (bug 1.1)', () => {
     }
     const entries = await readBackup('@cashcage:games.corrupt:u1');
     expect(entries.map(e => e.raw)).toEqual([big('b'), big('c')]);
-    expect(entries.reduce((n, e) => n + e.raw.length, 0)).toBeLessThanOrEqual(GAMES_BACKUP_MAX_CHARS);
+    expect(JSON.stringify(entries).length).toBeLessThanOrEqual(GAMES_BACKUP_MAX_CHARS);
+  });
+
+  it('measures the cap on the stored JSON, not the raw lengths', async () => {
+    // Quotes and backslashes double in JSON: raw ~0.4M chars each, ~0.8M stored each.
+    const escaped = (c: string) => '{' + '"\\'.repeat(Math.floor(GAMES_BACKUP_MAX_CHARS * 0.2)) + c;
+    for (const raw of [escaped('a'), escaped('b'), escaped('c')]) {
+      await AsyncStorage.setItem(GAMES_KEY, raw);
+      await StorageService.loadGamesForWrite('u1');
+    }
+    const stored = (await AsyncStorage.getItem('@cashcage:games.corrupt:u1'))!;
+    expect(stored.length).toBeLessThanOrEqual(GAMES_BACKUP_MAX_CHARS);
+    expect((JSON.parse(stored) as { raw: string }[]).map(e => e.raw)).toEqual([escaped('c')]);
   });
 
   it('still stores a single entry larger than the max, alone', async () => {
