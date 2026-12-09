@@ -11,6 +11,7 @@ import {
   readPref,
   readUnsentMarker,
   resendUnsentPref,
+  dropUnsentMarker,
   writePref,
   sendPref,
   ensureLegacyPrefsPurged,
@@ -124,6 +125,9 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
       // Re-send only while the marker is still the one read here (a newer pick wins).
       if (unsentCode !== undefined && unsentMarker) {
         void resendUnsentPref(uid, PREF_KEYS.currency, 'currency', unsentCode, unsentMarker);
+      } else if (unsentMarker) {
+        // A marker whose text is not a known currency can never be sent: drop it.
+        void dropUnsentMarker(uid, PREF_KEYS.currency, unsentMarker);
       }
       setLocalReadUid(uid);
       if (resolved !== undefined) {

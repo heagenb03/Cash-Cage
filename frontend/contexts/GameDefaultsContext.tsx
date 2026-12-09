@@ -5,6 +5,7 @@ import {
   readPref,
   readUnsentMarker,
   resendUnsentPref,
+  dropUnsentMarker,
   writePref,
   sendPref,
   ensureLegacyPrefsPurged,
@@ -135,6 +136,19 @@ export function GameDefaultsProvider({ children }: { children: ReactNode }) {
       }
       if (unsentBuyInValue !== undefined && buyInMarker) {
         void resendUnsentPref(uid, PREF_KEYS.defaultBuyIn, 'defaultBuyIn', unsentBuyInValue, buyInMarker);
+      }
+      // A marker whose text does not parse can never be sent: drop it.
+      if (unsentUnitValue === undefined && unitMarker) {
+        void dropUnsentMarker(uid, PREF_KEYS.defaultCashUnit, unitMarker);
+      }
+      if (unsentModeValue === undefined && modeMarker) {
+        void dropUnsentMarker(uid, PREF_KEYS.defaultSettlementMode, modeMarker);
+      }
+      if (unsentTolValue === undefined && tolMarker) {
+        void dropUnsentMarker(uid, PREF_KEYS.defaultTolerance, tolMarker);
+      }
+      if (unsentBuyInValue === undefined && buyInMarker) {
+        void dropUnsentMarker(uid, PREF_KEYS.defaultBuyIn, buyInMarker);
       }
 
       setCashUnitState(unit);

@@ -206,6 +206,18 @@ function clearMarkerIf(key: string, raw: string): Promise<void> {
   }).catch((err) => console.warn('sendPref: could not clear the unsent marker', key, err));
 }
 
+/**
+ * True when the server refused a preference write for good (the rules or the value),
+ * not because the device is offline. Such a marker would otherwise be re-sent on every
+ * user-doc snapshot forever.
+ */
+export function isPermanentPrefRejection(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (typeof code !== 'string') return false;
+  const bare = code.startsWith('firestore/') ? code.slice('firestore/'.length) : code;
+  return bare === 'permission-denied' || bare === 'invalid-argument';
+}
+
 function startSend(
   key: string,
   entry: InFlightEntry,
@@ -217,7 +229,12 @@ function startSend(
   try {
     run().then(
       () => clearMarkerIf(key, entry.raw),
-      () => undefined // offline or rejected: the marker stays so the next load retries
+      (err) => {
+        // Offline or a transient failure: the marker stays so the next load retries.
+        if (!isPermanentPrefRejection(err)) return undefined;
+        console.warn('sendPref: the server refused the preference; dropping its unsent marker', key, (err as { code?: unknown }).code);
+        return clearMarkerIf(key, entry.raw);
+      }
     ).finally(release);
   } catch (err) {
     release();
@@ -289,6 +306,14 @@ export async function resendUnsentPref(
   } catch (err) {
     console.warn('resendUnsentPref: could not read the unsent marker', key, err);
   }
+}
+
+/**
+ * Remove an unsent marker a load read but cannot use (its text does not parse as a
+ * value of the preference), only if it still holds `marker.raw`. Never throws.
+ */
+export async function dropUnsentMarker(uid: string, base: string, marker: UnsentMarker): Promise<void> {
+  await clearMarkerIf(prefKeyFor(base + UNSENT_SUFFIX, uid), marker.raw);
 }
 
 /** Drop the legacy device-global keys. Idempotent; never throws. */

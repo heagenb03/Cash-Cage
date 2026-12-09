@@ -337,3 +337,17 @@ describe('CurrencyProvider account isolation (bug-364)', () => {
     expect(seenCurrency!.currency).toBe('EUR');
   });
 });
+
+describe('unreadable unsent markers', () => {
+  it('drops an unsent marker whose text does not parse', async () => {
+    const key = `cc.defaultSettlementMode.unsent:${UID_A}`;
+    await AsyncStorage.setItem(key, 'v2:1.1:banana');
+    mockAuth = { user: { uid: UID_A }, userDoc: { defaultSettlementMode: 'banker' } };
+    await renderProvider();
+    await act(async () => {
+      await new Promise((r) => setImmediate(r));
+    });
+    expect(await AsyncStorage.getItem(key)).toBeNull();
+    expect(seen?.defaultSettlementMode).toBe('banker');
+  });
+});

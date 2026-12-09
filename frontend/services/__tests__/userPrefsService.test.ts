@@ -17,6 +17,7 @@ import {
   resendUnsentPref,
   sendPref,
   __resetUnsentPrefStateForTests,
+  dropUnsentMarker,
 } from '@/services/userPrefsService';
 
 const UID_A = 'uid_account_a';
@@ -513,6 +514,37 @@ describe('sendPref / unsent markers', () => {
     await flush();
     expect(sends).toEqual([{ currency: 'GBP' }, { currency: 'EUR' }]);
     expect(await readUnsentPref(BASE, 'u_ts')).toBe('EUR');
+  });
+
+  it('a send rejected with permission-denied clears its marker', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await sendPref('u_pd', BASE, FIELD, 'EUR', 'EUR', () => Promise.reject({ code: 'permission-denied' }));
+    await flush();
+    await flush();
+    expect(await readUnsentMarker(BASE, 'u_pd')).toBeNull();
+    warn.mockRestore();
+  });
+
+  it('a send rejected as unavailable keeps its marker', async () => {
+    await sendPref('u_un', BASE, FIELD, 'EUR', 'EUR', () => Promise.reject({ code: 'unavailable' }));
+    await flush();
+    await flush();
+    expect(await readUnsentPref(BASE, 'u_un')).toBe('EUR');
+  });
+
+  it('dropUnsentMarker removes the marker it was given', async () => {
+    await AsyncStorage.setItem(markerKey('u_dr'), 'v2:1.1:banana');
+    const m = await readUnsentMarker(BASE, 'u_dr');
+    await dropUnsentMarker('u_dr', BASE, m!);
+    expect(await AsyncStorage.getItem(markerKey('u_dr'))).toBeNull();
+  });
+
+  it('dropUnsentMarker leaves a newer marker alone', async () => {
+    await AsyncStorage.setItem(markerKey('u_dn'), 'v2:1.1:banana');
+    const m = await readUnsentMarker(BASE, 'u_dn');
+    await sendPref('u_dn', BASE, FIELD, 'GBP', 'GBP', () => new Promise<void>(() => {}));
+    await dropUnsentMarker('u_dn', BASE, m!);
+    expect(await readUnsentPref(BASE, 'u_dn')).toBe('GBP');
   });
 
   it('marker text containing a colon round-trips', async () => {
