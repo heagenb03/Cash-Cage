@@ -31,12 +31,29 @@ export function toMs(v: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-/** Newest createdAt among completed games, in ms; null when there is none. */
+/**
+ * When a game ended, in ms: its last activity, the latest of `createdAt`, every
+ * transaction timestamp and every player's `completedAt`. A game has no completion
+ * time of its own, and a night that starts at 8 PM ends hours later. Null when none
+ * of them is a valid date.
+ */
+export function completionMs(game: Game): number | null {
+  let best = toMs(game.createdAt);
+  const consider = (v: unknown) => {
+    const ms = toMs(v);
+    if (ms !== null && (best === null || ms > best)) best = ms;
+  };
+  for (const t of game.transactions ?? []) consider(t?.timestamp);
+  for (const p of game.players ?? []) consider(p?.completedAt);
+  return best;
+}
+
+/** Newest completion time (see completionMs) among completed games; null when there is none. */
 export function latestCompletionMs(games: Game[]): number | null {
   let best: number | null = null;
   for (const g of games) {
     if (g.status !== 'completed') continue;
-    const ms = toMs(g.createdAt);
+    const ms = completionMs(g);
     if (ms !== null && (best === null || ms > best)) best = ms;
   }
   return best;

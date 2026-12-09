@@ -4,6 +4,7 @@ import {
   NUDGE_DELAYS_DAYS,
   nudgeBody,
   formatReminderSummary,
+  latestCompletionMs,
   nudgeFireDates,
   normalizeReminderTimes,
   reminderBody,
@@ -170,5 +171,47 @@ describe('reminder day helpers', () => {
     expect(formatReminderSummary([1, 2, 3, 4, 5, 6, 7].map((weekday) => ({ weekday, hour: 18, minute: 0 }))))
       .toBe('Every day · 6:00 PM');
     expect(formatReminderSummary([])).toBe('');
+  });
+});
+
+describe('latestCompletionMs (2.2)', () => {
+  const at = (iso: string) => new Date(iso);
+  function played(createdAt: string, extra: Partial<Game> = {}): Game {
+    return { id: createdAt, status: 'completed', createdAt: at(createdAt), players: [], transactions: [], ...extra } as unknown as Game;
+  }
+
+  it('uses the last buy-in or cash-out, not when the game was created', () => {
+    const g = played('2026-12-05T20:00:00Z', {
+      transactions: [
+        { id: 't1', playerId: 'p', type: 'buyin', amount: 20, timestamp: at('2026-12-05T20:05:00Z') },
+        { id: 't2', playerId: 'p', type: 'cashout', amount: 30, timestamp: at('2026-12-06T01:30:00Z') },
+      ],
+    } as Partial<Game>);
+    expect(latestCompletionMs([g])).toBe(at('2026-12-06T01:30:00Z').getTime());
+  });
+
+  it('counts a player marked done after the last transaction', () => {
+    const g = played('2026-12-05T20:00:00Z', {
+      players: [{ id: 'p', name: 'A', completedAt: at('2026-12-06T02:00:00Z') }],
+    } as Partial<Game>);
+    expect(latestCompletionMs([g])).toBe(at('2026-12-06T02:00:00Z').getTime());
+  });
+
+  it('falls back to createdAt for a game with no activity', () => {
+    expect(latestCompletionMs([played('2026-12-05T20:00:00Z')])).toBe(at('2026-12-05T20:00:00Z').getTime());
+  });
+
+  it('ignores an invalid timestamp', () => {
+    const g = played('2026-12-05T20:00:00Z', {
+      transactions: [{ id: 't', playerId: 'p', type: 'buyin', amount: 5, timestamp: 'not a date' }],
+    } as unknown as Partial<Game>);
+    expect(latestCompletionMs([g])).toBe(at('2026-12-05T20:00:00Z').getTime());
+  });
+
+  it('reads ISO strings left by storage', () => {
+    const g = played('2026-12-05T20:00:00Z', {
+      transactions: [{ id: 't', playerId: 'p', type: 'cashout', amount: 5, timestamp: '2026-12-06T00:10:00Z' }],
+    } as unknown as Partial<Game>);
+    expect(latestCompletionMs([g])).toBe(at('2026-12-06T00:10:00Z').getTime());
   });
 });
