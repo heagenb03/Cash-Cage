@@ -117,6 +117,29 @@ describe('refreshReminders weekly fill', () => {
   });
 });
 
+describe('refreshReminders lastCompletionAt', () => {
+  it('moves lastCompletionAt forward when games hold a newer completion', async () => {
+    const day1 = new Date('2026-11-01T00:00:00Z').getTime();
+    const day5 = new Date('2026-11-05T00:00:00Z').getTime();
+    mockLoad.mockResolvedValue({ ...baseState, lastCompletionAt: day1 });
+    await refreshReminders('A', [game('completed', new Date(day5))], {
+      deps: { platformOS: 'ios' },
+    });
+    expect(mockSave.mock.calls[0][1].lastCompletionAt).toBe(day5);
+    expect(mockRebuild.mock.calls[0][0].state.lastCompletionAt).toBe(day5);
+  });
+
+  it('keeps a newer stored lastCompletionAt', async () => {
+    const day1 = new Date('2026-11-01T00:00:00Z').getTime();
+    const day5 = new Date('2026-11-05T00:00:00Z').getTime();
+    mockLoad.mockResolvedValue({ ...baseState, lastCompletionAt: day5 });
+    await refreshReminders('A', [game('completed', new Date(day1))], {
+      deps: { platformOS: 'ios' },
+    });
+    expect(mockSave.mock.calls[0][1].lastCompletionAt).toBe(day5);
+  });
+});
+
 describe('useReminderSync', () => {
   it('cancels then rebuilds for the new uid', async () => {
     const src = makeSource();

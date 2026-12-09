@@ -84,10 +84,16 @@ async function refreshNow(
     if ({ ...defaultNotifDeps(), ...opts.deps }.platformOS !== 'ios') return false;
     const loaded = await loadReminderState(uid);
     const base = transform ? transform(loaded) : loaded;
-    const fill = base.lastCompletionAt === null ? latestCompletionMs(games) : null;
+    // The larger of the stored date and the newest completed game, so a game finished on another
+    // device (arriving via the Firestore merge) moves it forward; a newer stored date is kept.
+    const fromGames = latestCompletionMs(games);
+    const lastCompletionAt =
+      base.lastCompletionAt === null || fromGames === null
+        ? (fromGames ?? base.lastCompletionAt)
+        : Math.max(base.lastCompletionAt, fromGames);
     const state = {
       ...base,
-      lastCompletionAt: fill ?? base.lastCompletionAt,
+      lastCompletionAt,
       variant: base.variant + 1,
       // Weekly on with no day (an old state with an invalid time): store the suggested day.
       reminderTimes:
