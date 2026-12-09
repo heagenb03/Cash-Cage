@@ -288,9 +288,10 @@ export default function SavedPlayersScreen() {
       setShowPaywall(true);
     }
   }, [players.length, isPro, openAdd]);
-  // Create a distinct-named saved player. Uses savePlayer's deterministic legacy:<name> id so a
-  // same-name entry that exists only remotely (other device / pre-sync) reconciles by id on the
-  // next merge instead of duplicating. handleAdd guarantees the name is not already used locally.
+  // Create a distinct-named saved player. savePlayer gives a new entry a random id, so a
+  // same-name entry that exists only remotely (other device / pre-sync) can show as a second
+  // row after the next merge until the user deletes one (accepted tradeoff, 2026-12-09 round 2).
+  // handleAdd guarantees the name is not already used locally.
   const doCreate = useCallback(
     async (name: string, payment?: PaymentCarrier) => {
       if (!uid) return;

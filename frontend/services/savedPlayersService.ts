@@ -492,11 +492,10 @@ export async function savePlayer(
     const existing = current.find(p => p.name.toLowerCase() === lower);
     if (!existing && opts?.updateOnly) return; // update-only: never create an entry
     if (!existing && current.length >= limit) return; // list full — do not add a new name
-    // A renamed entry keeps its legacy:<old name> id. Re-adding that old name must not
-    // reuse it, or dedupeById drops the renamed player (ultra review 1.6). A deleted
-    // entry no longer holds the id, so delete + re-add still gets legacy:<name> back.
-    const legacyId = legacyIdFor(name);
-    const id = existing?.id ?? (current.some(p => p.id === legacyId) ? newSavedPlayerId() : legacyId);
+    // A new entry always gets a random id. A legacy:<name> id may be held by a renamed
+    // entry this device has not merged yet (Firestore only), and reusing it would let
+    // the merge drop that player and re-attach his games (ultra review 1.6, 3.6).
+    const id = existing?.id ?? newSavedPlayerId();
     const merged: SavedPlayer = { id, name, updatedAt: Date.now() };
     // Whole-map replace, not a per-key union (spec §4); preferredPayment is derived at the
     // serialize boundary, not assigned here — see the note in createSavedPlayer.

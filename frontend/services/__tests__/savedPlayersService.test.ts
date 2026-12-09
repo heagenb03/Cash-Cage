@@ -285,9 +285,10 @@ describe('loadSavedPlayers', () => {
   it('returns local immediately and delivers the union-merged remote via onRemoteUpdate', async () => {
     await savePlayer(A, 'Alice');
     await savePlayer(A, 'Bob');
+    const aliceId = (await getSavedPlayers(A)).find(p => p.name === 'Alice')!.id;
     (fetchSavedPlayersFromFirestore as jest.Mock).mockResolvedValueOnce(
       remoteDoc([
-        { id: 'legacy:alice', name: 'Alice', updatedAt: 1 },
+        { id: aliceId, name: 'Alice', updatedAt: 1 },
         { id: 'sp_carol', name: 'Carol', updatedAt: 2 },
       ]),
     );
@@ -458,7 +459,8 @@ describe('loadSavedPlayers push skip (#10)', () => {
 
 describe('duplicate-name regression (id-less remote / corrupted local)', () => {
   it('does not duplicate a name when the remote copy is a legacy id-less entry', async () => {
-    await savePlayer(A, 'Alice'); // local: { id: 'legacy:alice', name: 'Alice' }
+    // A migrated legacy list: local coerces to { id: 'legacy:alice', name: 'Alice' }.
+    await AsyncStorage.setItem(`saved_player_names:${A}`, JSON.stringify(['Alice']));
     // Firestore holds a pre-refactor, id-less copy of the SAME person. Without coercing
     // the remote list, unionMerge keys it under `undefined` and keeps it alongside the
     // coerced-local 'legacy:alice' — two rows named 'Alice'.
@@ -488,20 +490,20 @@ describe('duplicate-name regression (id-less remote / corrupted local)', () => {
     expect(players[0].updatedAt).toBe(2);
   });
 
-  it('plain add (deterministic id) reconciles with a remote-only same-name entry', async () => {
-    // The screen's plain "Add" routes through savePlayer, whose deterministic legacy:<name>
-    // id matches a same-name copy that exists only in Firestore (other device / pre-sync) —
-    // so the two collapse to one on merge. (createSavedPlayer's random id would NOT: that is
-    // reserved for the explicit "Add separate person" path.)
-    await savePlayer(A, 'Alice'); // deterministic legacy:alice, local-only
+  it('plain add next to a remote-only same-name entry keeps both rows (accepted tradeoff)', async () => {
+    // savePlayer gives every new entry a random id (ultra review 3.6), so a same-name copy
+    // that exists only in Firestore (other device / pre-sync) is NOT collapsed on merge: the
+    // user sees two rows and can delete one. Reusing legacy:<name> instead could drop a
+    // renamed player whose id it is (spec 2026-12-09 round 2).
+    await savePlayer(A, 'Alice');
     (fetchSavedPlayersFromFirestore as jest.Mock).mockResolvedValueOnce(
       remoteDoc([{ name: 'Alice', updatedAt: 1 } as SavedPlayer]),
     );
     const merged = await new Promise<SavedPlayer[]>((resolve, reject) => {
       loadSavedPlayers(A, resolve).catch(reject);
     });
-    expect(merged.filter(p => p.name === 'Alice')).toHaveLength(1);
-    expect(merged[0].id).toBe('legacy:alice');
+    const alices = merged.filter(p => p.name === 'Alice');
+    expect(alices.map(p => p.id).sort()).toEqual([expect.stringMatching(/^legacy:alice$/), expect.stringMatching(/^sp_/)]);
   });
 });
 
@@ -952,7 +954,7 @@ describe('savePlayer — a re-added name whose legacy id a renamed player holds 
   it('keeps the renamed player and gives the new name its own id', async () => {
     await savePlayer(A, 'Bob', { methods: { venmo: 'bob-v' }, defaultMethod: 'venmo' });
     const [bob] = await getSavedPlayers(A);
-    expect(bob.id).toBe(legacyIdFor('Bob'));
+    expect(bob.id).toMatch(/^sp_/);
     expect(await renameSavedPlayer(A, bob.id, 'Robert')).toEqual({ ok: true });
 
     await savePlayer(A, 'Bob');
@@ -961,18 +963,36 @@ describe('savePlayer — a re-added name whose legacy id a renamed player holds 
     const robert = list.find(p => p.name === 'Robert');
     const newBob = list.find(p => p.name === 'Bob');
     expect(list).toHaveLength(2);
-    expect(robert?.id).toBe('legacy:bob');
+    expect(robert?.id).toBe(bob.id);
     expect(robert?.methods?.venmo).toBe('bob-v');
     expect(newBob?.id).toMatch(/^sp_/);
+    expect(newBob?.id).not.toBe(bob.id);
     const tombstones = await tombstonesOf(A);
-    expect(tombstones['legacy:bob']).toBeUndefined();
+    expect(tombstones[bob.id]).toBeUndefined();
     expect(tombstones[newBob!.id]).toBeUndefined();
   });
 
-  it('delete then re-add on the screen still gives back the legacy id', async () => {
+  it('delete then re-add mints a fresh id, not the tombstoned one', async () => {
     await savePlayer(A, 'Bob');
+    const [first] = await getSavedPlayers(A);
     await deleteSavedPlayer(A, 'Bob');
     await savePlayer(A, 'Bob');
-    expect((await getSavedPlayers(A)).map(p => p.id)).toEqual(['legacy:bob']);
+    const list = await getSavedPlayers(A);
+    expect(list).toHaveLength(1);
+    expect(list[0].id).toMatch(/^sp_/);
+    expect(list[0].id).not.toBe(first.id);
+    expect((await tombstonesOf(A))[first.id]).toEqual(expect.any(Number));
+  });
+
+  it('a rename held only in Firestore does not lose the renamed player', async () => {
+    (fetchSavedPlayersFromFirestore as jest.Mock).mockResolvedValueOnce(
+      remoteDoc([{ id: 'legacy:bob', name: 'Robert', updatedAt: 1 }]),
+    );
+    await savePlayer(A, 'Bob');
+    const merged = await new Promise<SavedPlayer[]>((resolve, reject) => {
+      loadSavedPlayers(A, resolve).catch(reject);
+    });
+    expect(merged.find(p => p.name === 'Robert')?.id).toBe('legacy:bob');
+    expect(merged.find(p => p.name === 'Bob')?.id).toMatch(/^sp_/);
   });
 });
