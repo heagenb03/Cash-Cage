@@ -39,7 +39,7 @@ function DynamicCashCageHeader() {
   const nav = useGuardedRouter();
   const insets = useSafeAreaInsets();
   const { isOnline } = useNetwork();
-  const { requestHelp } = useHelp();
+  const { requestHelp, hasHelp } = useHelp();
 
   const scaleAnim = useRef(new Animated.Value(1)).current;
   const reduceMotion = useReduceMotion();
@@ -201,7 +201,7 @@ function DynamicCashCageHeader() {
           justifyContent: 'center',
           paddingRight: 16,
         }}>
-          {showsHeaderHelp(pathname) && (
+          {showsHeaderHelp(pathname) && hasHelp && (
             <TouchableOpacity
               onPress={requestHelp}
               style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
