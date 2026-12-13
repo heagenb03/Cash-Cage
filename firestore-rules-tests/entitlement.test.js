@@ -10,6 +10,7 @@ const {
   isWebhookTestEvent,
   isFirestoreNotFound,
   transferIds,
+  syncTiers,
 } = require('../functions/lib/entitlement.js');
 
 const NOW = new Date('2026-11-27T12:00:00Z');
@@ -187,6 +188,51 @@ test('transferIds', () => {
   assert.deepEqual(transferIds({ transferred_from: 'nope', transferred_to: [42, null, 'a/b', UID_B] }), [UID_B]);
   assert.deepEqual(transferIds({}), []);
   assert.deepEqual(transferIds(null), []);
+});
+
+test('syncTiers', async (t) => {
+  const L = (map) => async (id) => map[id];
+  await t.test('writes each id from its own lookup', async () => {
+    const writes = [];
+    const r = await syncTiers(
+      [UID_A, UID_B],
+      L({ [UID_A]: { active: false, status: 200 }, [UID_B]: { active: true, status: 200 } }),
+      async (id, tier) => { writes.push([id, tier]); return 'written'; },
+    );
+    assert.deepEqual(writes, [[UID_A, 'free'], [UID_B, 'pro']]);
+    assert.deepEqual(r, {
+      ok: true,
+      results: [
+        { id: UID_A, tier: 'free', outcome: 'written' },
+        { id: UID_B, tier: 'pro', outcome: 'written' },
+      ],
+    });
+  });
+  await t.test('a failed lookup writes nothing', async () => {
+    const writes = [];
+    const r = await syncTiers(
+      [UID_A, UID_B],
+      L({ [UID_A]: { active: true, status: 200 }, [UID_B]: { active: null, status: 503 } }),
+      async (id) => { writes.push(id); return 'written'; },
+    );
+    assert.deepEqual(writes, []);
+    assert.deepEqual(r, { ok: false, failedId: UID_B, lookup: { active: null, status: 503 } });
+  });
+  await t.test('a missing user doc does not stop the others', async () => {
+    const r = await syncTiers(
+      [UID_A, UID_B],
+      L({ [UID_A]: { active: false, status: 200 }, [UID_B]: { active: true, status: 200 } }),
+      async (id) => (id === UID_A ? 'no-user-doc' : 'written'),
+    );
+    assert.deepEqual(r.results.map((x) => x.outcome), ['no-user-doc', 'written']);
+  });
+  await t.test('a write error propagates', async () => {
+    const boom = new Error('firestore down');
+    await assert.rejects(
+      syncTiers([UID_A], L({ [UID_A]: { active: true, status: 200 } }), async () => { throw boom; }),
+      boom,
+    );
+  });
 });
 
 test('isWebhookTestEvent matches exactly TEST', () => {

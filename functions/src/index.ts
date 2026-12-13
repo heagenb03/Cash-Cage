@@ -6,8 +6,10 @@ import {
   isFirestoreNotFound,
   isWebhookTestEvent,
   lookupProEntitlementDetailed,
+  syncTiers,
   webhookPreflight,
 } from './entitlement';
+import type { Tier, TierWriteOutcome } from './entitlement';
 
 admin.initializeApp();
 
@@ -97,9 +99,9 @@ export const revenuecatWebhook = onRequest(
       res.status(pre.status).json(pre.body);
       return;
     }
-    const uid = pre.ids[0];
-    const { eventType } = pre;
-    logger.info(`revenuecatWebhook: event=${eventType} uid=${uid}`);
+    const { ids, eventType } = pre;
+    const uidList = ids.join(',');
+    logger.info(`revenuecatWebhook: event=${eventType} uid=${uidList}`);
 
     if (isWebhookTestEvent(eventType)) {
       logger.info('revenuecatWebhook: TEST event acknowledged, no write');
@@ -107,26 +109,56 @@ export const revenuecatWebhook = onRequest(
       return;
     }
 
+    // 3. Write tier to Firestore — only the Cloud Function can do this
+    //    (enforced by Firestore security rules that block client tier writes)
+    const writeTier = async (uid: string, tier: Tier): Promise<TierWriteOutcome> => {
+      try {
+        await admin.firestore().doc(`users/${uid}`).update({
+          tier,
+          tierUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      } catch (err) {
+        if (isFirestoreNotFound(err)) {
+          // Never create the user doc here; a 200 stops RevenueCat retrying a doc that is not coming.
+          logger.warn(`revenuecatWebhook: no user doc for uid=${uid}, event=${eventType}; not writing`);
+          return 'no-user-doc';
+        }
+        throw err;
+      }
+      logger.info(`revenuecatWebhook: set tier=${tier} for uid=${uid}`);
+      return 'written';
+    };
+
     try {
       // 2. Double-check with the RevenueCat REST API (defense in depth)
       const rcSecretKey = process.env.REVENUECAT_SECRET_API_KEY;
-      let isProFromRC = false;
+      let outcomes: TierWriteOutcome[];
 
       if (rcSecretKey) {
-        const lookup = await lookupProEntitlementDetailed(uid, rcSecretKey, new Date());
-        if (lookup.active === null) {
+        // A TRANSFER names both accounts; each one's tier comes from its own lookup.
+        const synced = await syncTiers(
+          ids,
+          (uid) => lookupProEntitlementDetailed(uid, rcSecretKey, new Date()),
+          writeTier,
+        );
+        if (!synced.ok) {
           // Never write a tier from a failed lookup; RevenueCat retries a 5xx.
           // The Error goes in its own argument: the logger copies only own enumerable
           // props, so inside the object it serializes as `{}`.
           logger.warn(
             'revenuecatWebhook: RC lookup failed, not writing tier',
-            ...(lookup.error ? [lookup.error] : []),
-            { status: 500, rcStatus: lookup.status },
+            ...(synced.lookup.error ? [synced.lookup.error] : []),
+            { status: 500, rcStatus: synced.lookup.status },
           );
           res.status(500).json({ error: 'Entitlement lookup failed' });
           return;
         }
-        isProFromRC = lookup.active;
+        outcomes = synced.results.map((r) => r.outcome);
+      } else if (eventType === 'TRANSFER') {
+        // Without the lookup there is no way to know which side holds Pro; write nothing.
+        logger.warn('revenuecatWebhook: TRANSFER without RC secret, not writing');
+        res.status(200).json({ success: true, skipped: 'no-secret' });
+        return;
       } else {
         // Secret not configured — determine from event type as a fallback
         const proEvents = [
@@ -137,31 +169,16 @@ export const revenuecatWebhook = onRequest(
           'UNCANCELLATION',
           'NON_RENEWING_PURCHASE',
         ];
-        isProFromRC = proEvents.includes(eventType);
+        outcomes = [await writeTier(ids[0], proEvents.includes(eventType) ? 'pro' : 'free')];
       }
 
-      // 3. Write tier to Firestore — only the Cloud Function can do this
-      //    (enforced by Firestore security rules that block client tier writes)
-      const newTier = isProFromRC ? 'pro' : 'free';
-      try {
-        await admin.firestore().doc(`users/${uid}`).update({
-          tier: newTier,
-          tierUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        });
-      } catch (err) {
-        if (isFirestoreNotFound(err)) {
-          // Never create the user doc here; a 200 stops RevenueCat retrying a doc that is not coming.
-          logger.warn(`revenuecatWebhook: no user doc for uid=${uid}, event=${eventType}; not writing`);
-          res.status(200).json({ success: true, skipped: 'no-user-doc' });
-          return;
-        }
-        throw err;
+      if (outcomes.length === 1 && outcomes[0] === 'no-user-doc') {
+        res.status(200).json({ success: true, skipped: 'no-user-doc' });
+        return;
       }
-
-      logger.info(`revenuecatWebhook: set tier=${newTier} for uid=${uid}`);
       res.status(200).json({ success: true });
     } catch (error) {
-      logger.error(`revenuecatWebhook: failed to process event for uid=${uid}`, error);
+      logger.error(`revenuecatWebhook: failed to process event for uid=${uidList}`, error);
       res.status(500).json({ error: 'Internal server error' });
     }
   }

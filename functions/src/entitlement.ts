@@ -75,6 +75,35 @@ export async function lookupProEntitlement(
   return (await lookupProEntitlementDetailed(appUserId, secretKey, now, fetchFn)).active;
 }
 
+export type Tier = 'pro' | 'free';
+export type TierWriteOutcome = 'written' | 'no-user-doc';
+export type SyncTiersResult =
+  | {ok: true; results: Array<{id: string; tier: Tier; outcome: TierWriteOutcome}>}
+  | {ok: false; failedId: string; lookup: EntitlementLookup};
+
+/**
+ * Looks up every id first and writes nothing if any lookup fails, so a retry of
+ * the whole event is safe. Then writes each id's tier in order. A thrown write
+ * error propagates to the caller.
+ */
+export async function syncTiers(
+  ids: string[],
+  lookup: (id: string) => Promise<EntitlementLookup>,
+  write: (id: string, tier: Tier) => Promise<TierWriteOutcome>,
+): Promise<SyncTiersResult> {
+  const tiers: Array<{id: string; tier: Tier}> = [];
+  for (const id of ids) {
+    const result = await lookup(id);
+    if (result.active === null) return {ok: false, failedId: id, lookup: result};
+    tiers.push({id, tier: result.active ? 'pro' : 'free'});
+  }
+  const results: Array<{id: string; tier: Tier; outcome: TierWriteOutcome}> = [];
+  for (const {id, tier} of tiers) {
+    results.push({id, tier, outcome: await write(id, tier)});
+  }
+  return {ok: true, results};
+}
+
 export type WebhookIdCheck =
   | {ok: true; id: string}
   | {ok: false; status: 400 | 200; body: Record<string, string>; warn: string};
