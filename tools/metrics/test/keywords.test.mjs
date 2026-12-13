@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { itunesRank, appendHistory, rankAll, parseTerms, keywordMetrics } from '../lib/keywords.mjs';
+import { itunesRank, appendHistory, rankAll, parseTerms, keywordMetrics, historyRows, failedCount } from '../lib/keywords.mjs';
 
 const OPTS = { appId: '6759301097', country: 'us' };
 const stub = (results) => async () => ({ ok: true, status: 200, json: async () => ({ results }) });
@@ -75,6 +75,64 @@ test('keywordMetrics shapes metrics', () => {
     id: 'keyword.rank:a', value: 3, window: { from: null, to: '2026-12-13' },
     def: 1, source: 'keywords', breakdown: { popularity: 40 },
   });
-  assert.equal(m[1].value, null);
-  assert.equal('breakdown' in m[1], false);
+  assert.equal(m.length, 1);
+});
+
+test('403/429 are retried with backoff then succeed', async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    if (calls < 3) return { ok: false, status: calls === 1 ? 403 : 429 };
+    return { ok: true, status: 200, json: async () => ({ results: [{ trackId: 6759301097, trackName: 'Me' }] }) };
+  };
+  const sleeps = [];
+  const r = await itunesRank('x', { ...OPTS, fetchImpl, backoffMs: [10, 30], sleep: async (ms) => { sleeps.push(ms); } });
+  assert.equal(r.rank, 1);
+  assert.equal(r.error, undefined);
+  assert.equal(calls, 3);
+  assert.deepEqual(sleeps, [10, 30]);
+});
+
+test('persistent 429 gives an error after 3 attempts', async () => {
+  let calls = 0;
+  const fetchImpl = async () => { calls += 1; return { ok: false, status: 429 }; };
+  const r = await itunesRank('x', { ...OPTS, fetchImpl, backoffMs: [0, 0], sleep: async () => {} });
+  assert.equal(calls, 3);
+  assert.match(r.error, /429/);
+});
+
+test('other HTTP errors are not retried', async () => {
+  let calls = 0;
+  const fetchImpl = async () => { calls += 1; return { ok: false, status: 503 }; };
+  const r = await itunesRank('x', { ...OPTS, fetchImpl, backoffMs: [0, 0], sleep: async () => {} });
+  assert.equal(calls, 1);
+  assert.ok(r.error);
+});
+
+test('keywordMetrics leaves failed terms out', () => {
+  const m = keywordMetrics(
+    [{ term: 'a', rank: 3, topApp: 'T' }, { term: 'b', rank: null, topApp: null, error: 'e' }],
+    {},
+    '2026-12-13',
+  );
+  assert.deepEqual(m.map((x) => x.id), ['keyword.rank:a']);
+});
+
+test('historyRows writes ERR for failed terms and counts them', () => {
+  const rows = historyRows(
+    [{ term: 'a', rank: null, topApp: 'T' }, { term: 'b', rank: null, topApp: null, error: 'e' }],
+    { a: 30, b: 10 },
+  );
+  assert.deepEqual(rows, [
+    { term: 'a', popularity: 30, rank: null, topApp: 'T' },
+    { term: 'b', popularity: 10, rank: 'ERR', topApp: null },
+  ]);
+  assert.equal(failedCount([{ error: 'e' }, {}]), 1);
+});
+
+test('keywords parseArgs takes --gap-ms', async () => {
+  const { parseArgs } = await import('../keywords.mjs');
+  assert.equal(parseArgs(['--list', 'l', '--date', '2026-12-13']).gapMs, 3500);
+  assert.equal(parseArgs(['--list', 'l', '--date', '2026-12-13', '--gap-ms', '0']).gapMs, 0);
+  assert.throws(() => parseArgs(['--list', 'l', '--date', '2026-12-13', '--gap-ms', 'x']));
 });
