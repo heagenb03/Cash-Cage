@@ -9,9 +9,12 @@ const {
   webhookPreflight,
   isWebhookTestEvent,
   isFirestoreNotFound,
+  transferIds,
 } = require('../functions/lib/entitlement.js');
 
 const NOW = new Date('2026-11-27T12:00:00Z');
+const UID_A = 'aB3dE5gH7jK9mN1pQ3sT5vX7zA2c';
+const UID_B = 'zZ3dE5gH7jK9mN1pQ3sT5vX7zA2c';
 const pro = (p) => ({ entitlements: { pro: p } });
 
 test('isEntitlementActive', async (t) => {
@@ -144,10 +147,46 @@ test('webhookPreflight', async (t) => {
   await t.test('ok with id and eventType', () => {
     assert.deepEqual(
       webhookPreflight('secret', 'secret', { event: { app_user_id: UID, type: 'RENEWAL' } }),
-      { ok: true, id: UID, eventType: 'RENEWAL' },
+      { ok: true, ids: [UID], eventType: 'RENEWAL' },
     );
     assert.equal(webhookPreflight('secret', 'secret', { event: { app_user_id: UID } }).eventType, '');
   });
+  await t.test('TRANSFER uses transferred_from/to, no app_user_id needed', () => {
+    assert.deepEqual(
+      webhookPreflight('secret', 'secret', {
+        event: { type: 'TRANSFER', transferred_from: [UID], transferred_to: ['$RCAnonymousID:a', UID_B] },
+      }),
+      { ok: true, ids: [UID, UID_B], eventType: 'TRANSFER' },
+    );
+  });
+  await t.test('TRANSFER with no valid ids is a 200 ignore', () => {
+    const r = webhookPreflight('secret', 'secret', {
+      event: { type: 'TRANSFER', transferred_from: ['$RCAnonymousID:a'], transferred_to: [] },
+    });
+    assert.deepEqual(r, {
+      ok: false,
+      status: 200,
+      body: { ignored: 'no valid transfer ids' },
+      warn: 'revenuecatWebhook: TRANSFER with no valid app user ids',
+    });
+  });
+  await t.test('TRANSFER still needs the token', () => {
+    assert.equal(
+      webhookPreflight('nope', 'secret', { event: { type: 'TRANSFER', transferred_to: [UID] } }).status,
+      401,
+    );
+  });
+});
+
+test('transferIds', () => {
+  assert.deepEqual(transferIds({ transferred_from: [UID_A], transferred_to: [UID_B] }), [UID_A, UID_B]);
+  assert.deepEqual(
+    transferIds({ transferred_from: [UID_A, '$RCAnonymousID:x'], transferred_to: [UID_A] }),
+    [UID_A],
+  );
+  assert.deepEqual(transferIds({ transferred_from: 'nope', transferred_to: [42, null, 'a/b', UID_B] }), [UID_B]);
+  assert.deepEqual(transferIds({}), []);
+  assert.deepEqual(transferIds(null), []);
 });
 
 test('isWebhookTestEvent matches exactly TEST', () => {

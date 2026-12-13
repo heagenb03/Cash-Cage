@@ -99,8 +99,19 @@ export function checkWebhookAppUserId(appUserId: unknown): WebhookIdCheck {
   return {ok: true, id: appUserId};
 }
 
+/**
+ * A RevenueCat TRANSFER event has no app_user_id; the accounts are in
+ * transferred_from and transferred_to. Returns the valid ids from both, from-side
+ * first, without duplicates. Anonymous ($RCAnonymousID:) and malformed ids are dropped.
+ */
+export function transferIds(event: unknown): string[] {
+  const e = (event ?? {}) as {transferred_from?: unknown; transferred_to?: unknown};
+  const listed = [e.transferred_from, e.transferred_to].flatMap((v) => (Array.isArray(v) ? v : []));
+  return [...new Set(listed.filter(isValidAppUserId))];
+}
+
 export type WebhookPreflight =
-  | {ok: true; id: string; eventType: string}
+  | {ok: true; ids: string[]; eventType: string}
   | {ok: false; status: number; body: {error: string} | Record<string, string>; warn?: string};
 
 /** Constant-time compare of the raw header value with the token (byte-wise). */
@@ -112,7 +123,9 @@ function tokenMatches(header: string, token: string): boolean {
 
 /**
  * Every decision the webhook makes before touching RevenueCat or Firestore, in
- * the handler's order: token (401), event present (400), app_user_id.
+ * the handler's order: token (401), event present (400), then the account ids:
+ * transferred_from/transferred_to for a TRANSFER (200 ignore when none is valid),
+ * app_user_id for every other event.
  */
 export function webhookPreflight(
   authHeader: string | undefined,
@@ -131,11 +144,23 @@ export function webhookPreflight(
   if (!event) {
     return {ok: false, status: 400, body: {error: 'Missing event payload'}};
   }
+  if (event.type === 'TRANSFER') {
+    const ids = transferIds(event);
+    if (ids.length === 0) {
+      return {
+        ok: false,
+        status: 200,
+        body: {ignored: 'no valid transfer ids'},
+        warn: 'revenuecatWebhook: TRANSFER with no valid app user ids',
+      };
+    }
+    return {ok: true, ids, eventType: 'TRANSFER'};
+  }
   const check = checkWebhookAppUserId(event.app_user_id);
   if (!check.ok) {
     return {ok: false, status: check.status, body: check.body, warn: check.warn};
   }
-  return {ok: true, id: check.id, eventType: (event.type as string | undefined) ?? ''};
+  return {ok: true, ids: [check.id], eventType: (event.type as string | undefined) ?? ''};
 }
 
 /** RevenueCat dashboard "Send test event" carries type TEST and a throwaway app_user_id. */

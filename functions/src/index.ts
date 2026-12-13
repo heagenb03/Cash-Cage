@@ -97,7 +97,8 @@ export const revenuecatWebhook = onRequest(
       res.status(pre.status).json(pre.body);
       return;
     }
-    const { id: uid, eventType } = pre;
+    const uid = pre.ids[0];
+    const { eventType } = pre;
     logger.info(`revenuecatWebhook: event=${eventType} uid=${uid}`);
 
     if (isWebhookTestEvent(eventType)) {
