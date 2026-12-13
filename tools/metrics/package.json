@@ -1,0 +1,12 @@
+{
+  "name": "metrics",
+  "private": true,
+  "type": "module",
+  "description": "Read-only metrics pulls for the metrics skill",
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}
