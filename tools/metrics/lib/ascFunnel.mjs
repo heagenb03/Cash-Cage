@@ -46,7 +46,7 @@ export function parseAscCsv(text) {
     if (!d) continue;
     dates.push(d);
     names.forEach((n, i) => {
-      const v = Number(cells[i + 1]);
+      const v = Number(String(cells[i + 1] ?? '').replace(/,/g, ''));
       bySource[n].push(cells[i + 1] === undefined || cells[i + 1].trim() === '' || !Number.isFinite(v) ? 0 : v);
     });
   }
@@ -60,7 +60,19 @@ function readCsv(file) {
   } catch (e) {
     throw new Error(`cannot read ASC file ${file}: ${e.code ?? e.message}`);
   }
-  return parseAscCsv(text);
+  const parsed = parseAscCsv(text);
+  if (parsed.dates.length === 0) throw new Error(`ASC file ${file} has no dated rows`);
+  return parsed;
+}
+
+function checkCoverage(parsed, file, win) {
+  const first = parsed.dates.reduce((a, b) => (b < a ? b : a));
+  const last = parsed.dates.reduce((a, b) => (b > a ? b : a));
+  if (win.to > last || win.from < first) {
+    throw new Error(
+      `window ${win.from}..${win.to} is outside ASC file ${file} (dates ${first}..${last})`,
+    );
+  }
 }
 
 // Window is inclusive on both ends; ISO dates compare lexically. Absent column -> 0.
@@ -84,6 +96,9 @@ export function ascFunnel(files, window, source = 'App Store Search') {
   const imp = readCsv(files.impressions);
   const pv = readCsv(files.pageViews);
   const dl = readCsv(files.downloads);
+  checkCoverage(imp, files.impressions, win);
+  checkCoverage(pv, files.pageViews, win);
+  checkCoverage(dl, files.downloads, win);
   const rec = (id, value, breakdown) => {
     const m = { id, value, window: { ...win }, def: 1, source: 'asc' };
     if (breakdown) m.breakdown = breakdown;

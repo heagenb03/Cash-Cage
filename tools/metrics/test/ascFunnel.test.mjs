@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseAscCsv, ascFunnel } from '../lib/ascFunnel.mjs';
 import fs from 'node:fs';
+import os from 'node:os';
 
 const FX = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'asc-2026-12-07');
 const files = {
@@ -43,12 +44,8 @@ test('last 30 days matches the README (inclusive window)', () => {
   assert.deepEqual(m['store.impressions'].window, { from: '2026-11-07', to: '2026-12-06' });
 });
 
-test('window after the data gives zeros and null ratios', () => {
-  const m = byId(ascFunnel(files, { from: '2027-01-01', to: '2027-01-31' }));
-  assert.equal(m['store.impressions'].value, 0);
-  assert.equal(m['store.downloads'].value, 0);
-  assert.equal(m['store.viewsPerImpression'].value, null);
-  assert.equal(m['store.downloadsPerView'].value, null);
+test('window after the data throws', () => {
+  assert.throws(() => ascFunnel(files, { from: '2027-01-01', to: '2027-01-31' }), /outside/);
 });
 
 test('absent source column counts as 0', () => {
@@ -63,4 +60,36 @@ test('missing file throws naming the path', () => {
     () => ascFunnel({ ...files, pageViews: bad }, { from: '2026-11-07', to: '2026-12-06' }),
     (e) => e instanceof Error && e.message.includes(bad),
   );
+});
+
+const tmpCsv = (rows) => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'asc-'));
+  const f = path.join(d, 'x.csv');
+  fs.writeFileSync(f, `Name,x\n\nDate,App Store Search Impressions (Unique Devices)\n${rows}`);
+  return f;
+};
+const three = (f) => ({ impressions: f, pageViews: f, downloads: f });
+
+test('file with zero dated rows throws naming the file', () => {
+  const f = tmpCsv('');
+  assert.throws(() => ascFunnel(three(f), { from: '2026-01-01', to: '2026-01-02' }), (e) => e.message.includes(f) && /no dated rows/.test(e.message));
+});
+
+test('window outside the export dates throws naming file and range', () => {
+  const f = tmpCsv('1/1/26,5\n1/2/26,6\n');
+  assert.throws(() => ascFunnel(three(f), { from: '2026-01-01', to: '2026-01-05' }), (e) => e.message.includes(f) && e.message.includes('2026-01-02'));
+  assert.throws(() => ascFunnel(three(f), { from: '2025-12-30', to: '2026-01-02' }), /2025-12-30|2026-01-01/);
+});
+
+test('thousands separators are stripped', () => {
+  const f = tmpCsv('1/1/26,"1,234"\n1/2/26,6\n');
+  const m = byId(ascFunnel(three(f), { from: '2026-01-01', to: '2026-01-02' }));
+  assert.equal(m['store.impressions'].value, 1240);
+});
+
+test('asc parseArgs validates dates', async () => {
+  const { parseArgs } = await import('../asc.mjs');
+  assert.throws(() => parseArgs(['--dir', 'd', '--from', '2026-1-1', '--to', '2026-01-02']), /YYYY-MM-DD/);
+  assert.throws(() => parseArgs(['--dir', 'd', '--from', '2026-02-01', '--to', '2026-01-02']), /before|from/);
+  assert.equal(parseArgs(['--dir', 'd', '--from', '2026-01-01', '--to', '2026-01-02']).to, '2026-01-02');
 });

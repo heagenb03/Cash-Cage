@@ -13,6 +13,10 @@ export function parseArgs(argv) {
     else throw new Error(`unknown argument ${k}`);
   }
   for (const k of ['dir', 'from', 'to']) if (!a[k]) throw new Error(`--${k} is required`);
+  for (const k of ['from', 'to']) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(a[k])) throw new Error(`--${k} needs a YYYY-MM-DD date`);
+  }
+  if (a.from > a.to) throw new Error('--from must not be after --to');
   return a;
 }
 
