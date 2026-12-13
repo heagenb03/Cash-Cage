@@ -69,3 +69,11 @@ test('qa email matching a pattern is reported as qa account', () => {
   assert.deepEqual(r.emails, ['q@example.com']);
   assert.equal(r._reasons['q@example.com'], 'qa account');
 });
+
+test('non-array emails/patterns and non-finite version throw', () => {
+  for (const c of [
+    '{"emails":"a@b.com","patterns":[]}',
+    '{"emails":["a@b.com"],"patterns":"x"}',
+    '{"version":"abc","emails":["a@b.com"]}',
+  ]) assert.throws(() => loadExclusions(tmp(c)), (e) => e instanceof ExclusionsMissingError && /unreadable/.test(e.message), c);
+});

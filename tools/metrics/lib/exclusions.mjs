@@ -33,6 +33,11 @@ export function loadExclusions(path = EXCLUSIONS_PATH) {
   } catch {
     throw new ExclusionsMissingError(`Exclusions file is unreadable (invalid JSON): ${path}`);
   }
+  const bad = (what) => new ExclusionsMissingError(`Exclusions file is unreadable (${what}): ${path}`);
+  if (data?.emails !== undefined && !Array.isArray(data.emails)) throw bad('emails is not a list');
+  if (data?.patterns !== undefined && !Array.isArray(data.patterns)) throw bad('patterns is not a list');
+  const version = Number(data?.version ?? 1);
+  if (!Number.isFinite(version)) throw bad('version is not a number');
   const emails = new Set((data?.emails ?? []).map(norm).filter(Boolean));
   let patterns;
   try {
@@ -43,7 +48,7 @@ export function loadExclusions(path = EXCLUSIONS_PATH) {
   if (emails.size === 0 && patterns.length === 0) {
     throw new ExclusionsMissingError(`Exclusions file lists no emails or patterns: ${path}`);
   }
-  return { version: Number(data?.version ?? 1), emails, patterns };
+  return { version, emails, patterns };
 }
 
 /** True when the user's email is listed or matches a pattern. Empty email is never excluded. */

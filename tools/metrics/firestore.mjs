@@ -17,7 +17,16 @@ const SAVED_CAP = 15;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 export function formatOutput(metrics, excludedCount, version) {
-  return { metrics, excludedCount, exclusionsVersion: version };
+  const win = metrics[0]?.window ?? { from: null, to: null };
+  const list = {
+    id: 'exclusions.list',
+    value: excludedCount,
+    window: { ...win },
+    def: 1,
+    source: 'firestore',
+    breakdown: { version },
+  };
+  return { metrics: [...metrics, list], excludedCount, exclusionsVersion: version };
 }
 
 export function parseArgs(argv) {
@@ -35,6 +44,7 @@ export function parseArgs(argv) {
     else if (a === '--force') out.force = true;
     else throw new Error(`Unknown argument: ${a}`);
   }
+  if (out.from && out.to && out.from > out.to) throw new Error('--from must not be after --to');
   if (!out.candidates && !out.to) throw new Error('--to YYYY-MM-DD is required');
   return out;
 }
@@ -77,11 +87,18 @@ async function runMetrics(args) {
 
 async function main() {
   try {
-    const args = parseArgs(process.argv.slice(2));
+    let args;
+    try {
+      args = parseArgs(process.argv.slice(2));
+    } catch (e) {
+      console.error(e.message);
+      process.exit(2);
+    }
     if (args.candidates) await runCandidates(args);
     else await runMetrics(args);
   } catch (err) {
     if (err instanceof ExclusionsMissingError) {
+      console.error(err.message);
       console.error(
         'Run: node firestore.mjs --candidates, then have Heagen review tools/metrics/exclusions.local.json',
       );

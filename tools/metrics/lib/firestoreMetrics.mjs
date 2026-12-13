@@ -56,7 +56,7 @@ export function computeFirestoreMetrics(input, opts) {
     metric('hosts.completedAny', count((u) => completedCount(u) >= 1)),
     metric('hosts.completed2plus', count((u) => completedCount(u) >= 2)),
     metric('hosts.completed8plus', count((u) => completedCount(u) >= 8)),
-    metric('hosts.atSavedCap', count((u) => (savedCountByUid[u.uid] ?? 0) >= savedCap)),
+    metric('hosts.atSavedCap', count((u) => u.tier !== 'pro' && (savedCountByUid[u.uid] ?? 0) >= savedCap)),
     metric('pro.ever', count((u) => isSet(u.proSince))),
     metric('pro.tierPro', count((u) => u.tier === 'pro')),
     metric('pro.byTrigger', Object.values(trigger).reduce((a, b) => a + b, 0), { breakdown: trigger }),

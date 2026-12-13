@@ -107,3 +107,31 @@ test('parseArgs', () => {
   assert.throws(() => parseArgs(['--to', 'nope']));
   assert.throws(() => parseArgs([]));
 });
+
+test('hosts.atSavedCap ignores Pro accounts', () => {
+  const inp = {
+    users: [
+      { uid: 'a', createdAt: ts('2026-10-01T00:00:00Z'), tier: 'free' },
+      { uid: 'b', createdAt: ts('2026-10-01T00:00:00Z'), tier: 'pro' },
+    ],
+    gamesByUid: {},
+    savedCountByUid: { a: 15, b: 20 },
+  };
+  assert.equal(byId(computeFirestoreMetrics(inp, opts))['hosts.atSavedCap'].value, 1);
+});
+
+test('exclusions.list metric carries the version; formatOutput supplies it', () => {
+  const out = formatOutput(computeFirestoreMetrics(input, opts), 3, 4);
+  const m = byId(out.metrics)['exclusions.list'];
+  assert.equal(m.value, 3);
+  assert.deepEqual(m.breakdown, { version: 4 });
+  assert.equal(m.def, 1);
+  assert.equal(m.source, 'firestore');
+  assert.equal(m.window.to, opts.to);
+  assert.equal(out.excludedCount, 3);
+  assert.equal(out.exclusionsVersion, 4);
+});
+
+test('parseArgs rejects from after to', () => {
+  assert.throws(() => parseArgs(['--to', '2026-01-01', '--from', '2026-02-01']), /from/);
+});

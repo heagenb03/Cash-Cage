@@ -5,7 +5,11 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const REPORTS_DIR = path.join(repoRoot, 'docs', 'metrics', 'reports');
 
+const NAME_RE = /^\d{4}-\d{2}-\d{2}(-[a-z0-9-]+)?$/;
+const spanDays = (w) => (Date.parse(w.to) - Date.parse(w.from)) / 86400000;
+
 export function saveMetrics(dir, name, metrics) {
+  if (!NAME_RE.test(name)) throw new Error(`invalid report name ${name}: expected YYYY-MM-DD or YYYY-MM-DD-slug`);
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${name}.json`);
   const body = JSON.stringify({ savedAt: new Date().toISOString(), metrics }, null, 2);
@@ -39,6 +43,11 @@ export function previousFor(dir, metric, before) {
     const found = Array.isArray(data?.metrics) && data.metrics.find((m) => m?.id === metric.id);
     if (!found) continue;
     if (found.def !== metric.def) return { status: 'definition-changed', file: n };
+    const pw = found.window;
+    const cw = metric.window;
+    if (pw?.from && cw?.from && spanDays(pw) !== spanDays(cw)) {
+      return { status: 'window-changed', value: found.value, file: n };
+    }
     return { status: 'ok', value: found.value, file: n };
   }
   return { status: 'none' };

@@ -50,3 +50,21 @@ test('mergeMetrics rejects duplicate ids', async () => {
   assert.equal(mergeMetrics([[rec('a', 1, 1)], [rec('b', 1, 2)]]).length, 2);
   assert.throws(() => mergeMetrics([[rec('a', 1, 1)], [rec('a', 1, 2)]]), /a/);
 });
+
+test('previousFor returns window-changed when the span differs', () => {
+  fs.writeFileSync(path.join(dir, '2026-12-02.json'), JSON.stringify({
+    savedAt: 'x',
+    metrics: [{ id: 'w', value: 5, window: { from: '2026-11-01', to: '2026-11-30' }, def: 1, source: 't' }],
+  }));
+  const same = { id: 'w', def: 1, window: { from: '2026-12-01', to: '2026-12-30' } };
+  assert.equal(previousFor(dir, same, '2026-12-13').status, 'ok');
+  const diff = { id: 'w', def: 1, window: { from: '2026-12-01', to: '2026-12-13' } };
+  assert.deepEqual(previousFor(dir, diff, '2026-12-13'), { status: 'window-changed', value: 5, file: '2026-12-02.json' });
+});
+
+test('saveMetrics rejects bad names', () => {
+  for (const bad of ['../x', 'x', '2026-12-13/../y', '2026-12-13-A', '2026-12-13.json']) {
+    assert.throws(() => saveMetrics(dir, bad, []), /name/, bad);
+  }
+  saveMetrics(dir, '2026-12-14-store', []);
+});
