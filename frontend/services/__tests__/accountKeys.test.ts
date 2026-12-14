@@ -25,7 +25,7 @@ beforeEach(async () => {
 describe('accountKeysFor', () => {
   it('builds <base>:<uid> for every base', () => {
     const keys = accountKeysFor('u1');
-    expect(keys).toHaveLength(18);
+    expect(keys).toHaveLength(20);
     expect(keys).toEqual(ACCOUNT_KEY_BASES.map((b) => `${b}:u1`));
     expect(keys).toEqual(
       expect.arrayContaining([
@@ -37,6 +37,8 @@ describe('accountKeysFor', () => {
         'cc.leftoverDismissed:u1',
         'cc.reminders:u1',
         '@cashcage:games.corrupt:u1',
+        'cc.usageQueue:u1',
+        'cc.usageLastOpen:u1',
       ]),
     );
   });

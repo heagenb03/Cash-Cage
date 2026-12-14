@@ -1,0 +1,308 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { USAGE_LAST_OPEN_KEY_BASE, USAGE_QUEUE_KEY_BASE } from '@/constants/usageEvents';
+import type { PendingBatch, UsageEvent } from '@/constants/usageEvents';
+import {
+  bindUsageUser,
+  flushUsageEvents,
+  registerUsageSender,
+  resetUsageEventsForTests,
+  track,
+} from '@/services/usageEvents';
+import { USAGE_SEND_TIMEOUT } from '@/utils/usageEventBatch';
+
+const QUEUE_KEY = 'cc.usageQueue:u1';
+
+let sender: jest.Mock<Promise<void>, [string, PendingBatch, unknown]>;
+
+/** Lets every queued promise chain (AsyncStorage mock, flush steps) run to completion. */
+async function settle(): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    await Promise.resolve();
+  }
+}
+
+async function stored(): Promise<{ pending: UsageEvent[]; batches: PendingBatch[] } | null> {
+  const raw = await AsyncStorage.getItem(QUEUE_KEY);
+  return raw === null ? null : JSON.parse(raw);
+}
+
+function sentBatches(): PendingBatch[] {
+  return sender.mock.calls.map((c) => c[1]);
+}
+
+beforeEach(async () => {
+  jest.useFakeTimers();
+  resetUsageEventsForTests();
+  await AsyncStorage.clear();
+  sender = jest.fn(async (_uid: string, _batch: PendingBatch, _meta: unknown) => undefined);
+  registerUsageSender(sender);
+});
+
+afterEach(() => {
+  resetUsageEventsForTests();
+  jest.useRealTimers();
+});
+
+describe('usage events logger', () => {
+  it('strips undefined props', async () => {
+    bindUsageUser('u1');
+    track('paywall_shown', { trigger: undefined } as unknown as { trigger: string });
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(1);
+    const event = sentBatches()[0].events[0];
+    expect(event.n).toBe('paywall_shown');
+    expect(event.p === undefined || !('trigger' in event.p)).toBe(true);
+  });
+
+  it('drops a batch on a non-retryable error and sends the next', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await AsyncStorage.setItem(
+      QUEUE_KEY,
+      JSON.stringify({
+        pending: [],
+        batches: [
+          { batchId: 'i_1', events: [{ n: 'buyin_added', t: 1 }] },
+          { batchId: 'i_2', events: [{ n: 'cashout_added', t: 2 }] },
+        ],
+      }),
+    );
+    sender.mockImplementationOnce(() => Promise.reject({ code: 'invalid-argument' }));
+    bindUsageUser('u1');
+    await flushUsageEvents();
+    expect(sentBatches().map((b) => b.batchId)).toEqual(['i_1', 'i_2']);
+    expect((await stored())?.batches).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0])).toContain('invalid-argument');
+    warn.mockRestore();
+  });
+
+  it('does not import firebaseService', () => {
+    jest.isolateModules(() => {
+      jest.doMock('@/services/firebaseService', () => {
+        throw new Error('imported');
+      });
+      expect(() => require('@/services/usageEvents')).not.toThrow();
+    });
+    jest.dontMock('@/services/firebaseService');
+  });
+
+  it('track appends and persists after 5 s', async () => {
+    bindUsageUser('u1');
+    track('buyin_added');
+    await settle();
+    await jest.advanceTimersByTimeAsync(4999);
+    await settle();
+    expect(await stored()).toBeNull();
+    await jest.advanceTimersByTimeAsync(1);
+    await settle();
+    const value = await stored();
+    expect(value?.pending).toHaveLength(1);
+    expect(value?.pending[0].n).toBe('buyin_added');
+  });
+
+  it('flushes at 50 events', async () => {
+    bindUsageUser('u1');
+    for (let i = 0; i < 50; i++) track('buyin_added');
+    await settle();
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect(sentBatches()[0].events).toHaveLength(50);
+    expect(sentBatches()[0].batchId).toMatch(/_1$/);
+  });
+
+  it('splits 250 pending into batches of 200 and 50', async () => {
+    bindUsageUser('u1');
+    for (let i = 0; i < 250; i++) track('buyin_added');
+    await flushUsageEvents();
+    await settle();
+    expect(sender).toHaveBeenCalledTimes(2);
+    const byId = Object.fromEntries(sentBatches().map((b) => [b.batchId.split('_').pop(), b]));
+    expect(byId['1'].events).toHaveLength(200);
+    expect(byId['2'].events).toHaveLength(50);
+  });
+
+  it('removes a batch on success', async () => {
+    bindUsageUser('u1');
+    track('buyin_added');
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect((await stored())?.batches).toEqual([]);
+  });
+
+  it('removes a batch on permission-denied', async () => {
+    sender.mockImplementationOnce(() => Promise.reject({ code: 'permission-denied' }));
+    bindUsageUser('u1');
+    track('buyin_added');
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect((await stored())?.batches).toEqual([]);
+  });
+
+  it('keeps a batch on unavailable error', async () => {
+    sender.mockImplementationOnce(() => Promise.reject({ code: 'unavailable' }));
+    bindUsageUser('u1');
+    track('buyin_added');
+    await flushUsageEvents();
+    const id = sentBatches()[0].batchId;
+    expect((await stored())?.batches.map((b) => b.batchId)).toEqual([id]);
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(2);
+    expect(sentBatches()[1].batchId).toBe(id);
+    expect((await stored())?.batches).toEqual([]);
+  });
+
+  it('resends a timed-out batch under the same id', async () => {
+    sender.mockImplementationOnce(() => new Promise<void>(() => undefined));
+    bindUsageUser('u1');
+    track('buyin_added');
+    const first = flushUsageEvents();
+    await settle();
+    expect(sender).toHaveBeenCalledTimes(1);
+    // Still in flight: a second flush must not send it again.
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(15000);
+    await first;
+    expect((await stored())?.batches).toHaveLength(1);
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(2);
+    expect(sentBatches()[1].batchId).toBe(sentBatches()[0].batchId);
+  });
+
+  it('rejects a timed-out send with the retryable timeout code', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    sender.mockImplementationOnce(() => new Promise<void>(() => undefined));
+    bindUsageUser('u1');
+    track('buyin_added');
+    const first = flushUsageEvents();
+    await settle();
+    await jest.advanceTimersByTimeAsync(15000);
+    await first;
+    expect(warn).not.toHaveBeenCalled();
+    expect((await stored())?.batches).toHaveLength(1);
+    expect(USAGE_SEND_TIMEOUT).toBe('usage-send-timeout');
+    warn.mockRestore();
+  });
+
+  it('caps the queue at 500 by dropping the oldest', async () => {
+    sender.mockImplementation(() => new Promise<void>(() => undefined));
+    bindUsageUser('u1');
+    const start = 1_000_000;
+    for (let i = 0; i < 600; i++) {
+      jest.setSystemTime(start + i);
+      track('buyin_added');
+    }
+    await settle();
+    await jest.advanceTimersByTimeAsync(15000);
+    await settle();
+    const value = await stored();
+    const all = [...(value?.batches.flatMap((b) => b.events) ?? []), ...(value?.pending ?? [])];
+    expect(all).toHaveLength(500);
+    expect(all[0].t).toBe(start + 100);
+  });
+
+  it('restores cut batches after restart', async () => {
+    await AsyncStorage.setItem(
+      QUEUE_KEY,
+      JSON.stringify({
+        pending: [],
+        batches: [{ batchId: 'i_3', events: [{ n: 'buyin_added', t: 5 }] }],
+      }),
+    );
+    resetUsageEventsForTests();
+    registerUsageSender(sender);
+    bindUsageUser('u1');
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect(sender.mock.calls[0][0]).toBe('u1');
+    expect(sentBatches()[0].batchId).toBe('i_3');
+  });
+
+  it('keeps events tracked before hydration', async () => {
+    let resolveLoad: (v: string | null) => void = () => undefined;
+    (AsyncStorage.getItem as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise<string | null>((r) => {
+          resolveLoad = r;
+        }),
+    );
+    bindUsageUser('u1');
+    await settle();
+    jest.setSystemTime(100);
+    track('buyin_added');
+    jest.setSystemTime(101);
+    track('cashout_added');
+    resolveLoad(
+      JSON.stringify({
+        pending: [
+          { n: 'game_created', t: 1, p: { source: 'home' } },
+          { n: 'player_added', t: 2, p: { fromSaved: false } },
+          { n: 'player_added', t: 3, p: { fromSaved: true } },
+        ],
+        batches: [],
+      }),
+    );
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect(sentBatches()[0].events.map((e) => e.t)).toEqual([1, 2, 3, 100, 101]);
+  });
+
+  it('track never throws', async () => {
+    const rejected = jest.fn();
+    process.on('unhandledRejection', rejected);
+    (AsyncStorage.setItem as jest.Mock).mockImplementation(() => Promise.reject(new Error('disk')));
+    try {
+      bindUsageUser('u1');
+      expect(() => track('app_open', { cold: true, daysSinceLastOpen: null })).not.toThrow();
+      await jest.advanceTimersByTimeAsync(5000);
+      await settle();
+      await flushUsageEvents();
+      await settle();
+      // Real timers let Node report any unhandled rejection before we look.
+      jest.useRealTimers();
+      await new Promise((r) => setImmediate(r));
+      expect(rejected).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', rejected);
+      (AsyncStorage.setItem as jest.Mock).mockImplementation(async (key: string, value: string) => {
+        await AsyncStorage.multiSet([[key, value]]);
+        return null;
+      });
+    }
+  });
+
+  it('never sends A events under B after a uid switch', async () => {
+    bindUsageUser('uA');
+    track('buyin_added');
+    bindUsageUser('uB');
+    await settle();
+    const a = JSON.parse((await AsyncStorage.getItem('cc.usageQueue:uA')) ?? 'null');
+    expect(a.pending).toHaveLength(1);
+    await flushUsageEvents();
+    expect(sender).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getItem('cc.usageQueue:uB')).toBeNull();
+  });
+
+  it('keeps pre-auth events in the device pre-auth key', async () => {
+    track('signup_viewed', { method: 'email' });
+    await jest.advanceTimersByTimeAsync(5000);
+    await settle();
+    const raw = await AsyncStorage.getItem('cc.usagePreAuth');
+    expect(JSON.parse(raw ?? '[]')).toHaveLength(1);
+    await flushUsageEvents();
+    expect(sender).not.toHaveBeenCalled();
+  });
+
+  it('ACCOUNT_KEY_BASES includes the usage keys', () => {
+    // accountKeys pulls in firebaseService through savedPlayersService; stub it here only.
+    jest.isolateModules(() => {
+      jest.doMock('@/services/firebaseService', () => ({}));
+      const { ACCOUNT_KEY_BASES } = require('@/services/accountKeys') as {
+        ACCOUNT_KEY_BASES: readonly string[];
+      };
+      expect(ACCOUNT_KEY_BASES).toContain(USAGE_QUEUE_KEY_BASE);
+      expect(ACCOUNT_KEY_BASES).toContain(USAGE_LAST_OPEN_KEY_BASE);
+    });
+    jest.dontMock('@/services/firebaseService');
+  });
+});

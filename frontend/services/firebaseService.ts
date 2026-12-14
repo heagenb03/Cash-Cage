@@ -48,6 +48,8 @@ import type { SavedPlayer } from '@/services/savedPlayersService';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { TRIAL_DURATION_DAYS } from '@/utils/trialUtils';
 import { signupCameFromShare, clearSignupFromShare } from '@/services/pendingShare';
+import type { UsageSender } from '@/services/usageEvents';
+import { toBatchDoc } from '@/utils/usageEventBatch';
 
 // ---------------------------------------------------------------------------
 // Firebase config — values come from environment variables.
@@ -660,3 +662,10 @@ export async function fetchSavedPlayersFromFirestore(
       : {};
   return { players, tombstones };
 }
+
+/**
+ * Writes one usage event batch to /users/{uid}/events/{batchId}. Registered with
+ * `registerUsageSender`; the create-only rule refuses a second write of the same id.
+ */
+export const writeUsageEventBatch: UsageSender = (uid, batch, meta) =>
+  setDoc(doc(db, 'users', uid, 'events', batch.batchId), toBatchDoc(batch, meta, serverTimestamp()));

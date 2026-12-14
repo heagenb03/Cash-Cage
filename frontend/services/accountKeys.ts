@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { USAGE_LAST_OPEN_KEY_BASE, USAGE_QUEUE_KEY_BASE } from '@/constants/usageEvents';
 import {
   purgeSavedPlayersLocal,
   SAVED_PLAYER_NAMES_KEY_BASE,
@@ -27,6 +28,8 @@ export const ACCOUNT_KEY_BASES: readonly string[] = [
   LEFTOVER_DISMISSED_KEY,
   REMINDER_PREF_KEY,
   GAMES_BACKUP_KEY_BASE,
+  USAGE_QUEUE_KEY_BASE,
+  USAGE_LAST_OPEN_KEY_BASE,
   // Retired and unread; may still sit in storage on older installs.
   'cc.accountSectionsExpanded',
 ];
