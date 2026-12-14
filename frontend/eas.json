@@ -5,16 +5,28 @@
   },
   "build": {
     "development": {
+      "env": {
+        "EXPO_PUBLIC_BUILD_PROFILE": "development"
+      },
       "developmentClient": true,
       "distribution": "internal"
     },
     "preview": {
+      "env": {
+        "EXPO_PUBLIC_BUILD_PROFILE": "preview"
+      },
       "distribution": "internal"
     },
     "production": {
+      "env": {
+        "EXPO_PUBLIC_BUILD_PROFILE": "production"
+      },
       "autoIncrement": true
     },
     "development-simulator": {
+      "env": {
+        "EXPO_PUBLIC_BUILD_PROFILE": "development-simulator"
+      },
       "developmentClient": true,
       "distribution": "internal",
       "ios": {
