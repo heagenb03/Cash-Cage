@@ -5,6 +5,7 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithCredential,
+  getAdditionalUserInfo,
   linkWithCredential,
   signOut,
   sendPasswordResetEmail,
@@ -16,6 +17,7 @@ import {
   GoogleAuthProvider,
   OAuthProvider,
   User,
+  type UserCredential,
 } from 'firebase/auth';
 // getReactNativePersistence is exported at runtime via Metro's react-native
 // condition but is absent from firebase/auth's TypeScript types in SDK 12.
@@ -193,13 +195,14 @@ export async function createUserDocument(user: User, attempt = 0): Promise<boole
 
 export async function signUpWithEmail(email: string, password: string): Promise<User> {
   const { user } = await createUserWithEmailAndPassword(auth, email, password);
+  // Auth created the account, so this is a sign-up: record it now, before the doc write,
+  // so a doc-write failure or AuthContext's heal winning the race cannot lose it.
+  adoptPreAuthEvents(user.uid);
+  track('signup_completed', { method: 'email' });
   // Force a token refresh so Firestore security rules recognise the new uid
   // before we attempt to write the user document.
   await user.getIdToken(true);
-  if (await createUserDocument(user)) {
-    adoptPreAuthEvents(user.uid);
-    track('signup_completed', { method: 'email' });
-  }
+  await createUserDocument(user);
   return user;
 }
 
@@ -207,10 +210,10 @@ export async function signInWithEmail(email: string, password: string): Promise<
   const { user } = await signInWithEmailAndPassword(auth, email, password);
   // Safety net: create the user doc if it's missing (e.g. signup doc creation
   // failed due to token propagation). This is a no-op if the doc already exists.
-  // Usage events: an existing account drops the device's pre-auth events (someone's
-  // abandoned sign-up); a repaired doc adopts them, without a second signup_completed.
-  if (await createUserDocument(user)) adoptPreAuthEvents(user.uid);
-  else dropPreAuthEvents();
+  // Usage events: an email sign-in is never a new account, so the device's pre-auth
+  // events (someone's abandoned sign-up) are dropped.
+  dropPreAuthEvents();
+  await createUserDocument(user);
   return user;
 }
 
@@ -225,9 +228,14 @@ export async function sendVerificationEmail(): Promise<void> {
   await sendEmailVerification(currentUser);
 }
 
-/** OAuth sign-in: a new account adopts the pre-auth events and records the sign-up; an existing one drops them. */
-function recordOAuthSignIn(uid: string, created: boolean, method: 'google' | 'apple'): void {
-  if (created) {
+/**
+ * OAuth sign-in: Firebase Auth's new-user signal decides (not createUserDocument's result,
+ * which AuthContext's heal can pre-empt). A new account adopts the pre-auth events and
+ * records the sign-up; an existing one drops them.
+ */
+function recordOAuthSignIn(result: UserCredential, method: 'google' | 'apple'): void {
+  const uid = result.user.uid;
+  if (getAdditionalUserInfo(result)?.isNewUser === true) {
     adoptPreAuthEvents(uid);
     track('signup_completed', { method });
   } else {
@@ -248,7 +256,9 @@ export async function signInWithGoogleCredential(idToken: string): Promise<User>
   // SDK's UserCredential has no `additionalUserInfo` property (that data is only
   // reachable via getAdditionalUserInfo), so the old gate never fired and Google
   // accounts never got a doc. createUserDocument is a no-op if it already exists.
-  recordOAuthSignIn(result.user.uid, await createUserDocument(result.user), 'google');
+  // Usage events, by contrast, DO use isNewUser (through getAdditionalUserInfo).
+  recordOAuthSignIn(result, 'google');
+  await createUserDocument(result.user);
   return result.user;
 }
 
@@ -266,7 +276,9 @@ export async function signInWithAppleCredential(identityToken: string): Promise<
   // Ensure the Firestore user doc exists. NOT gated on isNewUser: the modular
   // SDK's UserCredential has no `additionalUserInfo` property, so the old gate
   // never fired and Apple accounts never got a doc. No-op if it already exists.
-  recordOAuthSignIn(result.user.uid, await createUserDocument(result.user), 'apple');
+  // Usage events, by contrast, DO use isNewUser (through getAdditionalUserInfo).
+  recordOAuthSignIn(result, 'apple');
+  await createUserDocument(result.user);
 
   return result.user;
 }
