@@ -1125,6 +1125,7 @@ function ActiveGameScreenBody() {
         GameService.addTransaction(activeGame, player.id, 'buyin', buyInAmount);
       }
 
+      const wasBanker = activeGame.settlementMode === 'banker';
       if (pendingBankerDesignation) {
         activeGame.settlementMode = 'banker';
         activeGame.bankerPlayerId = player.id;
@@ -1134,7 +1135,7 @@ function ActiveGameScreenBody() {
 
       await updateGame(activeGame);
       track('player_added', { fromSaved: tapOrigin });
-      if (pendingBankerDesignation) track('banker_mode_on');
+      if (pendingBankerDesignation && !wasBanker) track('banker_mode_on');
       refreshSavedNames(); // reflect the new/bumped saved entry + recency order
 
       // Reset for the next add; keep the modal open.
@@ -1402,9 +1403,10 @@ function ActiveGameScreenBody() {
   );
 
   const applySettlementMode = async (mode: 'optimal' | 'banker', bankerId?: string) => {
+    const wasBanker = activeGame.settlementMode === 'banker';
     GameService.setSettlementMode(activeGame, mode, bankerId);
     await updateGame(activeGame);
-    if (mode === 'banker') track('banker_mode_on');
+    if (mode === 'banker' && !wasBanker) track('banker_mode_on');
   };
 
   const handleSaveDefaultBuyIn = async () => {
