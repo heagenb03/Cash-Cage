@@ -1,0 +1,5 @@
+{"feed":{"author":{"name":{"label":"iTunes Store"}},"entry":[
+{"im:name":{"label":"Splitwise"},"id":{"label":"458023433"},"title":{"label":"Splitwise"}},
+{"author":{"name":{"label":"Fixture Reviewer Alpha"},"uri":{"label":"https://itunes.apple.com/us/reviews/id1"}},"updated":{"label":"2026-12-11T11:41:27-07:00"},"im:rating":{"label":"5"},"im:version":{"label":"26.12.0"},"id":{"label":"11111111111"},"title":{"label":"Great for Poker night"},"content":{"label":"We settle up every Friday after cards.","attributes":{"type":"text"}},"im:voteSum":{"label":"0"},"im:voteCount":{"label":"0"}},
+{"author":{"name":{"label":"Fixture Reviewer Beta"},"uri":{"label":"https://itunes.apple.com/us/reviews/id2"}},"updated":{"label":"2026-12-10T09:00:00-07:00"},"im:rating":{"label":"2"},"im:version":{"label":"26.12.0"},"id":{"label":"22222222222"},"title":{"label":"Rent splitting broke"},"content":{"label":"My roommates and I lost our balances.","attributes":{"type":"text"}},"im:voteSum":{"label":"0"},"im:voteCount":{"label":"0"}}
+]}}
