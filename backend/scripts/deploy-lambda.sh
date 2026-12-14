@@ -6,6 +6,11 @@ ENVIRONMENT=${1:-dev}
 echo "Deploying to environment: $ENVIRONMENT"
 echo "======================================"
 
+if [ -z "$ALARM_EMAIL" ]; then
+  echo "ALARM_EMAIL is not set; export it to the throttle-alarm address and re-run."
+  exit 1
+fi
+
 # Change to backend directory if not already there
 cd "$(dirname "$0")/.."
 
@@ -21,6 +26,7 @@ sam deploy \
   --resolve-s3 \
   --resolve-image-repos \
   --capabilities CAPABILITY_IAM \
+  --parameter-overrides "Environment=$ENVIRONMENT AlarmEmail=$ALARM_EMAIL" \
   --no-fail-on-empty-changeset
 
 # Get Function URL. The stack has no URL output (template.yaml exports only the

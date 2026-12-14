@@ -17,11 +17,20 @@ Parameters:
       - prod
     Description: Deployment environment
 
+  AlarmEmail:
+    Type: String
+    Description: Address the settlement throttle alarm emails (passed by deploy-lambda.sh from ALARM_EMAIL; never committed)
+
 Resources:
   SettlementFunction:
     Type: AWS::Serverless::Function
     Properties:
       PackageType: Image
+      # At most 10 solves run at once. Set 2026-12-13 after the 2026-11-17 probe scan of the
+      # public Function URL: 10 slots serve ~100 solves/min against a real peak of 4 calls/day.
+      # SettlementThrottleAlarm emails when a request is refused here; that email means real
+      # traffic hit the cap, so raise this number and redeploy.
+      ReservedConcurrentExecutions: 10
       Architectures:
         - x86_64
       Environment:
@@ -34,6 +43,34 @@ Resources:
       DockerTag: !Sub "${Environment}-latest"
       DockerContext: .
       Dockerfile: Dockerfile.lambda
+
+  ThrottleAlarmTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      Subscription:
+        - Protocol: email
+          Endpoint: !Ref AlarmEmail
+
+  SettlementThrottleAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-settlement-throttles"
+      AlarmDescription: Settlement requests were refused by the reserved-concurrency cap (template.yaml). Raise ReservedConcurrentExecutions if this is real traffic.
+      Namespace: AWS/Lambda
+      MetricName: Throttles
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref SettlementFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref ThrottleAlarmTopic
+      OKActions:
+        - !Ref ThrottleAlarmTopic
 
 Outputs:
   SettlementFunctionArn:
