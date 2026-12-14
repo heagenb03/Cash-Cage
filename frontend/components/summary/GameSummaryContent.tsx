@@ -23,6 +23,8 @@ import { resolveTolerance } from '@/constants/Tolerances';
 import { PreferredPayment } from '@/types/game';
 import { resolvePayment } from '@/utils/paymentMethods';
 import { buildShareMessage } from '@/utils/shareMessage';
+import { track } from '@/services/usageEvents';
+import { useTrackScreen } from '@/hooks/useTrackScreen';
 import { reviewAfterShare, countCompletedGames } from '@/utils/reviewPrompt';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { publishSharedGame, mintShareId, shareExpiryFrom } from '@/services/sharedGameService';
@@ -153,6 +155,8 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
   const { isOnline } = useNetwork();
   const { registerHelp } = useHelp();
   const [helpVisible, setHelpVisible] = useState(false);
+
+  useTrackScreen('summary_viewed', { readOnly: !allowReopen });
 
   useFocusEffect(
     useCallback(() => {
@@ -363,6 +367,7 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
     setShowReopenConfirm(false);
     GameService.reopenGame(game);
     await updateGame(game);
+    track('game_reopened');
     nav.replace('/game/active' as any);
   };
 
@@ -571,6 +576,9 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
         shareUrl,
       });
       const result = await Share.share({ message });
+      if (result.action !== Share.dismissedAction) {
+        track('share_link_created', { published: !!shareUrl });
+      }
       reviewAfterShare(result.action, {
         completedGames: countCompletedGames(games),
         accountCreatedAt,

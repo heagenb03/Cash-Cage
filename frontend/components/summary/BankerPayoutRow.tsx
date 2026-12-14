@@ -13,6 +13,7 @@ import { Text, View } from '@/components/Themed';
 import { PreferredPayment } from '@/types/game';
 import { getPaymentMethodMeta } from '@/constants/PaymentMethods';
 import { buildPaymentUri, formatHandleForDisplay } from '@/utils/paymentLinks';
+import { track } from '@/services/usageEvents';
 import { summaryStyles as styles } from './summaryStyles';
 
 export interface BankerPayoutRowProps {
@@ -57,7 +58,10 @@ export default function BankerPayoutRow({
   const handlePay = useCallback(() => {
     if (!recipientPayment) return;
     const uri = buildPaymentUri(recipientPayment.method, recipientPayment.handle, amount, '');
-    if (uri) Linking.openURL(uri).catch(() => {});
+    if (uri) {
+      Linking.openURL(uri).catch(() => {});
+      track('pay_tapped', { method: recipientPayment.method });
+    }
   }, [recipientPayment, amount]);
 
   return (

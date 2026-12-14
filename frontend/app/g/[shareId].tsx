@@ -17,7 +17,7 @@
  * which never returns under jest-expo/node. The logic lives in tested pure
  * modules; the wiring is a device-QA item.
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
@@ -36,6 +36,7 @@ import { paymentMapFromSnapshot, SHARED_GAME_SCHEMA } from '@/utils/sharedGameSn
 import { formatSharedAgo } from '@/utils/sharedAgo';
 import { fetchSharedGame, SharedGameDoc } from '@/services/sharedGameService';
 import { clearPendingShare, setPendingShare } from '@/services/pendingShare';
+import { track } from '@/services/usageEvents';
 import { DEFAULT_CURRENCY } from '@/constants/Currencies';
 import SummaryView from '@/components/summary/SummaryView';
 import SummaryHudHeader from '@/components/summary/SummaryHudHeader';
@@ -76,8 +77,15 @@ export default function SharedGameScreen() {
   // redirect effect reads it — which removes the cold-start ordering race
   // entirely. Clearing on the success side stops a stale id firing on some
   // later, unrelated auth transition.
+  // The link-opened event rides this effect (auth has resolved) but fires once per
+  // shareId: canView flipping after sign-in re-runs the effect and must not re-count.
+  const trackedShareIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!shareId || authLoading) return;
+    if (trackedShareIdRef.current !== shareId) {
+      trackedShareIdRef.current = shareId;
+      track('share_link_opened', { signedIn: canView });
+    }
     if (canView) clearPendingShare();
     else setPendingShare(shareId);
   }, [shareId, canView, authLoading]);

@@ -39,6 +39,7 @@ import SettlementModePicker from '@/components/SettlementModePicker';
 import PaymentEditorModal from '@/components/PaymentEditorModal';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import { useAuth } from '@/contexts/AuthContext';
+import { track } from '@/services/usageEvents';
 import { GameCurrencyScope, useCurrency } from '@/contexts/CurrencyContext';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { EXACT_CASH_UNIT, resolveCashUnit } from '@/constants/CashUnits';
@@ -471,6 +472,7 @@ function ActiveGameScreenBody() {
   const handleCreateNewGame = async () => {
     try {
       await createGame(DEFAULT_GAME_NAME);
+      track('game_created', { source: 'active' });
       // The useEffect or state update will automatically handle the active game change
     } catch (error) {
       Alert.alert('Error', 'Failed to create game');
@@ -1131,6 +1133,8 @@ function ActiveGameScreenBody() {
       }
 
       await updateGame(activeGame);
+      track('player_added', { fromSaved: tapOrigin });
+      if (pendingBankerDesignation) track('banker_mode_on');
       refreshSavedNames(); // reflect the new/bumped saved entry + recency order
 
       // Reset for the next add; keep the modal open.
@@ -1223,6 +1227,7 @@ function ActiveGameScreenBody() {
 
     GameService.setPlayerTransactionTotal(activeGame, selectedPlayer.id, transactionType, amount);
     await updateGame(activeGame);
+    track(transactionType === 'buyin' ? 'buyin_added' : 'cashout_added');
     setTransactionAmount('');
     setShowAddTransaction(false);
     setSelectedPlayer(null);
@@ -1290,6 +1295,11 @@ function ActiveGameScreenBody() {
 
       GameService.cacheSettlements(activeGame, result);
       await updateGame(activeGame);
+      track('game_completed', {
+        players: activeGame.players.length,
+        durationMinutes: Math.round((Date.now() - new Date(activeGame.createdAt).getTime()) / 60000),
+        reopened: !!activeGame.reopened,
+      });
 
       // Fire-and-forget: flag that a game just completed so Home may ask for a review
       markReviewPending();
@@ -1394,6 +1404,7 @@ function ActiveGameScreenBody() {
   const applySettlementMode = async (mode: 'optimal' | 'banker', bankerId?: string) => {
     GameService.setSettlementMode(activeGame, mode, bankerId);
     await updateGame(activeGame);
+    if (mode === 'banker') track('banker_mode_on');
   };
 
   const handleSaveDefaultBuyIn = async () => {
@@ -1409,6 +1420,7 @@ function ActiveGameScreenBody() {
     }
     activeGame.defaultBuyIn = n; // in-place + updateGame, matching the tolerance/cashUnit handlers
     await updateGame(activeGame);
+    track('default_buyin_set', { where: 'game' });
     setShowDefaultBuyInModal(false);
   };
 

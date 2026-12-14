@@ -24,6 +24,7 @@ import { getPaymentMethodMeta } from '@/constants/PaymentMethods';
 import { buildPaymentUri, formatHandleForDisplay } from '@/utils/paymentLinks';
 import { GroupedSettlement, sortPaymentsByAmount } from '@/utils/settlementUtils';
 import { buildPaymentGridRows } from '@/utils/paymentGridRows';
+import { track } from '@/services/usageEvents';
 import { summaryStyles as styles } from './summaryStyles';
 
 export interface SettlementCardProps {
@@ -153,7 +154,10 @@ export default function SettlementCard({
       return;
     }
     const uri = buildPaymentUri(recipientPayment.method, recipientPayment.handle, amount, '');
-    if (uri) Linking.openURL(uri).catch(() => {});
+    if (uri) {
+      Linking.openURL(uri).catch(() => {});
+      track('pay_tapped', { method: recipientPayment.method });
+    }
   }, [recipientPayment, onSamplePay, groupedSettlement.recipient]);
 
   return (

@@ -13,6 +13,7 @@ import PaywallModal from '@/components/PaywallModal';
 import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import { useAuth } from '@/contexts/AuthContext';
+import { track } from '@/services/usageEvents';
 import { Game } from '@/types/game';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { groupGamesByMonth } from '@/utils/historyGrouping';
@@ -211,6 +212,7 @@ export default function HomeScreen() {
       // Lock first: a tap during createGame would otherwise drop the push and orphan the game.
       await nav.withNavLockAsync(async (router) => {
         await createGame('Untitled Game');
+        track('game_created', { source: 'home' });
         router.push('/game/active' as any);
       });
     } catch (error) {
