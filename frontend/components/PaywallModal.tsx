@@ -21,6 +21,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useGame } from '@/contexts/GameContext';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { setProSince, setProTrigger } from '@/services/firebaseService';
+import { track } from '@/services/usageEvents';
 import { FREE_SAVED_CAP, PRO_SAVED_CAP } from '@/services/savedPlayersService';
 import { FREE_HISTORY_LIMIT, FREE_PLAYER_CAP, PRO_PLAYER_CAP } from '@/utils/tierLimits';
 import { contentWidth } from '@/constants/Layout';
@@ -107,6 +108,23 @@ export default function PaywallModal({ visible, onClose, trigger }: PaywallModal
   const shown = useRef({ label: liveLabel, headline: liveHeadline });
   if (visible) shown.current = { label: liveLabel, headline: liveHeadline };
 
+  // Usage events: one `paywall_shown` per opening and, unless a purchase or restore happened
+  // during it, one `paywall_dismissed` on close. The trigger id is captured when it opens
+  // because callers clear `trigger` as they close.
+  const opening = useRef<{ trigger: string; converted: boolean } | null>(null);
+  useEffect(() => {
+    if (visible && !opening.current) {
+      const id = proTriggerId(trigger);
+      opening.current = { trigger: id, converted: false };
+      track('paywall_shown', { trigger: id });
+    } else if (!visible && opening.current) {
+      const { trigger: id, converted } = opening.current;
+      opening.current = null;
+      if (!converted) track('paywall_dismissed', { trigger: id });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a visibility change opens or closes
+  }, [visible]);
+
   // Reset on open
   useEffect(() => {
     if (!visible) return;
@@ -167,6 +185,8 @@ export default function PaywallModal({ visible, onClose, trigger }: PaywallModal
     try {
       const customerInfo = await purchasePackage(selectedPackage);
       if (customerInfo) {
+        if (opening.current) opening.current.converted = true;
+        track('paywall_purchased', { trigger: opening.current?.trigger ?? proTriggerId(trigger) });
         if (user?.uid) {
           setProSince(user.uid).catch(err => console.warn('setProSince failed:', err));
           setProTrigger(user.uid, proTriggerId(trigger));
@@ -188,6 +208,8 @@ export default function PaywallModal({ visible, onClose, trigger }: PaywallModal
     try {
       const customerInfo = await restorePurchases();
       if (customerInfo?.entitlements?.active?.[PRO_ENTITLEMENT_ID]) {
+        if (opening.current) opening.current.converted = true;
+        track('paywall_restored', { trigger: opening.current?.trigger ?? proTriggerId(trigger) });
         if (user?.uid) {
           setProSince(user.uid).catch(err => console.warn('setProSince failed:', err));
         }
@@ -201,7 +223,7 @@ export default function PaywallModal({ visible, onClose, trigger }: PaywallModal
     } finally {
       setRestoring(false);
     }
-  }, [refreshEntitlements, onClose, user?.uid]);
+  }, [refreshEntitlements, onClose, user?.uid, trigger]);
 
   const plans: Record<PlanKey, PlanDisplay | null> = {
     monthly: toDisplay(offerings.monthly, 'monthly'),

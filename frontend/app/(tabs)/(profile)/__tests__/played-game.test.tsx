@@ -16,6 +16,7 @@ let mockIsPro = true;
 let mockTierKnown = true;
 let mockLoadedUid: string | null = 'u1';
 
+jest.mock('@/hooks/useTrackScreen', () => ({ useTrackScreen: jest.fn() }));
 jest.mock('expo-router', () => ({
   useNavigation: () => ({ goBack: mockGoBack, canGoBack: () => mockCanGoBack }),
   useLocalSearchParams: () => mockParams,

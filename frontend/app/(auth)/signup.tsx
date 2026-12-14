@@ -15,10 +15,13 @@ import { Ionicons } from '@expo/vector-icons';
 
 import { signUpWithEmail } from '@/services/firebaseService';
 import Colors from '@/constants/Colors';
+import { useTrackScreen } from '@/hooks/useTrackScreen';
+import { track } from '@/services/usageEvents';
 
 export default function SignupScreen() {
   const nav = useGuardedRouter();
   const insets = useSafeAreaInsets();
+  useTrackScreen('signup_viewed', { method: 'email' });
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -49,6 +52,7 @@ export default function SignupScreen() {
 
     signingUp.current = true;
     setLoading(true);
+    track('signup_submitted', { method: 'email' });
     try {
       await signUpWithEmail(email.trim().toLowerCase(), password);
       // Don't reset loading — AuthNavigator will unmount this screen

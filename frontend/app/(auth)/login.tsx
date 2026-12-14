@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { signInWithEmail, signInWithGoogleCredential, signInWithAppleCredential } from '@/services/firebaseService';
 import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
 import Colors from '@/constants/Colors';
+import { track } from '@/services/usageEvents';
 
 export default function LoginScreen() {
   const nav = useGuardedRouter();
@@ -54,6 +55,7 @@ export default function LoginScreen() {
     if (signingIn.current) return;
     signingIn.current = true;
     setGoogleLoading(true);
+    track('signup_submitted', { method: 'google' });
     try {
       const idToken = await promptGoogle();
       await signInWithGoogleCredential(idToken);
@@ -76,6 +78,7 @@ export default function LoginScreen() {
     }
     signingIn.current = true;
     setAppleLoading(true);
+    track('signup_submitted', { method: 'apple' });
     try {
       const { identityToken } = await promptApple();
       await signInWithAppleCredential(identityToken);

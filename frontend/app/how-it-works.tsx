@@ -11,12 +11,14 @@ import HudSectionHeader from '@/components/HudSectionHeader';
 import { helpSampleRowAction } from '@/utils/sampleEntry';
 import { GUIDE_SECTIONS, getTopicsByIds } from '@/constants/helpTopics';
 import Colors from '@/constants/Colors';
+import { useTrackScreen } from '@/hooks/useTrackScreen';
 
 export default function HowItWorksScreen() {
   const nav = useGuardedRouter();
   const insets = useSafeAreaInsets();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const navigating = useRef(false);
+  useTrackScreen('how_it_works_viewed');
 
   const onSamplePress = () => {
     if (navigating.current || isNavLocked()) return;

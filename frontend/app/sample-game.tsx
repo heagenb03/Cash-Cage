@@ -39,6 +39,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { useGame } from '@/contexts/GameContext';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
+import { useTrackScreen } from '@/hooks/useTrackScreen';
+import { track } from '@/services/usageEvents';
 import { markSampleOpened } from '@/services/firebaseService';
 import type { PaymentMethod, PreferredPayment } from '@/types/game';
 import {
@@ -69,6 +71,7 @@ export default function SampleGameScreen() {
   const { user, userDoc, userDocUid } = useAuth();
   const { currency, formatAmount, formatAmountCompact } = useCurrency();
   const { createGame } = useGame();
+  useTrackScreen('sample_game_opened');
 
   const source = sampleSource(params.from);
   const showStart = showsStartButton(source);
@@ -125,6 +128,7 @@ export default function SampleGameScreen() {
       // the game returns to Home, not to the sample.
       const ran = await nav.withNavLockAsync(async (r) => {
         await createGame('Untitled Game');
+        track('sample_game_started');
         r.back();
         r.push('/game/active' as any);
       });

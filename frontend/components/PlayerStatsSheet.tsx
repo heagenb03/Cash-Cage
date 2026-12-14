@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Modal,
   Pressable,
@@ -19,6 +19,7 @@ import { StatTileGrid } from '@/components/StatTile';
 import { CONTENT_MAX_WIDTH, contentWidth } from '@/constants/Layout';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
+import { track } from '@/services/usageEvents';
 import { formatStreakLabel } from '@/utils/recordFormat';
 import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import { statAccess, StatId } from '@/utils/statGate';
@@ -135,6 +136,25 @@ export default function PlayerStatsSheet({
   );
 
   const played = !!stats && stats.games > 0;
+
+  // One event per opening, not per render. The chart event waits for an unlocked chart.
+  const wasVisible = useRef(false);
+  useEffect(() => {
+    if (visible && !wasVisible.current) track('player_stats_opened');
+    wasVisible.current = visible;
+  }, [visible]);
+  const chartUnlocked = visible && played && access('sheet.chart') !== 'locked';
+  const chartTracked = useRef(false);
+  useEffect(() => {
+    if (!visible) {
+      chartTracked.current = false;
+      return;
+    }
+    if (chartUnlocked && !chartTracked.current) {
+      chartTracked.current = true;
+      track('player_net_chart_viewed');
+    }
+  }, [visible, chartUnlocked]);
   const rowsNewestFirst = stats ? [...stats.rows].reverse() : [];
   const streak = stats?.currentStreak ?? null;
   const hotStreak = stats?.longestWinStreak ?? null;

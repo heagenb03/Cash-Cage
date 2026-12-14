@@ -22,6 +22,7 @@ import {
   VERIFY_RESEND_COOLDOWN_MS,
 } from '@/utils/emailVerification';
 import Colors from '@/constants/Colors';
+import { track } from '@/services/usageEvents';
 
 // One-time explainer flag (device-scoped). Shown once to cushion the existing-user wave.
 const INTRO_SEEN_KEY = 'email_verify_intro_seen';
@@ -109,6 +110,8 @@ export default function VerifyEmailScreen() {
     setChecking(false);
     if (!verified) {
       setNotice('Not verified yet. Check your inbox and spam.');
+    } else {
+      track('email_verified');
     }
     // If verified, AuthNavigator redirects into the app automatically (Task 5).
   }, [refreshVerification]);

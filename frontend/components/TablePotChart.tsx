@@ -6,6 +6,7 @@ import Svg, { Line, Rect } from 'react-native-svg';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
+import { track } from '@/services/usageEvents';
 import { formatShortDate } from '@/utils/formatUtils';
 import {
   CHART_RANGES,
@@ -64,6 +65,16 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
     const id = selectedRef.current;
     if (id != null && !win.some((r) => r.gameId === id)) apply(null);
   }, [win, apply]);
+
+  // Once per mount, and only when there is a chart to see (no rows renders nothing).
+  const viewedRef = useRef(false);
+  const hasRows = rows.length > 0;
+  useEffect(() => {
+    if (hasRows && !viewedRef.current) {
+      viewedRef.current = true;
+      track('pot_chart_viewed');
+    }
+  }, [hasRows]);
 
   const gesture = useMemo(() => {
     const live = () => selectedRef.current != null && win.some((r) => r.gameId === selectedRef.current);

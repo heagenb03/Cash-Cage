@@ -20,6 +20,8 @@ import SavedPlayerCard from '@/components/SavedPlayerCard';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLinkPastGames } from '@/hooks/useLinkPastGames';
 import { useSingleFlight } from '@/hooks/useSingleFlight';
+import { useTrackScreen } from '@/hooks/useTrackScreen';
+import { track } from '@/services/usageEvents';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { useSavedPlayersLoad } from '@/hooks/useSavedPlayersLoad';
 import {
@@ -37,7 +39,7 @@ import {
 import { PaymentCarrier, Player } from '@/types/game';
 import { getPaymentMethodMeta } from '@/constants/PaymentMethods';
 import { formatHandleForDisplay } from '@/utils/paymentLinks';
-import { resolvePayment, paymentWriteBackPatch } from '@/utils/paymentMethods';
+import { resolvePayment, resolveDefaultMethod, paymentWriteBackPatch } from '@/utils/paymentMethods';
 import { savedCapCounter, savedCapPaywallMessage } from '@/utils/capCopy';
 import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import { buildSavedPlayersListData, SavedPlayersListItem } from '@/utils/savedPlayersListData';
@@ -125,6 +127,7 @@ export async function offerLinkForNewPlayer(
 
 export default function SavedPlayersScreen() {
   const { user, isPro } = useAuth();
+  useTrackScreen('saved_players_viewed');
   const uid = user?.uid ?? null;
   const cap = savedCapFor(isPro);
   const reduceMotion = useReduceMotion();
@@ -312,6 +315,9 @@ export default function SavedPlayersScreen() {
         // there is nothing for the fallback to (wrongly) restore. No paymentWriteBackPatch
         // needed at this call site.
         await savePlayer(uid, name, payment, cap);
+        track('saved_player_added');
+        const addedMethod = resolveDefaultMethod(payment);
+        if (addedMethod) track('payment_method_saved', { method: addedMethod });
         setShowAdd(false);
         reload();
         // The offer is a nicety: a failure here must not read as a failed add.
@@ -383,6 +389,8 @@ export default function SavedPlayersScreen() {
         // payment with {} even though the user cleared nothing — unwrapped, prev.methods
         // would have survived. Kept anyway for idiom consistency, not because it is a fix.
         if (uid) updateSavedPlayer(uid, paymentTarget.player.id, paymentWriteBackPatch(payment)).then(() => {
+          const savedMethod = resolveDefaultMethod(payment);
+          if (savedMethod) track('payment_method_saved', { method: savedMethod });
           setPaymentTarget(null);
           reload();
         });

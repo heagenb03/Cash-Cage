@@ -2,6 +2,8 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+import { useTrackScreen } from '@/hooks/useTrackScreen';
+import { track } from '@/services/usageEvents';
 import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
 import UpgradeCard from '@/components/UpgradeCard';
@@ -58,6 +60,7 @@ type SheetHandoff =
 
 export default function AccountScreen() {
   const nav = useGuardedRouter();
+  useTrackScreen('profile_viewed');
   // Every page fills the width on tablets too; only the sheets keep the 640pt card.
   const { width } = useWindowDimensions();
   const { user, isPro, isTrialing, trialDaysRemaining, tierKnown } = useAuth();
@@ -222,6 +225,7 @@ export default function AccountScreen() {
   const handleLinkPastGames = () => {
     const target = savedPlayers.find((p) => p.id === selectedId);
     if (!target) return;
+    track('link_past_games_used');
     handoffRef.current?.request({ kind: 'link', player: target }, () => setSelectedId(null));
   };
 
@@ -289,6 +293,7 @@ export default function AccountScreen() {
               onPressPlayer={openStatsSheet}
               onLockedPress={(trigger) => {
                 if (!tierKnown) return; // tier unknown: a paid Pro may look locked for a moment
+                track('locked_stat_tapped', { which: trigger.kind === 'stat' ? trigger.id : trigger.kind });
                 setPaywallTrigger(trigger);
                 setShowPaywall(true);
               }}
@@ -311,7 +316,10 @@ export default function AccountScreen() {
                         options={LEADERBOARD_SORT_OPTIONS}
                         accessibilityLabel="Sort leaderboard"
                         value={sortKey}
-                        onChange={setSortKey}
+                        onChange={(key) => {
+                          if (key !== sortKey) track('leaderboard_sorted', { sort: key });
+                          setSortKey(key);
+                        }}
                         space={space}
                       />
                     )
@@ -346,6 +354,7 @@ export default function AccountScreen() {
         onLinkPastGames={handleLinkPastGames}
         onLockedPress={(trigger) => {
           if (!tierKnown) return; // tier unknown: no paywall until it is known
+          track('locked_stat_tapped', { which: trigger.kind === 'stat' ? trigger.id : trigger.kind });
           handoffRef.current?.request({ kind: 'paywall', trigger }, () => setSelectedId(null));
         }}
         onDismiss={() => handoffRef.current?.onDismiss()}

@@ -12,6 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { useSingleFlight } from '@/hooks/useSingleFlight';
+import { track } from '@/services/usageEvents';
 import { Text, View } from '@/components/Themed';
 import HudSectionHeader from '@/components/HudSectionHeader';
 import NotificationSettings from '@/components/settings/NotificationSettings';
@@ -127,6 +128,7 @@ export default function SettingsScreen() {
     try {
       const idToken = await promptGoogle();
       await linkGoogleCredential(idToken);
+      track('account_linked', { provider: 'google' });
       await reloadUser();
     } catch (err) {
       if (!isOAuthCancel(err)) {
@@ -143,6 +145,7 @@ export default function SettingsScreen() {
     try {
       const { identityToken } = await promptApple();
       await linkAppleCredential(identityToken);
+      track('account_linked', { provider: 'apple' });
       await reloadUser();
     } catch (err) {
       if (!isOAuthCancel(err)) {
@@ -195,6 +198,7 @@ export default function SettingsScreen() {
         setShowPaywall(true);
         return;
       }
+      if (outcome === 'shared') track('export_games');
       const alertCopy = exportOutcomeAlert(outcome);
       if (alertCopy) Alert.alert(alertCopy.title, alertCopy.message);
     } finally {
@@ -258,14 +262,18 @@ export default function SettingsScreen() {
   // alert (the row is disabled then too; this covers a picker opened just before
   // readiness dropped). The alert waits for the picker's fade-out so iOS doesn't
   // drop it while the Modal is dismissing.
-  const handleCurrencySelect = useCallback((code: CurrencyCode) => applyCurrencySelection(code, {
-    ready: currencyChangeReady,
-    current: currency as CurrencyCode,
-    stamp: stampCurrencyForChange,
-    setCurrency,
-    alert: (title, message) => { setTimeout(() => Alert.alert(title, message), PICKER_CLOSE_DELAY_MS); },
-    warn: console.warn,
-  }), [currencyChangeReady, currency, stampCurrencyForChange, setCurrency]);
+  const handleCurrencySelect = useCallback(async (code: CurrencyCode) => {
+    await applyCurrencySelection(code, {
+      ready: currencyChangeReady,
+      current: currency as CurrencyCode,
+      stamp: stampCurrencyForChange,
+      setCurrency,
+      alert: (title, message) => { setTimeout(() => Alert.alert(title, message), PICKER_CLOSE_DELAY_MS); },
+      warn: console.warn,
+    });
+    // A refused pick (not ready) or the same currency changed nothing.
+    if (currencyChangeReady && code !== currency) track('currency_changed');
+  }, [currencyChangeReady, currency, stampCurrencyForChange, setCurrency]);
 
   const handleSaveDefaultBuyIn = useCallback(() => {
     const raw = buyInInput.trim();
@@ -280,6 +288,7 @@ export default function SettingsScreen() {
       return;
     }
     setDefaultBuyIn(n);
+    if (n > 0) track('default_buyin_set', { where: 'settings' });
     closeModal();
   }, [buyInInput, setDefaultBuyIn, closeModal]);
 

@@ -500,6 +500,8 @@ function ActiveGameScreenBody() {
       };
     }
     await updateGame(activeGame);
+    const savedMethod = resolveDefaultMethod(payment);
+    if (savedMethod) track('payment_method_saved', { method: savedMethod });
 
     // Write back to the SAVED list only through an explicit binding (savedPlayerId) — never
     // guess by name. paymentWriteBackAction decides silent vs confirm vs skip (spec §4).
