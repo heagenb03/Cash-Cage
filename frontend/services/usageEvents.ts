@@ -335,7 +335,8 @@ export async function flushUsageEvents(): Promise<void> {
     if (state === null) return;
     await state.ready;
     const dev = await loadDevice();
-    if (dev === null || startEpoch !== epoch) return;
+    // A queue discarded while this flush waited (account deleted) is neither cut nor sent.
+    if (dev === null || startEpoch !== epoch || isDiscarded(state)) return;
     const send = sender;
     if (send === null) return; // keep everything queued until a sender is registered
 
@@ -353,12 +354,12 @@ export async function flushUsageEvents(): Promise<void> {
     autoFlushQueued = false;
     // Every flush, including one that cut nothing, waits for the cut to be durable before sending.
     await state.cutSaved;
-    if (startEpoch !== epoch) return;
+    if (startEpoch !== epoch || isDiscarded(state)) return;
 
     const meta = getBatchMeta(dev.installId);
     const attempted = new Set<string>();
     for (;;) {
-      if (startEpoch !== epoch) return;
+      if (startEpoch !== epoch || isDiscarded(state)) return;
       const batch = state.batches.find(
         (b) => !inFlight.has(b.batchId) && !attempted.has(b.batchId),
       );

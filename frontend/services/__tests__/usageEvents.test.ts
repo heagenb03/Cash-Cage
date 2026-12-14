@@ -560,6 +560,40 @@ describe('accounts', () => {
     expect(await AsyncStorage.getItem(QUEUE_KEY)).toBeNull();
   });
 
+  it('a flush not yet cut when its uid is discarded sends and writes nothing', async () => {
+    const getItem = AsyncStorage.getItem as jest.Mock;
+    const original = getItem.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let heldOnce = false;
+    getItem.mockImplementation(async (key: string) => {
+      if (key === 'cc.usageInstallId' && !heldOnce) {
+        heldOnce = true;
+        await held;
+      }
+      return original(key);
+    });
+    try {
+      bindUsageUser('u1');
+      track('buyin_added');
+      const flush = flushUsageEvents();
+      await settle();
+      expect(heldOnce).toBe(true);
+      bindUsageUser('u2');
+      await settle();
+      discardUsageEvents('u1');
+      release();
+      await flush;
+      await settle();
+      expect(sender).not.toHaveBeenCalled();
+      expect(await AsyncStorage.getItem(QUEUE_KEY)).toBeNull();
+    } finally {
+      getItem.mockImplementation(original);
+    }
+  });
+
   it('tracks after discard are dropped, not pre-auth queued', async () => {
     bindUsageUser('u1');
     discardUsageEvents('u1');
