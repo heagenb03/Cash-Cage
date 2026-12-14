@@ -90,6 +90,17 @@ inline HttpResponse handleSettlementOptimal(const HttpRequest& req) {
             return res;
         }
 
+        if (request.balances.size() > MAX_SETTLEMENT_BALANCES) {
+            nlohmann::json error = {
+                {"error", "Too many player balances"},
+                {"limit", MAX_SETTLEMENT_BALANCES},
+                {"statusCode", 400}
+            };
+            HttpResponse res(400, error.dump());
+            addCorsHeaders(res);
+            return res;
+        }
+
         // Generate request ID
         std::string requestId = generateUUID();
 
