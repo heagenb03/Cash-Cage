@@ -3,6 +3,7 @@ import { onAuthStateChanged, User } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db, firebaseSignOut, createUserDocument, isAccountGone } from '@/services/firebaseService';
 import { purgeAccountLocalData } from '@/services/accountKeys';
+import { bindUsageUser, discardUsageEvents, flushUsageEvents } from '@/services/usageEvents';
 import { clearSignupFromShare } from '@/services/pendingShare';
 import { useOptionalNetwork } from '@/contexts/NetworkContext';
 import { resolveUnfinishedDeletion } from '@/utils/accountDeletion';
@@ -391,18 +392,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     healingRef.current = true;
     userDocUnsubRef.current?.();
     userDocUnsubRef.current = null;
+    // Drops the account's queued usage events and mutes logging until the next bind
+    // (the deletion's sign-out, or cancelAccountDeletion below).
+    const deleting = auth.currentUser;
+    if (deleting) discardUsageEvents(deleting.uid);
   };
 
   const cancelAccountDeletion = (): void => {
     deletingRef.current = false;
     healingRef.current = false;
     const current = auth.currentUser;
-    if (current) subscribeUserDoc(current);
+    if (current) {
+      subscribeUserDoc(current);
+      // The uid did not change, so nothing else would rebind (and unmute) the logger.
+      bindUsageUser(current.uid);
+    }
   };
 
   const handleSignOut = async (): Promise<void> => {
+    // Best effort, not awaited: sign-out must not wait on the network.
+    void flushUsageEvents();
     await logoutPurchases();
     await firebaseSignOut();
+    bindUsageUser(null);
     // Explicit sign-out only: the auth-null transition also fires on a cold start before
     // sign-up and would erase a real share flag.
     clearSignupFromShare();

@@ -48,7 +48,13 @@ import type { SavedPlayer } from '@/services/savedPlayersService';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { TRIAL_DURATION_DAYS } from '@/utils/trialUtils';
 import { signupCameFromShare, clearSignupFromShare } from '@/services/pendingShare';
-import type { UsageSender } from '@/services/usageEvents';
+// usageEvents imports nothing from this module (its sender is registered at runtime), so no cycle.
+import {
+  adoptPreAuthEvents,
+  dropPreAuthEvents,
+  track,
+  type UsageSender,
+} from '@/services/usageEvents';
 import { toBatchDoc } from '@/utils/usageEventBatch';
 
 // ---------------------------------------------------------------------------
@@ -143,8 +149,9 @@ console.warn = (...args: any[]) => {
 
 /** Create the /users/{uid} document on first sign-in.
  *  Retries on permission-denied to handle the token propagation delay that
- *  occurs immediately after createUserWithEmailAndPassword. */
-export async function createUserDocument(user: User, attempt = 0): Promise<void> {
+ *  occurs immediately after createUserWithEmailAndPassword.
+ *  Resolves true only when this call (or its retry) wrote the doc; false when it already existed. */
+export async function createUserDocument(user: User, attempt = 0): Promise<boolean> {
   try {
     const userRef = doc(db, 'users', user.uid);
     const snapshot = await getDoc(userRef);
@@ -152,7 +159,7 @@ export async function createUserDocument(user: User, attempt = 0): Promise<void>
       // An existing account never consumes the flag as its own signup; drop it so a
       // later brand-new account without a link is recorded as 'direct'.
       clearSignupFromShare();
-      return;
+      return false;
     }
 
     await setDoc(userRef, {
@@ -170,6 +177,7 @@ export async function createUserDocument(user: User, attempt = 0): Promise<void>
       signupSource: signupCameFromShare() ? 'share' : 'direct',
     });
     clearSignupFromShare();
+    return true;
   } catch (err: any) {
     if (err?.code === 'permission-denied' && attempt < 4) {
       await new Promise(resolve => setTimeout(resolve, 1000 * (attempt + 1)));
@@ -188,7 +196,10 @@ export async function signUpWithEmail(email: string, password: string): Promise<
   // Force a token refresh so Firestore security rules recognise the new uid
   // before we attempt to write the user document.
   await user.getIdToken(true);
-  await createUserDocument(user);
+  if (await createUserDocument(user)) {
+    adoptPreAuthEvents(user.uid);
+    track('signup_completed', { method: 'email' });
+  }
   return user;
 }
 
@@ -196,7 +207,10 @@ export async function signInWithEmail(email: string, password: string): Promise<
   const { user } = await signInWithEmailAndPassword(auth, email, password);
   // Safety net: create the user doc if it's missing (e.g. signup doc creation
   // failed due to token propagation). This is a no-op if the doc already exists.
-  await createUserDocument(user);
+  // Usage events: an existing account drops the device's pre-auth events (someone's
+  // abandoned sign-up); a repaired doc adopts them, without a second signup_completed.
+  if (await createUserDocument(user)) adoptPreAuthEvents(user.uid);
+  else dropPreAuthEvents();
   return user;
 }
 
@@ -209,6 +223,16 @@ export async function sendVerificationEmail(): Promise<void> {
   const currentUser = auth.currentUser;
   if (!currentUser) throw new Error('No authenticated user');
   await sendEmailVerification(currentUser);
+}
+
+/** OAuth sign-in: a new account adopts the pre-auth events and records the sign-up; an existing one drops them. */
+function recordOAuthSignIn(uid: string, created: boolean, method: 'google' | 'apple'): void {
+  if (created) {
+    adoptPreAuthEvents(uid);
+    track('signup_completed', { method });
+  } else {
+    dropPreAuthEvents();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -224,7 +248,7 @@ export async function signInWithGoogleCredential(idToken: string): Promise<User>
   // SDK's UserCredential has no `additionalUserInfo` property (that data is only
   // reachable via getAdditionalUserInfo), so the old gate never fired and Google
   // accounts never got a doc. createUserDocument is a no-op if it already exists.
-  await createUserDocument(result.user);
+  recordOAuthSignIn(result.user.uid, await createUserDocument(result.user), 'google');
   return result.user;
 }
 
@@ -242,7 +266,7 @@ export async function signInWithAppleCredential(identityToken: string): Promise<
   // Ensure the Firestore user doc exists. NOT gated on isNewUser: the modular
   // SDK's UserCredential has no `additionalUserInfo` property, so the old gate
   // never fired and Apple accounts never got a doc. No-op if it already exists.
-  await createUserDocument(result.user);
+  recordOAuthSignIn(result.user.uid, await createUserDocument(result.user), 'apple');
 
   return result.user;
 }

@@ -3,7 +3,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { USAGE_LAST_OPEN_KEY_BASE, USAGE_QUEUE_KEY_BASE } from '@/constants/usageEvents';
 import type { PendingBatch, UsageEvent } from '@/constants/usageEvents';
 import {
+  adoptPreAuthEvents,
   bindUsageUser,
+  discardUsageEvents,
+  dropPreAuthEvents,
   flushUsageEvents,
   registerUsageSender,
   resetUsageEventsForTests,
@@ -349,5 +352,245 @@ describe('usage events logger', () => {
       expect(ACCOUNT_KEY_BASES).toContain(USAGE_LAST_OPEN_KEY_BASE);
     });
     jest.dontMock('@/services/firebaseService');
+  });
+});
+
+describe('accounts', () => {
+  const PRE_AUTH_KEY = 'cc.usagePreAuth';
+
+  async function raw(key: string): Promise<unknown> {
+    const value = await AsyncStorage.getItem(key);
+    return value === null ? null : JSON.parse(value);
+  }
+
+  async function persistedPreAuth(): Promise<void> {
+    await jest.advanceTimersByTimeAsync(5000);
+    await settle();
+  }
+
+  it('pre-auth events are persisted device-wide', async () => {
+    track('signup_viewed', { method: 'email' });
+    await settle();
+    expect(await raw(PRE_AUTH_KEY)).toBeNull();
+    await persistedPreAuth();
+    const events = (await raw(PRE_AUTH_KEY)) as UsageEvent[];
+    expect(events.map((e) => e.n)).toEqual(['signup_viewed']);
+  });
+
+  it('adoptPreAuthEvents moves them to the new uid', async () => {
+    track('signup_viewed', { method: 'email' });
+    await persistedPreAuth();
+    adoptPreAuthEvents('u1');
+    track('signup_completed', { method: 'email' });
+    await settle();
+    const q = (await raw(QUEUE_KEY)) as { pending: UsageEvent[] };
+    expect(q.pending.map((e) => e.n)).toEqual(['signup_viewed', 'signup_completed']);
+    expect(await raw(PRE_AUTH_KEY)).toBeNull();
+  });
+
+  it('adopt works when the uid is already bound', async () => {
+    track('signup_viewed', { method: 'google' });
+    await persistedPreAuth();
+    bindUsageUser('u1');
+    track('app_open', { cold: false, daysSinceLastOpen: null });
+    adoptPreAuthEvents('u1');
+    await settle();
+    const q = (await raw(QUEUE_KEY)) as { pending: UsageEvent[] };
+    expect(q.pending.map((e) => e.n)).toEqual(['signup_viewed', 'app_open']);
+    expect(await raw(PRE_AUTH_KEY)).toBeNull();
+  });
+
+  it('adopt picks up pre-auth events stored before a restart', async () => {
+    await AsyncStorage.setItem(
+      PRE_AUTH_KEY,
+      JSON.stringify([{ n: 'signup_viewed', t: Date.now(), p: { method: 'apple' } }]),
+    );
+    adoptPreAuthEvents('u1');
+    await settle();
+    const q = (await raw(QUEUE_KEY)) as { pending: UsageEvent[] };
+    expect(q.pending.map((e) => e.n)).toEqual(['signup_viewed']);
+    expect(await raw(PRE_AUTH_KEY)).toBeNull();
+  });
+
+  it('adopt drops pre-auth events older than 24 h', async () => {
+    jest.setSystemTime(1_000_000_000);
+    track('signup_viewed', { method: 'email' });
+    jest.setSystemTime(1_000_000_000 + 86_400_000 - 1000);
+    track('signup_submitted', { method: 'email' });
+    jest.setSystemTime(1_000_000_000 + 86_400_000 + 1);
+    adoptPreAuthEvents('u1');
+    await settle();
+    const q = (await raw(QUEUE_KEY)) as { pending: UsageEvent[] };
+    expect(q.pending.map((e) => e.n)).toEqual(['signup_submitted']);
+  });
+
+  it('sign-in to an existing account drops pre-auth events', async () => {
+    track('signup_viewed', { method: 'email' });
+    await persistedPreAuth();
+    dropPreAuthEvents();
+    bindUsageUser('u2');
+    track('profile_viewed');
+    await settle();
+    await persistedPreAuth();
+    const q = (await raw('cc.usageQueue:u2')) as { pending: UsageEvent[] };
+    expect(q.pending.map((e) => e.n)).toEqual(['profile_viewed']);
+    expect(await raw(PRE_AUTH_KEY)).toBeNull();
+    // A later adopt (another sign-up on this device) finds nothing left.
+    adoptPreAuthEvents('u3');
+    await settle();
+    const q3 = (await raw('cc.usageQueue:u3')) as { pending: UsageEvent[] };
+    expect(q3.pending).toEqual([]);
+  });
+
+  it('drop removes stored pre-auth events not yet loaded', async () => {
+    await AsyncStorage.setItem(
+      PRE_AUTH_KEY,
+      JSON.stringify([{ n: 'signup_viewed', t: Date.now(), p: { method: 'apple' } }]),
+    );
+    dropPreAuthEvents();
+    await settle();
+    expect(await raw(PRE_AUTH_KEY)).toBeNull();
+    adoptPreAuthEvents('u1');
+    await settle();
+    expect(((await raw(QUEUE_KEY)) as { pending: UsageEvent[] }).pending).toEqual([]);
+  });
+
+  it('events tracked after switching uid go to the new uid', async () => {
+    bindUsageUser('u1');
+    track('buyin_added');
+    bindUsageUser('u2');
+    track('cashout_added');
+    await settle();
+    await persistedPreAuth();
+    const q1 = (await raw('cc.usageQueue:u1')) as { pending: UsageEvent[] };
+    const q2 = (await raw('cc.usageQueue:u2')) as { pending: UsageEvent[] };
+    expect(q1.pending.map((e) => e.n)).toEqual(['buyin_added']);
+    expect(q2.pending.map((e) => e.n)).toEqual(['cashout_added']);
+  });
+
+  it('discardUsageEvents clears the queue and ignores a late send result', async () => {
+    let resolveSend!: () => void;
+    sender.mockImplementationOnce(
+      () =>
+        new Promise<void>((r) => {
+          resolveSend = r;
+        }),
+    );
+    bindUsageUser('u1');
+    track('buyin_added');
+    const flush = flushUsageEvents();
+    await settle();
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect(await raw(QUEUE_KEY)).not.toBeNull(); // the cut was persisted
+    // A pending throttled persist on the same queue object.
+    track('cashout_added');
+    discardUsageEvents('u1');
+    resolveSend();
+    await flush;
+    await settle();
+    await jest.advanceTimersByTimeAsync(5000);
+    await settle();
+    // Sign-out after the deletion.
+    bindUsageUser(null);
+    await settle();
+    await jest.advanceTimersByTimeAsync(5000);
+    await settle();
+    expect(await AsyncStorage.getItem(QUEUE_KEY)).toBeNull();
+  });
+
+  it('discard removes the key after a write already in flight lands', async () => {
+    const setItem = AsyncStorage.setItem as jest.Mock;
+    const original = setItem.getMockImplementation()!;
+    let release!: () => void;
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let heldOnce = false;
+    setItem.mockImplementation(async (key: string, value: string) => {
+      if (key === QUEUE_KEY && !heldOnce) {
+        heldOnce = true;
+        await held;
+      }
+      return original(key, value);
+    });
+    try {
+      bindUsageUser('u1');
+      track('buyin_added');
+      await jest.advanceTimersByTimeAsync(5000);
+      await settle();
+      expect(heldOnce).toBe(true);
+      discardUsageEvents('u1');
+      await settle();
+      release();
+      await settle();
+      expect(await AsyncStorage.getItem(QUEUE_KEY)).toBeNull();
+    } finally {
+      setItem.mockImplementation(original);
+    }
+  });
+
+  it('discarding a uid no longer bound stops its in-flight flush', async () => {
+    await AsyncStorage.setItem(
+      QUEUE_KEY,
+      JSON.stringify({
+        pending: [],
+        batches: [
+          { batchId: 'i_1', events: [{ n: 'buyin_added', t: 1 }] },
+          { batchId: 'i_2', events: [{ n: 'cashout_added', t: 2 }] },
+        ],
+      }),
+    );
+    let resolveSend!: () => void;
+    sender.mockImplementationOnce(
+      () =>
+        new Promise<void>((r) => {
+          resolveSend = r;
+        }),
+    );
+    bindUsageUser('u1');
+    const flush = flushUsageEvents();
+    await settle();
+    expect(sender).toHaveBeenCalledTimes(1);
+    bindUsageUser('u2');
+    discardUsageEvents('u1');
+    resolveSend();
+    await flush;
+    await settle();
+    expect(sender).toHaveBeenCalledTimes(1);
+    expect(await AsyncStorage.getItem(QUEUE_KEY)).toBeNull();
+  });
+
+  it('tracks after discard are dropped, not pre-auth queued', async () => {
+    bindUsageUser('u1');
+    discardUsageEvents('u1');
+    track('profile_viewed');
+    await settle();
+    await jest.advanceTimersByTimeAsync(5000);
+    await settle();
+    expect(await AsyncStorage.getItem(PRE_AUTH_KEY)).toBeNull();
+    expect(await AsyncStorage.getItem(QUEUE_KEY)).toBeNull();
+  });
+
+  it('sign-out after a deletion unmutes into the pre-auth queue', async () => {
+    bindUsageUser('u1');
+    discardUsageEvents('u1');
+    bindUsageUser(null);
+    track('signup_viewed', { method: 'email' });
+    await persistedPreAuth();
+    expect(((await raw(PRE_AUTH_KEY)) as UsageEvent[]).map((e) => e.n)).toEqual(['signup_viewed']);
+    expect(await AsyncStorage.getItem(QUEUE_KEY)).toBeNull();
+  });
+
+  it('rebinding after a cancelled deletion resumes logging', async () => {
+    bindUsageUser('u1');
+    track('buyin_added');
+    discardUsageEvents('u1');
+    bindUsageUser('u1');
+    track('profile_viewed');
+    await settle();
+    await jest.advanceTimersByTimeAsync(5000);
+    await settle();
+    const q = (await raw(QUEUE_KEY)) as { pending: UsageEvent[] };
+    expect(q.pending.map((e) => e.n)).toEqual(['profile_viewed']);
   });
 });

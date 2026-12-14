@@ -38,6 +38,11 @@ jest.mock('@/services/firebaseService', () => ({
 jest.mock('@/services/accountKeys', () => ({
   purgeAccountLocalData: jest.fn(() => Promise.resolve()),
 }));
+jest.mock('@/services/usageEvents', () => ({
+  flushUsageEvents: jest.fn(() => Promise.resolve()),
+  bindUsageUser: jest.fn(),
+  discardUsageEvents: jest.fn(),
+}));
 // Connectivity as an external store, so flipping it re-renders AuthProvider.
 let mockOnline = true;
 const mockOnlineSubs = new Set<() => void>();
@@ -481,5 +486,68 @@ describe('signupFromShare flag and sign-out', () => {
       await mockAuthCb!(null);
     });
     expect(signupCameFromShare()).toBe(true);
+  });
+});
+
+describe('usage events across sign-out and deletion', () => {
+  const ue = () => require('@/services/usageEvents');
+  const fb = () => require('@/services/firebaseService');
+
+  beforeEach(() => {
+    (ue().flushUsageEvents as jest.Mock).mockClear();
+    (ue().bindUsageUser as jest.Mock).mockClear();
+    (ue().discardUsageEvents as jest.Mock).mockClear();
+    (fb().firebaseSignOut as jest.Mock).mockClear();
+  });
+
+  it('signOut flushes first and unbinds after firebaseSignOut resolves', async () => {
+    await mount();
+    let resolveSignOut!: () => void;
+    (fb().firebaseSignOut as jest.Mock).mockImplementationOnce(
+      () => new Promise<void>((r) => { resolveSignOut = r; }),
+    );
+    let done!: Promise<void>;
+    await act(async () => {
+      done = seen!.signOut();
+    });
+    expect(ue().flushUsageEvents).toHaveBeenCalledTimes(1);
+    expect(fb().firebaseSignOut).toHaveBeenCalledTimes(1);
+    expect((ue().flushUsageEvents as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+      (fb().firebaseSignOut as jest.Mock).mock.invocationCallOrder[0],
+    );
+    expect(ue().bindUsageUser).not.toHaveBeenCalled();
+    await act(async () => {
+      resolveSignOut();
+      await done;
+    });
+    expect(ue().bindUsageUser).toHaveBeenCalledWith(null);
+  });
+
+  it('beginAccountDeletion discards the signed-in uid', async () => {
+    await mount();
+    mockGetDoc.mockResolvedValue(existing({}));
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    act(() => {
+      seen!.beginAccountDeletion();
+    });
+    expect(ue().discardUsageEvents).toHaveBeenCalledWith('A');
+  });
+
+  it('cancelAccountDeletion rebinds the still-signed-in uid', async () => {
+    await mount();
+    mockGetDoc.mockResolvedValue(existing({}));
+    await act(async () => {
+      await mockAuthCb!(user('A'));
+    });
+    act(() => {
+      seen!.beginAccountDeletion();
+    });
+    (ue().bindUsageUser as jest.Mock).mockClear();
+    act(() => {
+      seen!.cancelAccountDeletion();
+    });
+    expect(ue().bindUsageUser).toHaveBeenCalledWith('A');
   });
 });

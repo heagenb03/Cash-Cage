@@ -48,6 +48,11 @@ jest.mock('firebase/functions', () => ({
   getFunctions: jest.fn(() => ({})),
   httpsCallable: jest.fn(),
 }));
+jest.mock('@/services/usageEvents', () => ({
+  adoptPreAuthEvents: jest.fn(),
+  dropPreAuthEvents: jest.fn(),
+  track: jest.fn(),
+}));
 
 import {
   auth,
@@ -63,6 +68,8 @@ import {
   signInWithGoogleCredential,
   signInWithAppleCredential,
   signUpWithEmail,
+  signInWithEmail,
+  createUserDocument,
   linkGoogleCredential,
   linkAppleCredential,
   restartFirestoreNetwork,
@@ -91,8 +98,10 @@ import {
   linkWithCredential,
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
   updateProfile,
 } from 'firebase/auth';
+import { adoptPreAuthEvents, dropPreAuthEvents, track } from '@/services/usageEvents';
 import { Game } from '@/types/game';
 import {
   setPendingShare,
@@ -854,5 +863,94 @@ describe('restartFirestoreNetwork', () => {
     await restartFirestoreNetwork();
     expect(disableNetwork).toHaveBeenCalledTimes(2);
     expect(enableNetwork).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('usage events on sign-up and sign-in', () => {
+  const newUser = { uid: 'u1', email: 'e@x.com', photoURL: null, getIdToken: jest.fn() };
+
+  beforeEach(() => {
+    __resetPendingShareForTests();
+    (adoptPreAuthEvents as jest.Mock).mockClear();
+    (dropPreAuthEvents as jest.Mock).mockClear();
+    (track as jest.Mock).mockClear();
+    (setDoc as jest.Mock).mockReset().mockResolvedValue(undefined);
+    (getDoc as jest.Mock).mockResolvedValue({ exists: () => false });
+    (createUserWithEmailAndPassword as jest.Mock).mockResolvedValue({ user: newUser });
+    (signInWithEmailAndPassword as jest.Mock).mockResolvedValue({ user: newUser });
+    (signInWithCredential as jest.Mock).mockResolvedValue({ user: newUser });
+  });
+
+  it('createUserDocument is true only when it wrote the doc', async () => {
+    await expect(createUserDocument(newUser as any)).resolves.toBe(true);
+    (getDoc as jest.Mock).mockResolvedValue({ exists: () => true });
+    await expect(createUserDocument(newUser as any)).resolves.toBe(false);
+  });
+
+  it('createUserDocument passes a retry result through', async () => {
+    jest.useFakeTimers();
+    try {
+      (setDoc as jest.Mock)
+        .mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'permission-denied' }))
+        .mockResolvedValueOnce(undefined);
+      const result = createUserDocument(newUser as any);
+      await jest.advanceTimersByTimeAsync(1000);
+      await expect(result).resolves.toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('email sign-up adopts the pre-auth events, then records signup_completed', async () => {
+    await signUpWithEmail('e@x.com', 'pw123456');
+    expect(adoptPreAuthEvents).toHaveBeenCalledWith('u1');
+    expect(track).toHaveBeenCalledWith('signup_completed', { method: 'email' });
+    expect((adoptPreAuthEvents as jest.Mock).mock.invocationCallOrder[0]).toBeLessThan(
+      (track as jest.Mock).mock.invocationCallOrder[0],
+    );
+    expect(dropPreAuthEvents).not.toHaveBeenCalled();
+  });
+
+  it('email sign-up whose doc already exists records nothing', async () => {
+    (getDoc as jest.Mock).mockResolvedValue({ exists: () => true });
+    await signUpWithEmail('e@x.com', 'pw123456');
+    expect(adoptPreAuthEvents).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it('email sign-in to an existing account drops the pre-auth events', async () => {
+    (getDoc as jest.Mock).mockResolvedValue({ exists: () => true });
+    await signInWithEmail('e@x.com', 'pw123456');
+    expect(dropPreAuthEvents).toHaveBeenCalledTimes(1);
+    expect(adoptPreAuthEvents).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it('email sign-in that repairs a missing doc adopts without signup_completed', async () => {
+    await signInWithEmail('e@x.com', 'pw123456');
+    expect(adoptPreAuthEvents).toHaveBeenCalledWith('u1');
+    expect(dropPreAuthEvents).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['google', () => signInWithGoogleCredential('id-token')],
+    ['apple', () => signInWithAppleCredential('identity-token')],
+  ] as const)('%s: a new account adopts and records signup_completed', async (method, run) => {
+    await run();
+    expect(adoptPreAuthEvents).toHaveBeenCalledWith('u1');
+    expect(track).toHaveBeenCalledWith('signup_completed', { method });
+    expect(dropPreAuthEvents).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['google', () => signInWithGoogleCredential('id-token')],
+    ['apple', () => signInWithAppleCredential('identity-token')],
+  ] as const)('%s: an existing account drops the pre-auth events', async (_method, run) => {
+    (getDoc as jest.Mock).mockResolvedValue({ exists: () => true });
+    await run();
+    expect(dropPreAuthEvents).toHaveBeenCalledTimes(1);
+    expect(adoptPreAuthEvents).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
   });
 });

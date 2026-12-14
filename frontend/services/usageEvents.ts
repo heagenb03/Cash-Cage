@@ -16,6 +16,7 @@ import { getBatchMeta } from '@/utils/buildInfo';
 import {
   capQueue,
   cutBatch,
+  dropExpired,
   isRetryableSendError,
   USAGE_SEND_TIMEOUT,
 } from '@/utils/usageEventBatch';
@@ -48,6 +49,8 @@ interface QueueState {
   persistTimer: ReturnType<typeof setTimeout> | null;
   /** Resolves once the latest cut's seq and queue writes have landed (never rejects). */
   cutSaved: Promise<void>;
+  /** The key's generation when this queue was opened; see `isDiscarded`. */
+  readonly gen: number;
 }
 
 let sender: UsageSender | null = null;
@@ -64,6 +67,31 @@ const keyChains = new Map<string, Promise<void>>();
 /** Bumped by `resetUsageEventsForTests`; stale async work checks it and stops. */
 let epoch = 0;
 let autoFlushQueued = false;
+/**
+ * Set by `discardUsageEvents`: `track` drops everything (nothing reaches the pre-auth
+ * queue) until the next `bindUsageUser` call.
+ */
+let muted = false;
+/**
+ * Per-key generation, bumped by `discardUsageEvents`. A queue opened under an older
+ * generation is discarded: it never writes its key again and its flush stops.
+ */
+const keyGens = new Map<string, number>();
+
+function genOf(key: string): number {
+  return keyGens.get(key) ?? 0;
+}
+
+function isDiscarded(state: QueueState): boolean {
+  return state.gen !== genOf(state.key);
+}
+
+function cancelPersist(state: QueueState): void {
+  if (state.persistTimer !== null) {
+    clearTimeout(state.persistTimer);
+    state.persistTimer = null;
+  }
+}
 
 function runOnKey(key: string, fn: () => Promise<void>): Promise<void> {
   const startEpoch = epoch;
@@ -137,6 +165,7 @@ function openQueue(key: string, uid: string | null): QueueState {
     ready: Promise.resolve(),
     persistTimer: null,
     cutSaved: Promise.resolve(),
+    gen: genOf(key),
   };
   state.ready = runOnKey(key, async () => {
     const stored = parseStored(await AsyncStorage.getItem(key), uid === null);
@@ -154,17 +183,21 @@ function serialize(state: QueueState): string {
     : JSON.stringify({ pending: state.pending, batches: state.batches });
 }
 
-/** Writes the queue's state as it is when the write runs (after its load has merged). */
+/**
+ * Writes the queue's state as it is when the write runs (after its load has merged).
+ * A discarded queue writes nothing, checked when the write runs, so a write queued
+ * before the discard cannot re-create the key.
+ */
 function persistQueue(state: QueueState): Promise<void> {
-  if (state.persistTimer !== null) {
-    clearTimeout(state.persistTimer);
-    state.persistTimer = null;
-  }
-  return runOnKey(state.key, () => AsyncStorage.setItem(state.key, serialize(state)));
+  cancelPersist(state);
+  return runOnKey(state.key, async () => {
+    if (isDiscarded(state)) return;
+    await AsyncStorage.setItem(state.key, serialize(state));
+  });
 }
 
 function schedulePersist(state: QueueState): void {
-  if (state.persistTimer !== null) return;
+  if (state.persistTimer !== null || isDiscarded(state)) return;
   state.persistTimer = setTimeout(() => {
     state.persistTimer = null;
     void persistQueue(state);
@@ -229,6 +262,7 @@ export function track<N extends UsageEventName>(
   ...props: UsageEventMap[N] extends undefined ? [] : [UsageEventMap[N]]
 ): void {
   try {
+    if (muted) return;
     const event: UsageEvent = { n: name, t: Date.now() };
     const p = stripUndefined(props[0] as Record<string, unknown> | undefined);
     if (p) event.p = p;
@@ -331,7 +365,8 @@ export async function flushUsageEvents(): Promise<void> {
       if (!batch) return;
       attempted.add(batch.batchId);
       const outcome = await sendOne(send, state.uid as string, batch, meta);
-      if (startEpoch !== epoch) return;
+      // A discarded queue (account deleted meanwhile) keeps nothing and writes nothing.
+      if (startEpoch !== epoch || isDiscarded(state)) return;
       if (outcome === 'retry') return; // the batches behind it would fail the same way
       state.batches = state.batches.filter((b) => b.batchId !== batch.batchId);
       await persistQueue(state);
@@ -344,17 +379,107 @@ export async function flushUsageEvents(): Promise<void> {
 }
 
 /**
- * Binds the logger to a uid (or to no uid). Binding the uid that is already bound does
- * nothing. Switching persists the old uid's queue under the old uid's key first, so
- * nothing tracked for one account ever lands in another's queue.
+ * Binds the logger to a uid (or to no uid) and unmutes it. Binding the uid that is
+ * already bound only unmutes (no re-hydration). Switching persists the old uid's queue
+ * under the old uid's key first, so nothing tracked for one account ever lands in
+ * another's queue.
  */
 export function bindUsageUser(uid: string | null): void {
   try {
+    muted = false;
     if ((current?.uid ?? null) === uid) return;
     const old = current;
     if (old !== null) void persistQueue(old);
     current = uid === null ? null : openQueue(prefKeyFor(USAGE_QUEUE_KEY_BASE, uid), uid);
     autoFlushQueued = false;
+  } catch {
+    // Never throws.
+  }
+}
+
+async function adoptInto(pre: QueueState, target: QueueState): Promise<void> {
+  const startEpoch = epoch;
+  try {
+    await pre.ready;
+    await target.ready;
+    if (startEpoch !== epoch) return;
+    // Take, filter and prepend in one tick: nothing can land in between.
+    const taken = dropExpired(pre.pending, Date.now(), USAGE_LIMITS.preAuthTtlMs);
+    pre.pending = [];
+    cancelPersist(pre);
+    if (!isDiscarded(target)) {
+      target.pending = [...taken, ...target.pending];
+      applyCap(target);
+      // Durable under the uid before the pre-auth copy is removed.
+      await persistQueue(target);
+    }
+    await clearPreAuthKey(pre);
+  } catch {
+    // Never rejects.
+  }
+}
+
+/** Removes the stored pre-auth list, or rewrites it if events arrived since it was emptied. */
+function clearPreAuthKey(pre: QueueState): Promise<void> {
+  return runOnKey(pre.key, async () => {
+    if (pre.pending.length === 0) await AsyncStorage.removeItem(pre.key);
+    else await AsyncStorage.setItem(pre.key, serialize(pre));
+  });
+}
+
+/**
+ * Sign-up: binds `uid` (or keeps it bound) and moves the unexpired (24 h) pre-auth
+ * events to the front of its pending list, then clears `cc.usagePreAuth`. Works whether
+ * or not `uid` is already bound. Never throws.
+ */
+export function adoptPreAuthEvents(uid: string): void {
+  try {
+    const pre = getPreAuthQueue();
+    bindUsageUser(uid);
+    const target = current;
+    if (target === null || target.uid !== uid) return;
+    void adoptInto(pre, target);
+  } catch {
+    // Never throws.
+  }
+}
+
+/** Sign-in to an existing account: the pre-auth events were someone else's attempt; drop them. */
+export function dropPreAuthEvents(): void {
+  try {
+    const pre = getPreAuthQueue();
+    const startEpoch = epoch;
+    void pre.ready.then(() => {
+      if (startEpoch !== epoch) return;
+      // After the load has merged, so stored events go too.
+      pre.pending = [];
+      cancelPersist(pre);
+      return clearPreAuthKey(pre);
+    });
+  } catch {
+    // Never throws.
+  }
+}
+
+/**
+ * Account deletion: clears `uid`'s queue in memory and in storage, makes any in-flight
+ * send or queued write for it unable to write the queue back, and mutes `track` until
+ * the next `bindUsageUser` call. Never throws.
+ */
+export function discardUsageEvents(uid: string): void {
+  try {
+    muted = true;
+    const key = prefKeyFor(USAGE_QUEUE_KEY_BASE, uid);
+    keyGens.set(key, genOf(key) + 1);
+    if (current !== null && current.key === key) {
+      cancelPersist(current);
+      current.pending = [];
+      current.batches = [];
+      current = null;
+      autoFlushQueued = false;
+    }
+    // On the key's chain: lands after any write already queued for it.
+    void runOnKey(key, () => AsyncStorage.removeItem(key));
   } catch {
     // Never throws.
   }
@@ -377,5 +502,7 @@ export function resetUsageEventsForTests(): void {
   seq = 0;
   inFlight.clear();
   keyChains.clear();
+  keyGens.clear();
   autoFlushQueued = false;
+  muted = false;
 }
