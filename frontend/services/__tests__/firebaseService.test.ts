@@ -71,6 +71,7 @@ import {
   signUpWithEmail,
   signInWithEmail,
   createUserDocument,
+  writeUsageEventBatch,
   linkGoogleCredential,
   linkAppleCredential,
   restartFirestoreNetwork,
@@ -983,5 +984,40 @@ describe('usage events on sign-up and sign-in', () => {
       await expect(run()).rejects.toBeDefined();
       expect(track).toHaveBeenCalledWith('signup_completed', { method });
     });
+  });
+});
+
+describe('writeUsageEventBatch (R7: only the signed-in uid may write)', () => {
+  const batch = { batchId: 'inst_1', events: [{ n: 'app_open', t: 1 }] } as never;
+  const meta = {
+    installId: 'inst',
+    appVersion: '2.1.1',
+    profile: 'production',
+    platform: 'ios',
+    dev: false,
+  } as never;
+
+  beforeEach(() => {
+    (setDoc as jest.Mock).mockReset().mockResolvedValue(undefined);
+    (doc as jest.Mock).mockClear();
+  });
+  afterEach(() => {
+    (auth as any).currentUser = null;
+  });
+
+  it.each([
+    ['null', null],
+    ['another uid', { uid: 'someone-else' }],
+  ])('rejects retryably and does not write when currentUser is %s', async (_label, user) => {
+    (auth as any).currentUser = user;
+    await expect(writeUsageEventBatch('u1', batch, meta)).rejects.toMatchObject({ code: 'unavailable' });
+    expect(setDoc).not.toHaveBeenCalled();
+  });
+
+  it('writes users/<uid>/events/<batchId> when the uid matches', async () => {
+    (auth as any).currentUser = { uid: 'u1' };
+    await writeUsageEventBatch('u1', batch, meta);
+    expect(doc).toHaveBeenCalledWith(db, 'users', 'u1', 'events', 'inst_1');
+    expect(setDoc).toHaveBeenCalledTimes(1);
   });
 });

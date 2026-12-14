@@ -703,5 +703,13 @@ export async function fetchSavedPlayersFromFirestore(
  * Writes one usage event batch to /users/{uid}/events/{batchId}. Registered with
  * `registerUsageSender`; the create-only rule refuses a second write of the same id.
  */
-export const writeUsageEventBatch: UsageSender = (uid, batch, meta) =>
-  setDoc(doc(db, 'users', uid, 'events', batch.batchId), toBatchDoc(batch, meta, serverTimestamp()));
+export const writeUsageEventBatch: UsageSender = (uid, batch, meta) => {
+  // R7: a sign-out flush can keep looping after firebaseSignOut. The rules would then refuse with
+  // permission-denied, which the logger counts as delivered and deletes. Reject retryably instead
+  // so the batch stays queued until its own uid signs in again.
+  if (auth.currentUser?.uid !== uid) return Promise.reject({ code: 'unavailable' });
+  return setDoc(
+    doc(db, 'users', uid, 'events', batch.batchId),
+    toBatchDoc(batch, meta, serverTimestamp()),
+  );
+};
