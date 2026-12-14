@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Deletes the 2026-11-17..19 probe accounts from a fixed uid list. Dry run by default.
 // Usage: env -u GOOGLE_APPLICATION_CREDENTIALS node tools/security/probe-cleanup.mjs --uids <file> [--write --expect <n>]
+//        [--allow-refused <uid> ...]  (full uid of a refused account Heagen approved by name)
 // Prints masked emails and uid prefixes only.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -9,18 +10,19 @@ import { initializeApp, applicationDefault } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { QA_ACCOUNTS } from '../qa-account/lib/lock.mjs';
-import { checkTarget, maskEmail, planRun } from './lib/probeTargets.mjs';
+import { applyOverrides, checkTarget, maskEmail, planRun } from './lib/probeTargets.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const EXCLUSIONS = join(HERE, '..', '..', '..', 'CashCage-metrics', 'tools', 'metrics', 'exclusions.local.json');
 const PROJECT_ID = 'cashcage-app';
 
 function parseArgs(argv) {
-  const a = { uids: null, write: false, expect: null };
+  const a = { uids: null, write: false, expect: null, allow: [] };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--uids') a.uids = argv[++i];
     else if (argv[i] === '--write') a.write = true;
     else if (argv[i] === '--expect') a.expect = Number(argv[++i]);
+    else if (argv[i] === '--allow-refused') a.allow.push(argv[++i]);
   }
   return a;
 }
@@ -83,12 +85,19 @@ async function main() {
       },
       prot,
     );
-    results.push({ uid, ok: verdict.ok });
+    results.push({ uid, ok: verdict.ok, reason: verdict.reason });
     console.log(
       `${uid.slice(0, 4)}  ${maskEmail(u.email)}  ${u.metadata.creationTime}  ${verdict.ok ? 'eligible' : 'REFUSED ' + verdict.reason}`,
     );
   }
 
+  const over = applyOverrides(results, args.allow);
+  if (over.unknown.length > 0) {
+    console.error(`--allow-refused names no refused account: ${over.unknown.map((u) => u.slice(0, 4)).join(', ')}`);
+    return 1;
+  }
+  results.splice(0, results.length, ...over.results);
+  for (const r of results) if (r.overridden) console.log(`${r.uid.slice(0, 4)}  override: ${r.reason} (approved by name)`);
   const eligible = results.filter((r) => r.ok).length;
   console.log(`listed=${uids.length} eligible=${eligible} refused=${results.length - eligible} already-gone=${gone}`);
   const plan = planRun(results, args.expect, args.write);

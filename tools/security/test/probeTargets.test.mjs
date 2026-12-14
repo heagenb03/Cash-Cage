@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkTarget, maskEmail, planRun, WINDOW } from '../lib/probeTargets.mjs';
+import { applyOverrides, checkTarget, maskEmail, planRun, WINDOW } from '../lib/probeTargets.mjs';
 
 const t = (iso) => Date.parse(iso);
 const probe = (over = {}) => ({
@@ -67,4 +67,24 @@ test('planRun refuses write unless every target is ok and the count is expected'
 
 test('planRun always allows a dry run', () => {
   assert.equal(planRun([{ uid: 'x', ok: false }], null, false).allowed, true);
+});
+
+test('applyOverrides marks only the named refused targets ok', () => {
+  const results = [
+    { uid: 'aaaa1', ok: true },
+    { uid: 'bbbb2', ok: false, reason: 'verified' },
+    { uid: 'cccc3', ok: false, reason: 'used-after-day-one' },
+  ];
+  const out = applyOverrides(results, ['bbbb2']);
+  assert.deepEqual(out.unknown, []);
+  assert.deepEqual(out.results.map((r) => [r.uid, r.ok, !!r.overridden]), [
+    ['aaaa1', true, false],
+    ['bbbb2', true, true],
+    ['cccc3', false, false],
+  ]);
+});
+
+test('applyOverrides reports an override that names no refused target', () => {
+  const out = applyOverrides([{ uid: 'aaaa1', ok: true }], ['aaaa1', 'zzzz9']);
+  assert.deepEqual(out.unknown, ['aaaa1', 'zzzz9']);
 });

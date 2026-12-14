@@ -42,3 +42,16 @@ export function planRun(results, expect, write) {
   }
   return { allowed: true };
 }
+
+/**
+ * Heagen-approved exceptions: each named uid must be a refused target. A name that matches no
+ * refused target (typo, or an account that already passed) is reported in `unknown`, and the
+ * caller refuses to write.
+ */
+export function applyOverrides(results, allowUids) {
+  const allow = new Set(allowUids);
+  const refused = new Set(results.filter((r) => !r.ok).map((r) => r.uid));
+  const unknown = [...allow].filter((u) => !refused.has(u));
+  const out = results.map((r) => (!r.ok && allow.has(r.uid) ? { ...r, ok: true, overridden: true } : r));
+  return { results: out, unknown };
+}
