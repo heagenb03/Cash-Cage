@@ -88,3 +88,136 @@ export function filterReviews(reviews, terms) {
 export function listingHash(subtitle, description) {
   return crypto.createHash('sha256').update(`${subtitle ?? ''}\n${description}`).digest('hex').slice(0, 12);
 }
+
+const realSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+
+// GET with the keyword script's throttle policy: 403/429 are retried with backoff, other failures are returned.
+async function getWithRetry(url, { fetchImpl = fetch, sleep = realSleep, backoffMs = [10000, 30000], init } = {}) {
+  let error = 'unknown';
+  for (let attempt = 0; attempt <= backoffMs.length; attempt++) {
+    if (attempt > 0) await sleep(backoffMs[attempt - 1]);
+    try {
+      const res = await fetchImpl(url, init);
+      if (res.ok) return { res };
+      error = `HTTP ${res.status}`;
+      if (res.status === 403 || res.status === 429) continue;
+      return { error, status: res.status };
+    } catch (e) {
+      return { error: String(e?.message ?? e) };
+    }
+  }
+  return { error };
+}
+
+export async function lookupApp(id, opts = {}) {
+  const got = await getWithRetry(`https://itunes.apple.com/lookup?id=${id}&country=us`, opts);
+  if (got.error) return { ok: false, error: got.error };
+  try {
+    const r = (await got.res.json())?.results?.[0];
+    if (!r) return { ok: false, error: 'not found in us store' };
+    return {
+      ok: true,
+      listing: {
+        name: r.trackName ?? null,
+        seller: r.sellerName ?? null,
+        bundleId: r.bundleId ?? null,
+        description: r.description ?? '',
+        rating: r.averageUserRating ?? null,
+        ratingCount: r.userRatingCount ?? 0,
+        version: r.version ?? null,
+        versionDate: r.currentVersionReleaseDate ?? null,
+        releaseNotes: r.releaseNotes ?? '',
+        price: r.formattedPrice ?? null,
+      },
+    };
+  } catch (e) {
+    return { ok: false, error: `bad lookup reply: ${e.message}` };
+  }
+}
+
+// Apple serves pages 1-10 (50 each); a 400 or an empty page past page 1 is the end of the feed.
+export async function fetchReviews(id, { gapMs = 3500, maxPages = 10, sleep = realSleep, ...opts } = {}) {
+  const byId = new Map();
+  for (let p = 1; p <= maxPages; p++) {
+    if (p > 1 && gapMs > 0) await sleep(gapMs);
+    const url = `https://itunes.apple.com/us/rss/customerreviews/page=${p}/id=${id}/sortby=mostrecent/json`;
+    const got = await getWithRetry(url, { sleep, ...opts });
+    if (got.error) {
+      if (p > 1 && got.status === 400) break;
+      return { ok: false, error: p === 1 ? got.error : `page ${p}: ${got.error}`, reviews: [...byId.values()] };
+    }
+    let reviews;
+    try {
+      reviews = normalizeReviews(await got.res.json());
+    } catch (e) {
+      return { ok: false, error: `page ${p}: bad reply: ${e.message}`, reviews: [...byId.values()] };
+    }
+    if (!reviews.length) break;
+    for (const r of reviews) if (!byId.has(r.id)) byId.set(r.id, r);
+  }
+  return { ok: true, reviews: [...byId.values()] };
+}
+
+export async function fetchPage(id, bundleId, opts = {}) {
+  const got = await getWithRetry(`https://apps.apple.com/us/app/id${id}`, {
+    ...opts,
+    init: { headers: { 'user-agent': UA, 'accept-language': 'en-US' } },
+  });
+  if (got.error) return { ok: false, error: got.error };
+  try {
+    const html = await got.res.text();
+    const iap = parseInAppPurchases(html);
+    return { ok: true, subtitle: parseSubtitle(html, bundleId), iap };
+  } catch (e) {
+    return { ok: false, error: String(e?.message ?? e) };
+  }
+}
+
+export async function pullApp(app, { gapMs = 3500, sleep = realSleep, ...opts } = {}) {
+  const errors = {};
+  const pause = () => (gapMs > 0 ? sleep(gapMs) : undefined);
+  const look = await lookupApp(app.id, { sleep, ...opts });
+  if (!look.ok) errors.lookup = look.error;
+  await pause();
+  const rev = await fetchReviews(app.id, { gapMs, sleep, ...opts });
+  if (!rev.ok) errors.reviews = rev.error;
+  await pause();
+  const page = await fetchPage(app.id, look.listing?.bundleId ?? null, { sleep, ...opts });
+  if (!page.ok) errors.page = page.error;
+  const splitter = app.group === 'splitter';
+  const reviews = rev.reviews ? (splitter ? filterReviews(rev.reviews, SPLITTER_TERMS) : rev.reviews) : null;
+  return {
+    id: app.id,
+    name: app.name,
+    group: app.group,
+    listing: look.ok ? look.listing : null,
+    subtitle: page.ok ? page.subtitle : null,
+    iap: page.ok ? page.iap : null,
+    reviews,
+    reviewFilter: splitter ? SPLITTER_TERMS : null,
+    errors,
+  };
+}
+
+// A part with an error emits none of its metrics, so a failure never reads as a change.
+export function competitorMetrics(pulls, date) {
+  const out = [];
+  const add = (name, id, value) =>
+    out.push({ id: `competitor.${name}:${id}`, value, window: { from: null, to: date }, def: 1, source: 'competitors' });
+  for (const p of pulls) {
+    const { lookup, reviews, page } = p.errors;
+    if (!lookup) {
+      add('rating', p.id, p.listing.rating);
+      add('ratingCount', p.id, p.listing.ratingCount);
+      add('version', p.id, p.listing.version);
+      add('priceUpfront', p.id, p.listing.price);
+    }
+    if (!page) add('iap', p.id, [...new Set(p.iap.map((i) => `${i.name} ${i.price}`))].sort().join('; '));
+    if (!lookup && !page) add('listingHash', p.id, listingHash(p.subtitle, p.listing.description));
+    if (!reviews) add('reviewsPulled', p.id, p.reviews.length);
+  }
+  return out;
+}
+
+export const failedParts = (pulls) => pulls.reduce((n, p) => n + Object.keys(p.errors).length, 0);
