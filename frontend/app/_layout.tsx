@@ -21,6 +21,7 @@ import { CurrencyProvider } from '@/contexts/CurrencyContext';
 import { GameDefaultsProvider } from '@/contexts/GameDefaultsContext';
 import { NetworkProvider } from '@/contexts/NetworkContext';
 import { needsVerification } from '@/utils/emailVerification';
+import { useUsageLifecycle } from '@/hooks/useUsageLifecycle';
 import { useLaunchActive } from '@/services/launchStage';
 import { consumePendingShare, hydratePendingShare } from '@/services/pendingShare';
 import { configureNotificationHandler } from '@/services/reminderScheduler';
@@ -112,6 +113,7 @@ export default function RootLayout() {
 
 function AuthNavigator() {
   const { user, isLoading, emailVerified } = useAuth();
+  useUsageLifecycle(user?.uid ?? null, !isLoading);
   const router = useRouter();
   const segments = useSegments();
 
