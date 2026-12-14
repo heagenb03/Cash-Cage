@@ -25,11 +25,13 @@ export function parseCompetitors(text) {
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // The page lists ~20 apps (its own plus "similar apps" shelves), each with a subtitle: anchor on the bundle id.
+// A real null subtitle returns null; a lost anchor throws, so it can never read as "subtitle removed".
 export function parseSubtitle(html, bundleId) {
   if (!bundleId) return null;
   const re = new RegExp(`"bundleId":"${escRe(bundleId)}"[^{}]{0,300}?"subtitle":("(?:[^"\\\\]|\\\\.)*"|null)`);
   const m = html.match(re);
-  return m ? JSON.parse(m[1]) : null;
+  if (!m) throw new Error('subtitle anchor not found');
+  return JSON.parse(m[1]);
 }
 
 // Returns the JSON object text starting at `start` ('{'), skipping braces inside strings.
@@ -48,17 +50,25 @@ function objectAt(text, start) {
   return null;
 }
 
+// Any sign that the page changed shape throws, so a lost list can never read as "purchases removed".
 export function parseInAppPurchases(html) {
   if (!html.includes('"$kind":"Annotation"')) throw new Error('page shape changed');
   const at = html.indexOf('"title":"In-App Purchases"');
-  if (at < 0) return [];
-  const start = html.lastIndexOf('{"$kind":"Annotation"', at);
+  if (at < 0) {
+    // A renamed purchase annotation ("In-App Purchase Options", ...) is a shape change, not "no purchases".
+    if (/"title":"[^"]*purchase[^"]*"/i.test(html)) throw new Error('page shape changed');
+    return [];
+  }
+  const start = html.lastIndexOf('{', at);
   const body = start >= 0 ? objectAt(html, start) : null;
   if (!body) throw new Error('page shape changed');
-  const items = JSON.parse(body).items ?? [];
-  return items
-    .filter((it) => it?.$kind === 'textPair')
-    .map((it) => ({ name: it.leadingText, price: it.trailingText }));
+  const obj = JSON.parse(body);
+  if (obj.$kind !== 'Annotation' || obj.title !== 'In-App Purchases') throw new Error('page shape changed');
+  const pairs = (obj.items ?? []).filter(
+    (it) => it?.$kind === 'textPair' && typeof it.leadingText === 'string' && typeof it.trailingText === 'string',
+  );
+  if (!pairs.length) throw new Error('page shape changed');
+  return pairs.map((it) => ({ name: it.leadingText, price: it.trailingText }));
 }
 
 // Review feed entries -> reviews. The author is never copied. Entries without a rating (app info) are skipped.
@@ -168,7 +178,11 @@ export async function fetchPage(id, bundleId, opts = {}) {
   try {
     const html = await got.res.text();
     const iap = parseInAppPurchases(html);
-    return { ok: true, subtitle: parseSubtitle(html, bundleId), iap };
+    try {
+      return { ok: true, subtitle: parseSubtitle(html, bundleId), iap };
+    } catch (e) {
+      return { ok: true, subtitle: null, iap, subtitleError: String(e?.message ?? e) };
+    }
   } catch (e) {
     return { ok: false, error: String(e?.message ?? e) };
   }
@@ -185,6 +199,7 @@ export async function pullApp(app, { gapMs = 3500, sleep = realSleep, ...opts } 
   await pause();
   const page = await fetchPage(app.id, look.listing?.bundleId ?? null, { sleep, ...opts });
   if (!page.ok) errors.page = page.error;
+  else if (page.subtitleError) errors.subtitle = page.subtitleError;
   const splitter = app.group === 'splitter';
   const reviews = rev.reviews ? (splitter ? filterReviews(rev.reviews, SPLITTER_TERMS) : rev.reviews) : null;
   return {
@@ -206,15 +221,16 @@ export function competitorMetrics(pulls, date) {
   const add = (name, id, value) =>
     out.push({ id: `competitor.${name}:${id}`, value, window: { from: null, to: date }, def: 1, source: 'competitors' });
   for (const p of pulls) {
-    const { lookup, reviews, page } = p.errors;
+    const { lookup, reviews, page, subtitle } = p.errors;
     if (!lookup) {
       add('rating', p.id, p.listing.rating);
       add('ratingCount', p.id, p.listing.ratingCount);
       add('version', p.id, p.listing.version);
       add('priceUpfront', p.id, p.listing.price);
     }
-    if (!page) add('iap', p.id, [...new Set(p.iap.map((i) => `${i.name} ${i.price}`))].sort().join('; '));
-    if (!lookup && !page) add('listingHash', p.id, listingHash(p.subtitle, p.listing.description));
+    // No iap metric for an empty list: an app that shows none and a list the parser lost look alike.
+    if (!page && p.iap.length) add('iap', p.id, [...new Set(p.iap.map((i) => `${i.name} ${i.price}`))].sort().join('; '));
+    if (!lookup && !page && !subtitle) add('listingHash', p.id, listingHash(p.subtitle, p.listing.description));
     if (!reviews) add('reviewsPulled', p.id, p.reviews.length);
   }
   return out;

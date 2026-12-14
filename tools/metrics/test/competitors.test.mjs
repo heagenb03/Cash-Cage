@@ -55,10 +55,9 @@ test('parseSubtitle takes the subtitle of the given bundle id, not the first on 
   assert.equal(parseSubtitle(fix('page-iap.html'), 'com.Splitwise.SplitTheRest'), 'Split dinner bills with ease');
 });
 
-test('parseSubtitle gives null for a null subtitle, a missing bundle or a broken page', () => {
+test('parseSubtitle gives null for a null subtitle and throws on a broken page', () => {
   assert.equal(parseSubtitle(fix('page-no-iap.html'), 'com.example.tracker'), null);
-  assert.equal(parseSubtitle(fix('page-iap.html'), 'com.not.there'), null);
-  assert.equal(parseSubtitle(fix('page-broken.html'), 'com.Splitwise.SplitTheRest'), null);
+  assert.throws(() => parseSubtitle(fix('page-broken.html'), 'com.Splitwise.SplitTheRest'), /subtitle anchor not found/);
 });
 
 test('normalizeReviews keeps reviews, skips the app-info entry and drops authors', () => {
@@ -263,4 +262,59 @@ test('parseArgs needs --list, --date and --pull', () => {
   assert.throws(() => parseArgs(['--list', 'a', '--date', '13-12-2026', '--pull', 'p']), /--date/);
   const a = parseArgs(['--list', 'a', '--date', '2026-12-13', '--pull', 'p', '--gap-ms', '0']);
   assert.equal(a.gapMs, 0);
+});
+
+// ---- Final review fixes ----
+const ann = (title, items) => `{"$kind":"Annotation","title":"${title}","summary":"x","items":${JSON.stringify(items)}}`;
+
+test('parseInAppPurchases throws when the IAP items lost their textPair kind (review I1)', () => {
+  const html = `[${ann('Seller', [])},${ann('In-App Purchases', [{ $kind: 'TextPair', leadingText: 'Pro', trailingText: '$1.99' }])}]`;
+  assert.throws(() => parseInAppPurchases(html), /page shape changed/);
+});
+
+test('parseInAppPurchases throws when a purchase annotation was renamed (review I1)', () => {
+  const html = `[${ann('Seller', [])},${ann('In-App Purchase Options', [{ $kind: 'textPair', leadingText: 'Pro', trailingText: '$1.99' }])}]`;
+  assert.throws(() => parseInAppPurchases(html), /page shape changed/);
+});
+
+test('parseInAppPurchases never reads another annotation when key order changes (review M1)', () => {
+  const html = `[{"$kind":"Annotation","title":"Age Rating","summary":"4+","items":[{"$kind":"textPair","leadingText":"Ages","trailingText":"4+"}]},` +
+    `{"title":"In-App Purchases","$kind":"Annotation","summary":"Yes","items":[{"$kind":"textPair","leadingText":"Pro","trailingText":"$1.99"}]}]`;
+  let out;
+  try { out = parseInAppPurchases(html); } catch (e) { assert.match(e.message, /page shape changed/); return; }
+  assert.deepEqual(out, [{ name: 'Pro', price: '$1.99' }]);
+});
+
+test('parseSubtitle throws when the bundle id is not on the page, null only for a real null (review I2)', () => {
+  assert.throws(() => parseSubtitle(fix('page-iap.html'), 'com.not.there'), /subtitle anchor not found/);
+  assert.equal(parseSubtitle(fix('page-no-iap.html'), 'com.example.tracker'), null);
+  assert.equal(parseSubtitle(fix('page-iap.html'), null), null);
+});
+
+test('a lost subtitle anchor is a failed part and skips listingHash (review I2)', async () => {
+  const look = { resultCount: 1, results: [{ ...LOOKUP.results[0], bundleId: 'com.renamed' }] };
+  const fetchImpl = async (u) => {
+    if (u.includes('/lookup')) return res(200, look);
+    if (u.includes('customerreviews')) return res(200, { feed: {} });
+    return res(200, null, fix('page-iap.html'));
+  };
+  const p = await pullApp({ id: '5', group: 'tracker', name: 'T' }, { ...OPTS, fetchImpl });
+  assert.match(p.errors.subtitle, /subtitle anchor not found/);
+  assert.equal(p.iap.length, 3);
+  const ids = competitorMetrics([p], '2026-12-13').map((m) => m.id);
+  assert.ok(!ids.includes('competitor.listingHash:5'));
+  assert.ok(ids.includes('competitor.iap:5'));
+});
+
+test('an app with no in-app purchases emits no iap metric, so a lost list never reads as removal (review I1)', async () => {
+  const fetchImpl = async (u) => {
+    if (u.includes('/lookup')) return res(200, { resultCount: 1, results: [{ ...LOOKUP.results[0], bundleId: 'com.example.tracker' }] });
+    if (u.includes('customerreviews')) return res(200, { feed: {} });
+    return res(200, null, fix('page-no-iap.html'));
+  };
+  const p = await pullApp({ id: '6', group: 'tracker', name: 'T' }, { ...OPTS, fetchImpl });
+  assert.deepEqual(p.iap, []);
+  const ids = competitorMetrics([p], '2026-12-13').map((m) => m.id);
+  assert.ok(!ids.includes('competitor.iap:6'));
+  assert.ok(ids.includes('competitor.listingHash:6'));
 });
