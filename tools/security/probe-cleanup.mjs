@@ -41,7 +41,7 @@ function protectedEmails() {
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.uids) {
-    console.error('Usage: node tools/security/probe-cleanup.mjs --uids <file> [--write --expect <n>]');
+    console.error('Usage: node tools/security/probe-cleanup.mjs --uids <file> [--write --expect <n>] [--allow-refused <uid> ...]');
     return 2;
   }
   if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
@@ -94,6 +94,10 @@ async function main() {
   const over = applyOverrides(results, args.allow);
   if (over.unknown.length > 0) {
     console.error(`--allow-refused names no refused account: ${over.unknown.map((u) => u.slice(0, 4)).join(', ')}`);
+    return 1;
+  }
+  if (over.forbidden.length > 0) {
+    console.error(`--allow-refused cannot lift a protected or Google/Apple refusal: ${over.forbidden.map((u) => u.slice(0, 4)).join(', ')}`);
     return 1;
   }
   results.splice(0, results.length, ...over.results);

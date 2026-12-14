@@ -43,15 +43,24 @@ export function planRun(results, expect, write) {
   return { allowed: true };
 }
 
+/** Refusal reasons no override may lift: the account is a protected one, or signs in with Google/Apple. */
+export const NEVER_OVERRIDE = Object.freeze(['protected', 'not-password-only']);
+
 /**
  * Heagen-approved exceptions: each named uid must be a refused target. A name that matches no
- * refused target (typo, or an account that already passed) is reported in `unknown`, and the
- * caller refuses to write.
+ * refused target (typo, or an account that already passed) is reported in `unknown`; a name whose
+ * refusal is in NEVER_OVERRIDE stays refused and is reported in `forbidden`. Either makes the
+ * caller refuse to write.
  */
 export function applyOverrides(results, allowUids) {
   const allow = new Set(allowUids);
   const refused = new Set(results.filter((r) => !r.ok).map((r) => r.uid));
   const unknown = [...allow].filter((u) => !refused.has(u));
-  const out = results.map((r) => (!r.ok && allow.has(r.uid) ? { ...r, ok: true, overridden: true } : r));
-  return { results: out, unknown };
+  const forbidden = results
+    .filter((r) => !r.ok && allow.has(r.uid) && NEVER_OVERRIDE.includes(r.reason))
+    .map((r) => r.uid);
+  const out = results.map((r) =>
+    !r.ok && allow.has(r.uid) && !NEVER_OVERRIDE.includes(r.reason) ? { ...r, ok: true, overridden: true } : r,
+  );
+  return { results: out, unknown, forbidden };
 }

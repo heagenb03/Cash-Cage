@@ -88,3 +88,13 @@ test('applyOverrides reports an override that names no refused target', () => {
   const out = applyOverrides([{ uid: 'aaaa1', ok: true }], ['aaaa1', 'zzzz9']);
   assert.deepEqual(out.unknown, ['aaaa1', 'zzzz9']);
 });
+
+test('applyOverrides never overrides a protected or non-password account', () => {
+  const results = [
+    { uid: 'prot1', ok: false, reason: 'protected' },
+    { uid: 'goog2', ok: false, reason: 'not-password-only' },
+  ];
+  const out = applyOverrides(results, ['prot1', 'goog2']);
+  assert.deepEqual(out.results.map((r) => r.ok), [false, false]);
+  assert.deepEqual(out.forbidden, ['prot1', 'goog2']);
+});
