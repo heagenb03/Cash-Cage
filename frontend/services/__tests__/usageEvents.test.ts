@@ -121,6 +121,51 @@ describe('usage events logger', () => {
     expect(byId['2'].events).toHaveLength(50);
   });
 
+  it('a concurrent flush never sends before the cut is persisted', async () => {
+    const mockStore = (AsyncStorage as unknown as { __INTERNAL_MOCK_STORAGE__: Record<string, string> })
+      .__INTERNAL_MOCK_STORAGE__;
+    const seen: { id: string; seq: string | undefined; queued: boolean }[] = [];
+    sender.mockImplementation(async (_uid, batch) => {
+      const raw = mockStore[QUEUE_KEY];
+      const queued =
+        raw !== undefined &&
+        (JSON.parse(raw) as { batches: PendingBatch[] }).batches.some(
+          (b) => b.batchId === batch.batchId,
+        );
+      seen.push({ id: batch.batchId, seq: mockStore['cc.usageSeq'], queued });
+    });
+    bindUsageUser('u1');
+    for (let i = 0; i < 250; i++) track('buyin_added');
+    void flushUsageEvents();
+    await flushUsageEvents();
+    await settle();
+    expect(seen.map((s) => s.id.split('_').pop())).toEqual(['1', '2']);
+    expect(seen.every((s) => s.seq === '2' && s.queued)).toBe(true);
+  });
+
+  it('drops a batch whose sender throws synchronously and sends the next', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await AsyncStorage.setItem(
+      QUEUE_KEY,
+      JSON.stringify({
+        pending: [],
+        batches: [
+          { batchId: 'i_1', events: [{ n: 'buyin_added', t: 1 }] },
+          { batchId: 'i_2', events: [{ n: 'cashout_added', t: 2 }] },
+        ],
+      }),
+    );
+    sender.mockImplementationOnce(() => {
+      throw new Error('bad doc');
+    });
+    bindUsageUser('u1');
+    await flushUsageEvents();
+    expect(sentBatches().map((b) => b.batchId)).toEqual(['i_1', 'i_2']);
+    expect((await stored())?.batches).toEqual([]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
   it('removes a batch on success', async () => {
     bindUsageUser('u1');
     track('buyin_added');

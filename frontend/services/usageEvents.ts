@@ -46,6 +46,8 @@ interface QueueState {
   /** Resolves once the stored value has been merged in (never rejects). */
   ready: Promise<void>;
   persistTimer: ReturnType<typeof setTimeout> | null;
+  /** Resolves once the latest cut's seq and queue writes have landed (never rejects). */
+  cutSaved: Promise<void>;
 }
 
 let sender: UsageSender | null = null;
@@ -134,6 +136,7 @@ function openQueue(key: string, uid: string | null): QueueState {
     batches: [],
     ready: Promise.resolve(),
     persistTimer: null,
+    cutSaved: Promise.resolve(),
   };
   state.ready = runOnKey(key, async () => {
     const stored = parseStored(await AsyncStorage.getItem(key), uid === null);
@@ -310,10 +313,13 @@ export async function flushUsageEvents(): Promise<void> {
         state.pending = rest;
       }
       autoFlushQueued = false;
-      await persistSeq();
-      await persistQueue(state);
+      // Both writes join their key's chain now, so this resolves after every earlier cut too.
+      state.cutSaved = Promise.all([persistSeq(), persistQueue(state)]).then(() => undefined);
     }
     autoFlushQueued = false;
+    // Every flush, including one that cut nothing, waits for the cut to be durable before sending.
+    await state.cutSaved;
+    if (startEpoch !== epoch) return;
 
     const meta = getBatchMeta(dev.installId);
     const attempted = new Set<string>();
