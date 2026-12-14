@@ -52,6 +52,36 @@ service cloud.firestore {
           && request.resource.data.players.size() <= 100;
       }
 
+      // Usage event batches: one create-only doc per batch, written by the app.
+      // No read, update or delete for clients (Admin SDK reads them).
+      // The key list MUST match BATCH_FIELDS in frontend/utils/usageEventBatch.ts:
+      // the client counts a rule refusal as delivered, so a mismatch would drop
+      // every batch silently.
+      // Deliberately NO exists(/users/$(uid)) check (spec, Firestore rules): it
+      // would add a billed read per write and refuse batches written before the
+      // user doc exists.
+      match /events/{batchId} {
+        allow create: if request.auth != null
+          && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['schema', 'batchId', 'installId', 'appVersion', 'profile', 'platform', 'dev', 'createdAt', 'events'])
+          && request.resource.data.keys().hasAll(['schema', 'batchId', 'installId', 'appVersion', 'profile', 'platform', 'dev', 'createdAt', 'events'])
+          && request.resource.data.schema == 1
+          && request.resource.data.batchId == batchId
+          && request.resource.data.batchId.size() <= 80
+          && request.resource.data.installId is string
+          && request.resource.data.installId.size() <= 40
+          && request.resource.data.appVersion is string
+          && request.resource.data.appVersion.size() <= 20
+          && request.resource.data.profile is string
+          && request.resource.data.profile.size() <= 30
+          && request.resource.data.platform in ['ios', 'android', 'web']
+          && request.resource.data.dev is bool
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.events is list
+          && request.resource.data.events.size() >= 1
+          && request.resource.data.events.size() <= 200;
+      }
+
       match /savedPlayers/{docId} {
         allow read, delete: if request.auth != null && request.auth.uid == uid;
         // SECURITY: size cap (PRO ceiling) guards against storage abuse.
