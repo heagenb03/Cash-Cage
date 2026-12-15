@@ -15,8 +15,10 @@ import {
   View as RNView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { usePreventRemove } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { useNavigation } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
@@ -30,7 +32,13 @@ import { keyboardEventNames } from '@/utils/keyboardEvents';
 import { prepareScreenshot } from '@/utils/reportImage';
 import { getReportDevice } from '@/utils/reportDevice';
 
-const DANGER = '#FF3B5C';
+const DANGER = Colors.dark.danger;
+/**
+ * Height of the custom tab header row above this screen (`height: 48` in the header in
+ * `app/(tabs)/_layout.tsx`), below the top safe-area inset. iOS KeyboardAvoidingView measures its
+ * frame relative to its parent, so it needs this offset to pad by the true keyboard overlap.
+ */
+const TAB_HEADER_ROW_HEIGHT = 48;
 /** The n / 2000 counter only shows once the text is this close to the limit. */
 const COUNTER_FROM = REPORT_TEXT_MAX - 200;
 
@@ -49,6 +57,18 @@ const INPUT_MIN_HEIGHT_FLOOR = 88;
 const INPUT_TOP_GAP = 8;
 /** How many times one keyboard show may pull the scroll back to the end. */
 const MAX_REASSERTS = 5;
+/** How long after a keyboard show the form is held at the end, at most, in ms. */
+const LIFT_MS = 500;
+
+/**
+ * The hold-at-the-end window after a hidden-to-shown keyboard transition (Android). It ends on the
+ * first of: a drag, a text change, the keyboard hiding, or the LIFT_MS deadline.
+ */
+interface Lift {
+  active: boolean;
+  reasserts: number;
+  deadline: ReturnType<typeof setTimeout> | null;
+}
 
 /**
  * Android minimum height for the text box while the keyboard is up, in dp. Android keeps the
@@ -99,6 +119,7 @@ export default function ReportScreen() {
   const { currency } = useCurrency();
   const { isOnline } = useNetwork();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
 
   const [type, setType] = useState<ReportType>('bug');
   const [text, setText] = useState('');
@@ -121,20 +142,34 @@ export default function ReportScreen() {
   // Content height from the bottom of the text box to the bottom of Send (layout, in dp).
   const [restBelowInput, setRestBelowInput] = useState(0);
   const layoutRef = useRef({ cardY: 0, inputY: 0, inputH: 0, sendBottom: 0 });
-  // After a keyboard show, pull the scroll back to the end if something else moves it, until the
-  // user drags or the attempts run out.
-  const liftRef = useRef({ active: false, reasserts: 0 });
+  // After the keyboard opens, scroll to the end as the padding lands and pull the scroll back if
+  // something else moves it, but only for a short window (see Lift): afterwards the user's own
+  // typing and Android's cursor-follow scroll are left alone.
+  const liftRef = useRef<Lift>({ active: false, reasserts: 0, deadline: null });
+  const endLift = useCallback(() => {
+    const lift = liftRef.current;
+    lift.active = false;
+    if (lift.deadline !== null) {
+      clearTimeout(lift.deadline);
+      lift.deadline = null;
+    }
+  }, []);
   const frameRequestRef = useRef<number | null>(null);
   useEffect(
     () => () => {
       if (frameRequestRef.current !== null) cancelAnimationFrame(frameRequestRef.current);
+      endLift();
     },
-    [],
+    [endLift],
   );
   useEffect(() => {
     if (Platform.OS !== 'android') return undefined;
     let alive = true;
     let shownAt = 0; // bumps on every show/hide, so a late measure result for an old show is dropped
+    // Whether this keyboard visit (hide to hide) has armed the lift. Android can fire another
+    // show without a hide when the keyboard changes height (emoji panel, suggestion strip); that
+    // only updates the padding and never re-arms, or it would jump the view mid-edit.
+    let armedThisVisit = false;
     const names = keyboardEventNames(Platform.OS);
     const show = Keyboard.addListener(names.show, (e) => {
       const token = ++shownAt;
@@ -142,14 +177,19 @@ export default function ReportScreen() {
       // Re-measure on every show: the ScrollView can move or change size between shows.
       frameRef.current?.measure((_x, _y, _w, h, _pageX, pageY) => {
         if (!alive || token !== shownAt) return;
-        liftRef.current = { active: true, reasserts: 0 };
+        if (!armedThisVisit) {
+          armedThisVisit = true;
+          endLift();
+          liftRef.current = { active: true, reasserts: 0, deadline: setTimeout(endLift, LIFT_MS) };
+        }
         setKeyboardPad(keyboardPadFor(keyboardTop, pageY + h));
         setKeyboardBand(keyboardTop - pageY);
       });
     });
     const hide = Keyboard.addListener(names.hide, () => {
       shownAt += 1;
-      liftRef.current = { active: false, reasserts: 0 };
+      armedThisVisit = false;
+      endLift();
       setKeyboardPad(0);
       setKeyboardBand(0);
     });
@@ -158,7 +198,7 @@ export default function ReportScreen() {
       show.remove();
       hide.remove();
     };
-  }, []);
+  }, [endLift]);
 
   const updateRest = () => {
     const l = layoutRef.current;
@@ -205,42 +245,36 @@ export default function ReportScreen() {
     scrollRef.current?.scrollTo({ y: end, animated: false });
   };
 
-  // The beforeRemove listener is registered once; it reads the latest state through this ref.
-  const guardRef = useRef({ dirty: false, sending: false, sent: false });
-  guardRef.current = { dirty: text.trim().length > 0, sending, sent };
-
-  useEffect(() => {
-    const unsubscribe = navigation.addListener('beforeRemove', (e: any) => {
-      const g = guardRef.current;
-      if (g.sent || g.sending || !g.dirty) return;
-      e.preventDefault();
-      Alert.alert('Discard this report?', undefined, [
-        { text: 'Keep editing', style: 'cancel' },
-        {
-          text: 'Discard',
-          style: 'destructive',
-          onPress: () => navigation.dispatch(e.data.action),
-        },
-      ]);
-    });
-    return unsubscribe;
-  }, [navigation]);
-
   const trimmed = text.trim();
+
+  // usePreventRemove (not a raw beforeRemove listener) also turns off native-stack's iOS edge
+  // swipe while it holds, so the swipe cannot pop the screen past the prompt. No prompt when the
+  // text is empty, while a send is in flight, or after a successful send (Done leaves freely).
+  usePreventRemove(trimmed.length > 0 && !sending && !sent, ({ data }) => {
+    Alert.alert('Discard this report?', undefined, [
+      { text: 'Keep editing', style: 'cancel' },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => navigation.dispatch(data.action),
+      },
+    ]);
+  });
+
   const canSend = trimmed.length > 0 && !sending;
 
   const handleSend = useCallback(async () => {
     if (trimmed.length === 0) return;
     setSending(true);
     setError(null);
-    guardRef.current = { ...guardRef.current, sending: true };
     try {
       const result = await sendReport(
         { type, text: trimmed, device: getReportDevice(currency), screenshot: screenshot?.base64 },
         isOnline,
       );
       if (result.ok) {
-        guardRef.current = { ...guardRef.current, sent: true, sending: false };
+        // keyboardShouldPersistTaps="handled" leaves the keyboard up after the Send tap.
+        Keyboard.dismiss();
         setSent(true);
       } else {
         setError(FAILURE_COPY[result.reason]);
@@ -316,6 +350,7 @@ export default function ReportScreen() {
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + TAB_HEADER_ROW_HEIGHT : 0}
     >
       <RNView ref={frameRef} style={styles.scroll} collapsable={false}>
         <ScrollView
@@ -323,13 +358,12 @@ export default function ReportScreen() {
           style={styles.scroll}
           contentContainerStyle={[styles.scrollContent, keyboardPad > 0 && { paddingBottom: keyboardPad }]}
           onContentSizeChange={() => {
-            // Scroll only once the padding is part of the content size.
-            if (keyboardPad > 0) scrollToEndAfterMount();
+            // Scroll only once the padding is part of the content size, and only during the lift:
+            // later growth (line wraps, the counter, the error row) must not jump the view.
+            if (keyboardPad > 0 && liftRef.current.active) scrollToEndAfterMount();
           }}
           onScroll={onScroll}
-          onScrollBeginDrag={() => {
-            liftRef.current.active = false;
-          }}
+          onScrollBeginDrag={endLift}
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.segment}>
@@ -359,7 +393,10 @@ export default function ReportScreen() {
               style={[styles.textInput, { minHeight: inputMinHeight }]}
               onLayout={onInputLayout}
               value={text}
-              onChangeText={setText}
+              onChangeText={(t) => {
+                endLift();
+                setText(t);
+              }}
               placeholder={PLACEHOLDER[type]}
               placeholderTextColor={Colors.dark.textMuted}
               multiline
