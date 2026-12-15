@@ -4,7 +4,7 @@
  * Queried by testID/text: react-native-web rewrites accessibility props under jest-expo/node.
  */
 import React from 'react';
-import { Alert, Keyboard, Platform } from 'react-native';
+import { Alert, Keyboard, Platform, StatusBar } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,10 +29,6 @@ const DEVICE = { appVersion: '2.1.1', profile: 'dev', platform: 'ios', osVersion
 jest.mock('@/utils/reportDevice', () => ({ getReportDevice: () => DEVICE }));
 
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { email: 'me@example.com' } }) }));
-jest.mock('@react-navigation/bottom-tabs', () => {
-  const R = require('react');
-  return { BottomTabBarHeightContext: R.createContext(undefined) };
-});
 jest.mock('@/contexts/CurrencyContext', () => ({ useCurrency: () => ({ currency: 'USD' }) }));
 let mockOnline = true;
 jest.mock('@/contexts/NetworkContext', () => ({ useNetwork: () => ({ isOnline: mockOnline }) }));
@@ -261,32 +257,80 @@ describe('report screen', () => {
 
   describe('android keyboard', () => {
     const realOS = Platform.OS;
+    const realStatusBar = Object.getOwnPropertyDescriptor(StatusBar, 'currentHeight');
     afterEach(() => {
       Object.defineProperty(Platform, 'OS', { configurable: true, value: realOS });
+      if (realStatusBar) Object.defineProperty(StatusBar, 'currentHeight', realStatusBar);
+      else delete (StatusBar as any).currentHeight;
     });
 
-    it('pads the scroll content by the keyboard height (no tab bar in test) plus 16 while shown and clears it on hide', async () => {
+    // Device numbers from the SE-sized emulator (dp): status bar 24, ScrollView bottom on screen
+    // 594.5 (top of the tab bar), keyboard top 368.5. measureInWindow reports y relative to the
+    // visible frame's top, i.e. 24 dp higher than screen coordinates.
+    const FRAME = { x: 0, y: 64, w: 375, h: 506.5 }; // bottom 570.5 in measureInWindow space
+
+    async function mountAndroid() {
       Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
+      Object.defineProperty(StatusBar, 'currentHeight', { configurable: true, value: 24 });
       const handlers: Record<string, (e?: any) => void> = {};
       const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, cb: any) => {
         handlers[name] = cb;
         return { remove: jest.fn() };
       }) as any);
-      await mount();
-      const scroll = () =>
-        tree.root.findAll((n) => n.props.keyboardShouldPersistTaps === 'handled')[0];
-      const flat = () => [scroll().props.contentContainerStyle].flat(3).filter(Boolean);
-      expect(flat().some((s: any) => s.paddingBottom === 466)).toBe(false);
+      const measure = jest.fn((cb: (x: number, y: number, w: number, h: number) => void) =>
+        cb(FRAME.x, FRAME.y, FRAME.w, FRAME.h),
+      );
+      // react-native-web assigns its own measureInWindow onto the host node; keep ours.
+      const createNodeMock = () => {
+        const node: any = {};
+        Object.defineProperty(node, 'measureInWindow', { get: () => measure, set: () => {} });
+        return node;
+      };
       await act(async () => {
-        handlers.keyboardDidShow({ endCoordinates: { height: 450 } });
+        tree.unmount();
+        // The installed typings omit the options argument; the renderer honors it.
+        tree = (TestRenderer.create as any)(<ReportScreen />, { createNodeMock });
       });
-      expect(flat().some((s: any) => s.paddingBottom === 466)).toBe(true);
-      const inst = tree.root.findAll((n) => n.props.keyboardShouldPersistTaps === 'handled')[0];
-      expect(typeof inst.props.onContentSizeChange).toBe('function');
+      const scroll = () => tree.root.findAll((n) => n.props.keyboardShouldPersistTaps === 'handled')[0];
+      const pads = () =>
+        [scroll().props.contentContainerStyle]
+          .flat(3)
+          .filter(Boolean)
+          .map((s: any) => s.paddingBottom)
+          .filter((v: any) => v !== undefined);
+      return { handlers, spy, measure, scroll, pads };
+    }
+
+    it('pads by the measured overlap of keyboard and ScrollView plus 16, and clears it on hide', async () => {
+      const { handlers, spy, measure, scroll, pads } = await mountAndroid();
+      expect(pads()).toEqual([40]);
+      await act(async () => {
+        handlers.keyboardDidShow({ endCoordinates: { screenY: 368.5, height: 274.5 } });
+      });
+      expect(measure).toHaveBeenCalledTimes(1);
+      // overlap = 570.5 + 24 - 368.5 = 226 -> 226 + 16; Send ends 16 dp above the keyboard.
+      expect(pads()).toEqual([40, 242]);
+      expect(typeof scroll().props.onContentSizeChange).toBe('function');
       await act(async () => {
         handlers.keyboardDidHide();
       });
-      expect(flat().some((s: any) => s.paddingBottom === 466)).toBe(false);
+      expect(pads()).toEqual([40]);
+      // Re-measured on every show.
+      await act(async () => {
+        handlers.keyboardDidShow({ endCoordinates: { screenY: 368.5, height: 274.5 } });
+      });
+      expect(measure).toHaveBeenCalledTimes(2);
+      expect(pads()).toEqual([40, 242]);
+      spy.mockRestore();
+    });
+
+    it('adds no padding when the keyboard does not reach the ScrollView', async () => {
+      const { handlers, spy, pads } = await mountAndroid();
+      await act(async () => {
+        // Keyboard top below the frame's screen bottom (570.5 + 24 = 594.5).
+        handlers.keyboardDidShow({ endCoordinates: { screenY: 600, height: 60 } });
+      });
+      expect(pads()).toEqual([40]);
       spy.mockRestore();
     });
   });

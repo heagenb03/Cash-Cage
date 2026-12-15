@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -6,12 +6,13 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  StatusBar,
   StyleSheet,
   TextInput,
   TouchableOpacity,
+  View as RNView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import * as ImagePicker from 'expo-image-picker';
 import { useNavigation } from 'expo-router';
 
@@ -35,6 +36,24 @@ const PLACEHOLDER: Record<ReportType, string> = {
   bug: 'What happened?',
   feature: 'What would you like to see?',
 };
+
+/** Space kept between the end of the form (Send) and the keyboard's top edge, in dp. */
+const KEYBOARD_GAP = 16;
+
+/**
+ * Android bottom padding for the scroll content while the keyboard is up, in dp.
+ *
+ * `keyboardScreenY` is `endCoordinates.screenY` from keyboardDidShow: the bottom of the window's
+ * visible display frame, which is in screen coordinates. `frameBottom` comes from
+ * `measureInWindow`, which React Native reports relative to the TOP of that visible display
+ * frame, i.e. shifted up by the status bar on an edge-to-edge window. `topInset`
+ * (StatusBar.currentHeight) undoes that shift so both values share the screen origin.
+ * Returns 0 when the keyboard does not reach the ScrollView.
+ */
+function keyboardPadFor(keyboardScreenY: number, frameBottom: number, topInset: number): number {
+  const overlap = frameBottom + topInset - keyboardScreenY;
+  return overlap > 0 ? Math.ceil(overlap) + KEYBOARD_GAP : 0;
+}
 
 const FAILURE_COPY: Record<SendReportFailure, string> = {
   offline: REPORT_COPY.offline,
@@ -65,24 +84,39 @@ export default function ReportScreen() {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
 
-  // Android is edge-to-edge here, so KeyboardAvoidingView mis-sizes the overlap. Track the
-  // keyboard height and pad the scroll content by it instead; iOS keeps KeyboardAvoidingView.
+  // Android is edge-to-edge here: the window is not resized when the keyboard opens, and
+  // KeyboardAvoidingView mis-sizes the overlap. Pad the scroll content by exactly how much of the
+  // ScrollView the keyboard covers, worked out from window positions; iOS keeps
+  // KeyboardAvoidingView.
   const scrollRef = useRef<ScrollView>(null);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  // Plain (non-Themed) view with the ScrollView's bounds, kept as a real native view so it can be
+  // measured.
+  const frameRef = useRef<RNView>(null);
+  const [keyboardPad, setKeyboardPad] = useState(0);
   useEffect(() => {
     if (Platform.OS !== 'android') return undefined;
+    let alive = true;
+    let shownAt = 0; // bumps on every show/hide, so a late measure result for an old show is dropped
     const names = keyboardEventNames(Platform.OS);
-    const show = Keyboard.addListener(names.show, (e) => setKeyboardHeight(e.endCoordinates.height));
-    const hide = Keyboard.addListener(names.hide, () => setKeyboardHeight(0));
+    const show = Keyboard.addListener(names.show, (e) => {
+      const token = ++shownAt;
+      const keyboardTop = e.endCoordinates.screenY;
+      // Re-measure on every show: the ScrollView can move or change size between shows.
+      frameRef.current?.measureInWindow((_x, y, _w, h) => {
+        if (!alive || token !== shownAt) return;
+        setKeyboardPad(keyboardPadFor(keyboardTop, y + h, StatusBar.currentHeight ?? 0));
+      });
+    });
+    const hide = Keyboard.addListener(names.hide, () => {
+      shownAt += 1;
+      setKeyboardPad(0);
+    });
     return () => {
+      alive = false;
       show.remove();
       hide.remove();
     };
   }, []);
-  // The screen ends at the top of the tab bar, which the keyboard also covers; the context is
-  // undefined outside a tab navigator, so read it directly rather than via the throwing hook.
-  const tabBarHeight = useContext(BottomTabBarHeightContext) ?? 0;
-  const keyboardPad = keyboardHeight > 0 ? Math.max(0, keyboardHeight - tabBarHeight) + 16 : 0;
 
   // The beforeRemove listener is registered once; it reads the latest state through this ref.
   const guardRef = useRef({ dirty: false, sending: false, sent: false });
@@ -196,109 +230,111 @@ export default function ReportScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView
-        ref={scrollRef}
-        style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, keyboardPad > 0 && { paddingBottom: keyboardPad }]}
-        onContentSizeChange={() => {
-          // Scroll only once the padding is part of the content size, not on a timer.
-          if (keyboardPad > 0) scrollRef.current?.scrollToEnd({ animated: true });
-        }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.segment}>
-          {(['bug', 'feature'] as const).map((t) => {
-            const selected = type === t;
-            return (
+      <RNView ref={frameRef} style={styles.scroll} collapsable={false}>
+        <ScrollView
+          ref={scrollRef}
+          style={styles.scroll}
+          contentContainerStyle={[styles.scrollContent, keyboardPad > 0 && { paddingBottom: keyboardPad }]}
+          onContentSizeChange={() => {
+            // Scroll only once the padding is part of the content size, not on a timer.
+            if (keyboardPad > 0) scrollRef.current?.scrollToEnd({ animated: true });
+          }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.segment}>
+            {(['bug', 'feature'] as const).map((t) => {
+              const selected = type === t;
+              return (
+                <TouchableOpacity
+                  key={t}
+                  testID={`report-type-${t}`}
+                  style={[styles.segmentItem, selected && styles.segmentItemSelected]}
+                  onPress={() => setType(t)}
+                  activeOpacity={0.8}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected }}
+                >
+                  <Text style={[styles.segmentLabel, selected && styles.segmentLabelSelected]}>
+                    {t === 'bug' ? 'Bug' : 'Feature'}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <View style={styles.textCard}>
+            <TextInput
+              testID="report-text"
+              style={styles.textInput}
+              value={text}
+              onChangeText={setText}
+              placeholder={PLACEHOLDER[type]}
+              placeholderTextColor={Colors.dark.textMuted}
+              multiline
+              textAlignVertical="top"
+              maxLength={REPORT_TEXT_MAX}
+              editable={!sending}
+            />
+            {text.length >= COUNTER_FROM ? (
+              <Text style={styles.counter}>
+                {text.length} / {REPORT_TEXT_MAX}
+              </Text>
+            ) : null}
+          </View>
+
+          {screenshot ? (
+            <View style={styles.attachedRow}>
+              <Image source={{ uri: screenshot.uri }} style={styles.thumb} />
+              <Text style={styles.attachedLabel}>Screenshot attached</Text>
               <TouchableOpacity
-                key={t}
-                testID={`report-type-${t}`}
-                style={[styles.segmentItem, selected && styles.segmentItemSelected]}
-                onPress={() => setType(t)}
-                activeOpacity={0.8}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
+                testID="report-remove-screenshot"
+                onPress={() => setScreenshot(null)}
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                accessibilityRole="button"
+                accessibilityLabel="Remove screenshot"
+                disabled={sending}
               >
-                <Text style={[styles.segmentLabel, selected && styles.segmentLabelSelected]}>
-                  {t === 'bug' ? 'Bug' : 'Feature'}
-                </Text>
+                <Ionicons name="close-circle" size={26} color="#B072BB" />
               </TouchableOpacity>
-            );
-          })}
-        </View>
-
-        <View style={styles.textCard}>
-          <TextInput
-            testID="report-text"
-            style={styles.textInput}
-            value={text}
-            onChangeText={setText}
-            placeholder={PLACEHOLDER[type]}
-            placeholderTextColor={Colors.dark.textMuted}
-            multiline
-            textAlignVertical="top"
-            maxLength={REPORT_TEXT_MAX}
-            editable={!sending}
-          />
-          {text.length >= COUNTER_FROM ? (
-            <Text style={styles.counter}>
-              {text.length} / {REPORT_TEXT_MAX}
-            </Text>
-          ) : null}
-        </View>
-
-        {screenshot ? (
-          <View style={styles.attachedRow}>
-            <Image source={{ uri: screenshot.uri }} style={styles.thumb} />
-            <Text style={styles.attachedLabel}>Screenshot attached</Text>
+            </View>
+          ) : (
             <TouchableOpacity
-              testID="report-remove-screenshot"
-              onPress={() => setScreenshot(null)}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+              testID="report-add-screenshot"
+              style={styles.addButton}
+              onPress={handlePickOnce}
+              activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel="Remove screenshot"
+              accessibilityLabel="Add screenshot"
               disabled={sending}
             >
-              <Ionicons name="close-circle" size={26} color="#B072BB" />
+              <Ionicons name="image-outline" size={22} color="#B072BB" />
+              <Text style={styles.addButtonText}>Add screenshot</Text>
             </TouchableOpacity>
-          </View>
-        ) : (
+          )}
+
+          {error ? (
+            <View style={styles.errorRow}>
+              <Ionicons name="alert-circle" size={20} color={DANGER} />
+              <Text testID="report-error" style={styles.errorText}>
+                {error}
+              </Text>
+            </View>
+          ) : null}
+
           <TouchableOpacity
-            testID="report-add-screenshot"
-            style={styles.addButton}
-            onPress={handlePickOnce}
-            activeOpacity={0.7}
+            testID="report-send"
+            style={[styles.primaryButton, !canSend && styles.primaryButtonDisabled]}
+            onPress={handleSendOnce}
+            disabled={!canSend}
+            activeOpacity={0.8}
             accessibilityRole="button"
-            accessibilityLabel="Add screenshot"
-            disabled={sending}
+            accessibilityLabel="Send"
+            accessibilityState={{ disabled: !canSend }}
           >
-            <Ionicons name="image-outline" size={22} color="#B072BB" />
-            <Text style={styles.addButtonText}>Add screenshot</Text>
+            <Text style={styles.primaryButtonText}>{sending ? 'Sending…' : 'Send'}</Text>
           </TouchableOpacity>
-        )}
-
-        {error ? (
-          <View style={styles.errorRow}>
-            <Ionicons name="alert-circle" size={20} color={DANGER} />
-            <Text testID="report-error" style={styles.errorText}>
-              {error}
-            </Text>
-          </View>
-        ) : null}
-
-        <TouchableOpacity
-          testID="report-send"
-          style={[styles.primaryButton, !canSend && styles.primaryButtonDisabled]}
-          onPress={handleSendOnce}
-          disabled={!canSend}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel="Send"
-          accessibilityState={{ disabled: !canSend }}
-        >
-          <Text style={styles.primaryButtonText}>{sending ? 'Sending…' : 'Send'}</Text>
-        </TouchableOpacity>
-      </ScrollView>
+        </ScrollView>
+      </RNView>
     </KeyboardAvoidingView>
   );
 }
