@@ -8,6 +8,7 @@ namespace {
 
 constexpr const char* kJwksUrl = "https://firebaseappcheck.googleapis.com/v1/jwks";
 constexpr int64_t kMaxAgeSeconds = 6 * 60 * 60;
+constexpr int64_t kMinRefetchSeconds = 60;
 constexpr size_t kMaxBodyBytes = 256 * 1024;
 
 size_t writeBody(char* data, size_t size, size_t count, void* userdata) {
@@ -40,9 +41,13 @@ bool fetchJwks(std::string& body) {
 
 }  // namespace
 
+JwksCache::JwksCache(FetchFn fetch) : fetch_(fetch ? std::move(fetch) : FetchFn(fetchJwks)) {}
+
 bool JwksCache::refresh(int64_t nowSeconds) {
+    attempted_ = true;
+    lastAttemptAt_ = nowSeconds;
     std::string body;
-    if (!fetchJwks(body)) return false;
+    if (!fetch_(body)) return false;
     auto keys = parseJwks(body);
     if (keys.empty()) return false;
     keys_ = std::move(keys);
@@ -61,7 +66,8 @@ Result JwksCache::verify(const std::string& token, int64_t nowSeconds) {
 
     Result result = verifyToken(token, keys_, nowSeconds);
     if (result.reason == "unknown_kid") {
-        if (!fetched) {
+        // An unknown kid refetches at most once per minute per container.
+        if (!fetched && (!attempted_ || nowSeconds - lastAttemptAt_ >= kMinRefetchSeconds)) {
             fetched = refresh(nowSeconds);
         }
         if (keys_.empty()) return {Verdict::Invalid, "jwks_unavailable", ""};

@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "../src/appcheck/jwks_cache.hpp"
 #include "../src/appcheck/verify.hpp"
 
 using namespace cashcage::appcheck;
@@ -169,6 +170,35 @@ int main() {
     auto parsed = parseJwks(R"({"keys":[{"kty":"RSA","kid":"a","n":"AQAB","e":"AQAB"},{"kty":"EC","kid":"b"}]})");
     check(parsed.size() == 1 && parsed[0].kid == "a", "parseJwks keeps RSA keys");
     check(parseJwks("not json").empty(), "parseJwks bad json");
+
+    // JwksCache with an injected fetch: unknown-kid refetch is throttled to once per 60 s.
+    {
+        int fetches = 0;
+        nlohmann::json jwks = {{"keys", {{{"kty", "RSA"}, {"kid", "test-kid"}, {"n", key.jwk.n}, {"e", key.jwk.e}}}}};
+        JwksCache cache([&](std::string& body) { ++fetches; body = jwks.dump(); return true; });
+        std::string validTok = makeToken(key, goodHeader(), goodPayload());
+        // empty cache -> unknown_kid -> fetch -> re-verify -> valid
+        checkResult(cache.verify(validTok, kNow), Verdict::Valid, "ok", "empty cache fetches then verifies");
+        check(fetches == 1, "first verify fetches once");
+
+        auto other = goodHeader();
+        other["kid"] = "nope";
+        std::string badKid = makeToken(key, other, goodPayload());
+        checkResult(cache.verify(badKid, kNow + 10), Verdict::Invalid, "unknown_kid", "unknown kid within window");
+        check(fetches == 1, "no refetch within 60 s");
+        checkResult(cache.verify(badKid, kNow + 61), Verdict::Invalid, "unknown_kid", "unknown kid after window");
+        check(fetches == 2, "refetch after 60 s");
+        checkResult(cache.verify(validTok, kNow + 62), Verdict::Valid, "ok", "known kid served from cache");
+        check(fetches == 2, "known kid does not fetch");
+        checkResult(cache.verify("", kNow), Verdict::Missing, "missing", "cache missing token");
+        check(fetches == 2, "missing token does not fetch");
+
+        int failFetches = 0;
+        JwksCache down([&](std::string&) { ++failFetches; return false; });
+        checkResult(down.verify(validTok, kNow), Verdict::Invalid, "jwks_unavailable", "fetch down");
+        checkResult(down.verify(validTok, kNow + 5), Verdict::Invalid, "jwks_unavailable", "fetch down throttled");
+        check(failFetches == 1, "failed fetch also throttled");
+    }
 
     if (failures == 0) std::cout << "appcheck tests: all passed" << std::endl;
     return failures == 0 ? 0 : 1;

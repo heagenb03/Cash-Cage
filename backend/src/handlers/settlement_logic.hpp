@@ -32,7 +32,7 @@ struct HttpResponse {
 inline void addCorsHeaders(HttpResponse& res) {
     res.headers["Access-Control-Allow-Origin"] = "*";
     res.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS";
-    res.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization";
+    res.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Firebase-AppCheck, X-App-Version, X-App-Platform";
     res.headers["Content-Type"] = "application/json";
 }
 

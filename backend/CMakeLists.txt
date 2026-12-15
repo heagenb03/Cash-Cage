@@ -110,11 +110,13 @@ if(BUILD_APPCHECK_TESTS)
     add_executable(appcheck_tests
         tests/appcheck_test.cpp
         src/appcheck/verify.cpp
+        src/appcheck/jwks_cache.cpp
     )
 
     target_link_libraries(appcheck_tests PRIVATE
         nlohmann_json::nlohmann_json
         OpenSSL::Crypto
+        CURL::libcurl
     )
 
     if(NOT MSVC)
