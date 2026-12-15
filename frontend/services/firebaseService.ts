@@ -58,6 +58,7 @@ import {
   type UsageSender,
 } from '@/services/usageEvents';
 import { toBatchDoc } from '@/utils/usageEventBatch';
+import { initAppCheck } from '@/services/appCheck';
 
 // ---------------------------------------------------------------------------
 // Firebase config — values come from environment variables.
@@ -80,6 +81,9 @@ const firebaseConfig = {
 
 // Prevent duplicate initialization in dev hot-reload
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+
+// App Check before any other service so its first requests carry a token.
+initAppCheck(app);
 
 // Firebase Functions instance
 const firebaseFunctions = getFunctions(app);
