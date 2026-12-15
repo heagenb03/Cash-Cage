@@ -17,6 +17,14 @@ Parameters:
       - prod
     Description: Deployment environment
 
+  AppCheckMode:
+    Type: String
+    Default: monitor
+    AllowedValues:
+      - monitor
+      - enforce
+    Description: App Check token verification on POST /settlements/optimal. monitor logs a verdict only; enforce returns 401 for a missing or invalid token (never when the key set is unreachable).
+
   AlarmEmail:
     Type: String
     Description: Address the settlement throttle alarm emails (passed by deploy-lambda.sh from ALARM_EMAIL; never committed)
@@ -36,6 +44,7 @@ Resources:
       Environment:
         Variables:
           ENVIRONMENT: !Ref Environment
+          APPCHECK_MODE: !Ref AppCheckMode
       Tags:
         Service: cashcage-backend
         Environment: !Ref Environment

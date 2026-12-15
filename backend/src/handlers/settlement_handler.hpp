@@ -12,7 +12,7 @@ namespace cashcage {
 inline void addCorsHeaders(crow::response& res) {
     res.add_header("Access-Control-Allow-Origin", "*");
     res.add_header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-    res.add_header("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    res.add_header("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Firebase-AppCheck, X-App-Version, X-App-Platform");
 }
 
 inline void setupRoutes(crow::SimpleApp& app) {

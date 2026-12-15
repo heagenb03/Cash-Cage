@@ -38,6 +38,8 @@ else()
 endif()
 
 find_package(ortools CONFIG REQUIRED)
+find_package(OpenSSL REQUIRED)
+find_package(CURL REQUIRED)
 
 set(COMMON_SOURCES
     src/solvers/milp_solver.cpp
@@ -73,6 +75,8 @@ install(TARGETS cashcage-backend DESTINATION bin)
 if(BUILD_LAMBDA)
     set(LAMBDA_SOURCES
         ${COMMON_SOURCES}
+        src/appcheck/verify.cpp
+        src/appcheck/jwks_cache.cpp
         src/lambda_main.cpp
     )
 
@@ -86,6 +90,8 @@ if(BUILD_LAMBDA)
         AWS::aws-lambda-runtime
         nlohmann_json::nlohmann_json
         ortools::ortools
+        OpenSSL::Crypto
+        CURL::libcurl
     )
 
     if(MSVC)
@@ -95,4 +101,23 @@ if(BUILD_LAMBDA)
     endif()
 
     install(TARGETS cashcage-lambda DESTINATION bin)
+endif()
+
+# App Check verifier tests (OpenSSL only): cmake -DBUILD_APPCHECK_TESTS=ON, make appcheck_tests
+option(BUILD_APPCHECK_TESTS "Build the App Check verifier tests" OFF)
+
+if(BUILD_APPCHECK_TESTS)
+    add_executable(appcheck_tests
+        tests/appcheck_test.cpp
+        src/appcheck/verify.cpp
+    )
+
+    target_link_libraries(appcheck_tests PRIVATE
+        nlohmann_json::nlohmann_json
+        OpenSSL::Crypto
+    )
+
+    if(NOT MSVC)
+        target_compile_options(appcheck_tests PRIVATE -Wall -Wextra -pedantic)
+    endif()
 endif()

@@ -2,6 +2,11 @@
 #include <nlohmann/json.hpp>
 #include <iostream>
 #include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cstdlib>
+#include "appcheck/jwks_cache.hpp"
+#include "appcheck/verify.hpp"
 #include "handlers/settlement_logic.hpp"
 
 using namespace aws::lambda_runtime;
@@ -85,6 +90,50 @@ invocation_response createLambdaResponse(const cashcage::HttpResponse& response)
     );
 }
 
+std::string headerValue(const cashcage::HttpRequest& request, const std::string& lowerName) {
+    for (const auto& [key, value] : request.headers) {
+        std::string lowered = key;
+        std::transform(lowered.begin(), lowered.end(), lowered.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (lowered == lowerName) return value;
+    }
+    return "";
+}
+
+// Version headers are self-reported and only logged; no decision reads them.
+std::string truncated(const std::string& value) {
+    return value.substr(0, 32);
+}
+
+// Verifies the App Check token of a settlement request and logs one verdict line.
+// Returns true when the request must be refused (enforce mode only).
+bool appCheckRefuses(const cashcage::HttpRequest& httpRequest) {
+    using namespace cashcage::appcheck;
+    static JwksCache cache;
+
+    const Mode mode = modeFromEnv(std::getenv("APPCHECK_MODE"));
+    const std::string token = headerValue(httpRequest, "x-firebase-appcheck");
+    const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                            std::chrono::system_clock::now().time_since_epoch()).count();
+
+    const Result result = safeVerify([&]() { return cache.verify(token, now); });
+
+    const char* verdict = result.verdict == Verdict::Valid     ? "VALID"
+                          : result.verdict == Verdict::Missing ? "MISSING"
+                                                               : "INVALID";
+    nlohmann::json line = {
+        {"appcheck", verdict},
+        {"reason", result.reason},
+        {"appVersion", truncated(headerValue(httpRequest, "x-app-version"))},
+        {"platform", truncated(headerValue(httpRequest, "x-app-platform"))},
+        {"sub", result.sub},
+        {"mode", mode == Mode::Enforce ? "enforce" : "monitor"}
+    };
+    std::cout << line.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace) << std::endl;
+
+    return shouldRefuse(mode, result);
+}
+
 invocation_response handler(invocation_request const& request) {
     try {
         std::cout << "[Lambda] Received event" << std::endl;
@@ -93,6 +142,13 @@ invocation_response handler(invocation_request const& request) {
 
         std::cout << "[Lambda] Method: " << httpRequest.method
                   << ", Path: " << httpRequest.path << std::endl;
+
+        if (httpRequest.method == "POST" && httpRequest.path == "/settlements/optimal" &&
+            appCheckRefuses(httpRequest)) {
+            cashcage::HttpResponse refused(401, nlohmann::json({{"error", "app_check_failed"}}).dump());
+            cashcage::addCorsHeaders(refused);
+            return createLambdaResponse(refused);
+        }
 
         cashcage::HttpResponse httpResponse = cashcage::handleRequest(httpRequest);
 

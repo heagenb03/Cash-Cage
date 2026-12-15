@@ -11,6 +11,9 @@ if [ -z "$ALARM_EMAIL" ]; then
   exit 1
 fi
 
+APPCHECK_MODE=${APPCHECK_MODE:-monitor}
+echo "App Check mode: $APPCHECK_MODE"
+
 # Change to backend directory if not already there
 cd "$(dirname "$0")/.."
 
@@ -26,7 +29,7 @@ sam deploy \
   --resolve-s3 \
   --resolve-image-repos \
   --capabilities CAPABILITY_IAM \
-  --parameter-overrides "Environment=$ENVIRONMENT AlarmEmail=$ALARM_EMAIL" \
+  --parameter-overrides "Environment=$ENVIRONMENT AlarmEmail=$ALARM_EMAIL AppCheckMode=$APPCHECK_MODE" \
   --no-fail-on-empty-changeset
 
 # Get Function URL. The stack has no URL output (template.yaml exports only the

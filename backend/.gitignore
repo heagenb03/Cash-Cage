@@ -71,5 +71,6 @@ or-tools_*.tar.gz
 
 #misc
 test-data/
-tests/
+tests/*
+!tests/appcheck_test.cpp
 benchmark_settlements.py
