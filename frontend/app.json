@@ -13,6 +13,9 @@
       "requireFullScreen": true,
       "bundleIdentifier": "com.heagenb03.CashCage",
       "associatedDomains": ["applinks:cashcage-app.web.app"],
+      "entitlements": {
+        "com.apple.developer.devicecheck.appattest-environment": "production"
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "UISupportedInterfaceOrientations~ipad": [
