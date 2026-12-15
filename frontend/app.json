@@ -41,6 +41,7 @@
       "./plugins/withAutofillColorFix",
       "expo-sharing",
       "expo-notifications",
+      ["expo-image-picker", { "photosPermission": "Cash Cage uses your photos only when you attach a screenshot to a report.", "cameraPermission": false, "microphonePermission": false }],
       [
         "expo-splash-screen",
         {

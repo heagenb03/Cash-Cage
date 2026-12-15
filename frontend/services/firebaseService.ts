@@ -629,6 +629,13 @@ export async function callDeleteUserData(): Promise<void> {
   await deleteUserData({});
 }
 
+/** Call the submitReport Cloud Function (in-app bug / feature report). */
+export async function callSubmitReport(data: unknown): Promise<unknown> {
+  const submitReport = httpsCallable(firebaseFunctions, 'submitReport');
+  const result = await submitReport(data);
+  return result.data;
+}
+
 // ---------------------------------------------------------------------------
 // Offline error detection (shared by the games + saved-players sync layers)
 // ---------------------------------------------------------------------------
