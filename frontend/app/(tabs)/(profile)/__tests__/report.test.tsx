@@ -262,9 +262,8 @@ describe('report screen', () => {
     });
 
     // From the SE-sized emulator shots (2 px/dp): keyboard top 737 px = 368.5 dp, ScrollView
-    // bottom = tab bar top 1189 px = 594.5 dp. The frame's pageY/height split is assumed; only
-    // their sum (the bottom on screen) matters.
-    const FRAME = { pageY: 88, h: 506.5 }; // bottom 594.5 dp
+    // bottom = tab bar top 1189 px = 594.5 dp, ScrollView top = header bottom ~200 px = 100 dp.
+    const FRAME = { pageY: 100, h: 494.5 }; // bottom 594.5 dp
 
     async function mountAndroid() {
       Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
@@ -277,10 +276,14 @@ describe('report screen', () => {
         (cb: (x: number, y: number, w: number, h: number, pageX: number, pageY: number) => void) =>
           cb(0, 0, 375, FRAME.h, 0, FRAME.pageY),
       );
-      // react-native-web assigns its own measure onto the host node; keep ours.
+      const scrollTo = jest.fn();
+      const scrollToEnd = jest.fn();
+      // react-native-web assigns its own methods onto the host node; keep ours.
       const createNodeMock = () => {
         const node: any = {};
         Object.defineProperty(node, 'measure', { get: () => measure, set: () => {} });
+        Object.defineProperty(node, 'scrollTo', { get: () => scrollTo, set: () => {} });
+        Object.defineProperty(node, 'scrollToEnd', { get: () => scrollToEnd, set: () => {} });
         return node;
       };
       await act(async () => {
@@ -295,7 +298,7 @@ describe('report screen', () => {
           .filter(Boolean)
           .map((s: any) => s.paddingBottom)
           .filter((v: any) => v !== undefined);
-      return { handlers, spy, measure, scroll, pads };
+      return { handlers, spy, measure, scroll, pads, scrollTo, scrollToEnd };
     }
 
     it('pads by the measured overlap of keyboard and ScrollView plus 16, and clears it on hide', async () => {
@@ -328,6 +331,112 @@ describe('report screen', () => {
         handlers.keyboardDidShow({ endCoordinates: { screenY: 600, height: 60 } });
       });
       expect(pads()).toEqual([40]);
+      spy.mockRestore();
+    });
+
+    const show = async (handlers: Record<string, (e?: any) => void>) => {
+      await act(async () => {
+        handlers.keyboardDidShow({ endCoordinates: { screenY: 368.5, height: 274.5 } });
+      });
+    };
+    const layout = (n: any, y: number, height: number) =>
+      act(async () => {
+        n.props.onLayout({ nativeEvent: { layout: { x: 0, y, width: 335, height } } });
+      });
+    const inputMinHeight = () =>
+      [first('report-text').props.style].flat(3).filter(Boolean).reduce((m: any, s: any) => s.minHeight ?? m, undefined);
+
+    it('shrinks the text box just enough for its top and Send to fit above the keyboard', async () => {
+      const { handlers, spy } = await mountAndroid();
+      // The text card: the innermost node with an onLayout that contains the text box (the
+      // ScrollView's content container also has one, for onContentSizeChange).
+      const cardNode = tree.root
+        .findAll(
+          (n) =>
+            typeof n.props.onLayout === 'function' &&
+            n.props.testID !== 'report-text' &&
+            n.findAll((c) => c.props.testID === 'report-text').length > 0,
+        )
+        .pop()!;
+      await layout(cardNode, 90, 164);
+      await layout(first('report-text'), 17, 130);
+      const send = byId('report-send').find((n) => typeof n.props.onLayout === 'function')!;
+      await layout(send, 338, 54); // rest below the box = 392 - (90 + 17 + 130) = 155
+      expect(inputMinHeight()).toBe(130);
+      await show(handlers);
+      // band 368.5 - 100 = 268.5; 268.5 - 155 - 16 - 8 = 89.5 -> 89
+      expect(inputMinHeight()).toBe(89);
+      await act(async () => {
+        handlers.keyboardDidHide();
+      });
+      expect(inputMinHeight()).toBe(130);
+      spy.mockRestore();
+    });
+
+    it('scrolls to the end without animation one frame after the content grows', async () => {
+      // No requestAnimationFrame in this test environment; run the frame callback at once.
+      const g = global as any;
+      const realRaf = g.requestAnimationFrame;
+      const realCancel = g.cancelAnimationFrame;
+      const raf = jest.fn((cb: (t: number) => void) => {
+        cb(0);
+        return 1;
+      });
+      g.requestAnimationFrame = raf;
+      g.cancelAnimationFrame = jest.fn();
+      const { handlers, spy, scroll, scrollToEnd } = await mountAndroid();
+      await act(async () => {
+        scroll().props.onContentSizeChange(375, 600);
+      });
+      expect(scrollToEnd).not.toHaveBeenCalled(); // keyboard down
+      await show(handlers);
+      await act(async () => {
+        scroll().props.onContentSizeChange(375, 800);
+      });
+      expect(raf).toHaveBeenCalled();
+      expect(scrollToEnd).toHaveBeenCalledWith({ animated: false });
+      g.requestAnimationFrame = realRaf;
+      g.cancelAnimationFrame = realCancel;
+      spy.mockRestore();
+    });
+
+    it('pulls a scroll that lands short of the end back, until the user drags', async () => {
+      const { handlers, spy, scroll, scrollTo } = await mountAndroid();
+      const event = (y: number) => ({
+        nativeEvent: {
+          contentOffset: { x: 0, y },
+          contentSize: { width: 375, height: 700 },
+          layoutMeasurement: { width: 375, height: 494.5 },
+        },
+      });
+      await act(async () => scroll().props.onScroll(event(50)));
+      expect(scrollTo).not.toHaveBeenCalled(); // keyboard down
+      await show(handlers);
+      await act(async () => scroll().props.onScroll(event(205.5)));
+      expect(scrollTo).not.toHaveBeenCalled(); // already at the end
+      await act(async () => scroll().props.onScroll(event(120)));
+      expect(scrollTo).toHaveBeenCalledWith({ y: 205.5, animated: false });
+      await act(async () => scroll().props.onScrollBeginDrag());
+      await act(async () => scroll().props.onScroll(event(80)));
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      spy.mockRestore();
+    });
+
+    it('stops pulling back after five attempts per keyboard show', async () => {
+      const { handlers, spy, scroll, scrollTo } = await mountAndroid();
+      await show(handlers);
+      for (let i = 0; i < 8; i += 1) {
+        await act(async () =>
+          scroll().props.onScroll({
+            nativeEvent: {
+              contentOffset: { x: 0, y: 100 },
+              contentSize: { width: 375, height: 700 },
+              layoutMeasurement: { width: 375, height: 494.5 },
+            },
+          }),
+        );
+      }
+      expect(scrollTo).toHaveBeenCalledTimes(5);
       spy.mockRestore();
     });
   });

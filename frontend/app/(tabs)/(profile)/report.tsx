@@ -4,6 +4,9 @@ import {
   Image,
   Keyboard,
   KeyboardAvoidingView,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Platform,
   ScrollView,
   StyleSheet,
@@ -38,6 +41,27 @@ const PLACEHOLDER: Record<ReportType, string> = {
 
 /** Space kept between the end of the form (Send) and the keyboard's top edge, in dp. */
 const KEYBOARD_GAP = 16;
+/** The text box's normal minimum height, in dp. */
+const INPUT_MIN_HEIGHT = 130;
+/** The least the text box shrinks to while the Android keyboard is up (4 lines), in dp. */
+const INPUT_MIN_HEIGHT_FLOOR = 88;
+/** Space kept between the top of the ScrollView and the top of the text box, in dp. */
+const INPUT_TOP_GAP = 8;
+/** How many times one keyboard show may pull the scroll back to the end. */
+const MAX_REASSERTS = 5;
+
+/**
+ * Android minimum height for the text box while the keyboard is up, in dp. Android keeps the
+ * focused text field visible inside the ScrollView: when the end of the form plus the top of the
+ * text box do not both fit between the ScrollView's top and the keyboard, it scrolls back up and
+ * Send lands under the keyboard. So the box gives up just enough height for both to fit.
+ * `band` is the visible height (ScrollView top to keyboard top); `rest` is the content from the
+ * bottom of the text box to the bottom of Send.
+ */
+function inputMinHeightFor(band: number, rest: number): number {
+  const fit = Math.floor(band - rest - KEYBOARD_GAP - INPUT_TOP_GAP);
+  return Math.max(INPUT_MIN_HEIGHT_FLOOR, Math.min(INPUT_MIN_HEIGHT, fit));
+}
 
 /**
  * Android bottom padding for the scroll content while the keyboard is up, in dp.
@@ -92,6 +116,21 @@ export default function ReportScreen() {
   // measured.
   const frameRef = useRef<RNView>(null);
   const [keyboardPad, setKeyboardPad] = useState(0);
+  // Visible height between the ScrollView's top and the keyboard's top, while the keyboard is up.
+  const [keyboardBand, setKeyboardBand] = useState(0);
+  // Content height from the bottom of the text box to the bottom of Send (layout, in dp).
+  const [restBelowInput, setRestBelowInput] = useState(0);
+  const layoutRef = useRef({ cardY: 0, inputY: 0, inputH: 0, sendBottom: 0 });
+  // After a keyboard show, pull the scroll back to the end if something else moves it, until the
+  // user drags or the attempts run out.
+  const liftRef = useRef({ active: false, reasserts: 0 });
+  const frameRequestRef = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (frameRequestRef.current !== null) cancelAnimationFrame(frameRequestRef.current);
+    },
+    [],
+  );
   useEffect(() => {
     if (Platform.OS !== 'android') return undefined;
     let alive = true;
@@ -103,12 +142,16 @@ export default function ReportScreen() {
       // Re-measure on every show: the ScrollView can move or change size between shows.
       frameRef.current?.measure((_x, _y, _w, h, _pageX, pageY) => {
         if (!alive || token !== shownAt) return;
+        liftRef.current = { active: true, reasserts: 0 };
         setKeyboardPad(keyboardPadFor(keyboardTop, pageY + h));
+        setKeyboardBand(keyboardTop - pageY);
       });
     });
     const hide = Keyboard.addListener(names.hide, () => {
       shownAt += 1;
+      liftRef.current = { active: false, reasserts: 0 };
       setKeyboardPad(0);
+      setKeyboardBand(0);
     });
     return () => {
       alive = false;
@@ -116,6 +159,51 @@ export default function ReportScreen() {
       hide.remove();
     };
   }, []);
+
+  const updateRest = () => {
+    const l = layoutRef.current;
+    if (l.sendBottom <= 0 || l.inputH <= 0) return;
+    const rest = l.sendBottom - (l.cardY + l.inputY + l.inputH);
+    setRestBelowInput((prev) => (Math.abs(prev - rest) < 0.5 ? prev : rest));
+  };
+  const onCardLayout = (e: LayoutChangeEvent) => {
+    layoutRef.current.cardY = e.nativeEvent.layout.y;
+    updateRest();
+  };
+  const onInputLayout = (e: LayoutChangeEvent) => {
+    layoutRef.current.inputY = e.nativeEvent.layout.y;
+    layoutRef.current.inputH = e.nativeEvent.layout.height;
+    updateRest();
+  };
+  const onSendLayout = (e: LayoutChangeEvent) => {
+    layoutRef.current.sendBottom = e.nativeEvent.layout.y + e.nativeEvent.layout.height;
+    updateRest();
+  };
+  const inputMinHeight =
+    keyboardPad > 0 && keyboardBand > 0 && restBelowInput > 0
+      ? inputMinHeightFor(keyboardBand, restBelowInput)
+      : INPUT_MIN_HEIGHT;
+
+  const scrollToEndAfterMount = () => {
+    // Fabric runs view commands BEFORE the same frame's mount items (MountItemDispatcher), so a
+    // scroll sent straight from onContentSizeChange can run against the old, shorter content and
+    // be clamped short. One frame later the new content height is mounted.
+    if (frameRequestRef.current !== null) cancelAnimationFrame(frameRequestRef.current);
+    frameRequestRef.current = requestAnimationFrame(() => {
+      frameRequestRef.current = null;
+      scrollRef.current?.scrollToEnd({ animated: false });
+    });
+  };
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const lift = liftRef.current;
+    if (keyboardPad <= 0 || !lift.active) return;
+    const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+    const end = contentSize.height - layoutMeasurement.height;
+    if (end <= 0 || contentOffset.y >= end - 1) return;
+    if (lift.reasserts >= MAX_REASSERTS) return;
+    lift.reasserts += 1;
+    scrollRef.current?.scrollTo({ y: end, animated: false });
+  };
 
   // The beforeRemove listener is registered once; it reads the latest state through this ref.
   const guardRef = useRef({ dirty: false, sending: false, sent: false });
@@ -235,8 +323,12 @@ export default function ReportScreen() {
           style={styles.scroll}
           contentContainerStyle={[styles.scrollContent, keyboardPad > 0 && { paddingBottom: keyboardPad }]}
           onContentSizeChange={() => {
-            // Scroll only once the padding is part of the content size, not on a timer.
-            if (keyboardPad > 0) scrollRef.current?.scrollToEnd({ animated: true });
+            // Scroll only once the padding is part of the content size.
+            if (keyboardPad > 0) scrollToEndAfterMount();
+          }}
+          onScroll={onScroll}
+          onScrollBeginDrag={() => {
+            liftRef.current.active = false;
           }}
           keyboardShouldPersistTaps="handled"
         >
@@ -261,10 +353,11 @@ export default function ReportScreen() {
             })}
           </View>
 
-          <View style={styles.textCard}>
+          <View style={styles.textCard} onLayout={onCardLayout}>
             <TextInput
               testID="report-text"
-              style={styles.textInput}
+              style={[styles.textInput, { minHeight: inputMinHeight }]}
+              onLayout={onInputLayout}
               value={text}
               onChangeText={setText}
               placeholder={PLACEHOLDER[type]}
@@ -322,6 +415,7 @@ export default function ReportScreen() {
 
           <TouchableOpacity
             testID="report-send"
+            onLayout={onSendLayout}
             style={[styles.primaryButton, !canSend && styles.primaryButtonDisabled]}
             onPress={handleSendOnce}
             disabled={!canSend}
@@ -383,7 +477,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   textInput: {
-    minHeight: 130,
+    minHeight: INPUT_MIN_HEIGHT,
     fontSize: 16,
     lineHeight: 22,
     color: Colors.dark.textPrimary,
