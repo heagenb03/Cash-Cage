@@ -24,6 +24,13 @@ const ALLOWED: Record<string, string[]> = {
   'components/paywall/PaywallContent.tsx': ["color: '#FFFFFF',", "color: '#FFFFFF',"],
   // chipTextSelected: label on the selected chip's #49264F purple fill.
   'components/summary/PlayerFilterChips.tsx': ["color: '#FFFFFF',"],
+  // Selected Bug/Feature segment label and the check mark on #49264F fills, Send/Done label on the
+  // #B072BB fill.
+  'app/(tabs)/(profile)/report.tsx': [
+    "<Ionicons name=\"checkmark\" size={36} color=\"#FFFFFF\" />",
+    "segmentLabelSelected: { color: '#FFFFFF', fontWeight: '600' },",
+    "color: '#FFFFFF',",
+  ],
 };
 
 const ROOT = path.resolve(__dirname, '..', '..');

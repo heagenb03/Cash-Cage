@@ -806,6 +806,20 @@ export default function SettingsScreen() {
 
             <TouchableOpacity
               style={styles.menuItem}
+              onPress={() => nav.push('/(tabs)/(profile)/report' as any)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.menuItemLeft}>
+                <Ionicons name="chatbubble-ellipses-outline" size={24} color="#B072BB" />
+                <Text style={styles.menuItemLabel}>Send Feedback</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color="#666" />
+            </TouchableOpacity>
+
+            <View style={styles.menuDivider} />
+
+            <TouchableOpacity
+              style={styles.menuItem}
               onPress={handleAboutPress}
               activeOpacity={0.7}
             >

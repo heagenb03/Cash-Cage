@@ -120,6 +120,7 @@ function DynamicCashCageHeader() {
   const isAboutScreen = pathname?.includes('/about');
   const isSavedPlayersScreen = pathname?.includes('/saved-players');
   const isPlayedGameScreen = pathname?.includes('/played-game');
+  const isReportScreen = pathname?.includes('/report');
 
   return (
     <View style={{
@@ -139,7 +140,7 @@ function DynamicCashCageHeader() {
           justifyContent: 'center',
           paddingLeft: 16,
         }}>
-          {(isGameScreen || isSettingsScreen || isAboutScreen || isSavedPlayersScreen || isPlayedGameScreen) && (
+          {(isGameScreen || isSettingsScreen || isAboutScreen || isSavedPlayersScreen || isPlayedGameScreen || isReportScreen) && (
             <TouchableOpacity
               onPress={() => {
                 if (isGameScreen) {
