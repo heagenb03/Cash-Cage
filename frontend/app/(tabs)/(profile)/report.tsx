@@ -29,7 +29,7 @@ const DANGER = '#FF3B5C';
 const COUNTER_FROM = REPORT_TEXT_MAX - 200;
 
 const PLACEHOLDER: Record<ReportType, string> = {
-  bug: 'What went wrong?',
+  bug: 'What happened?',
   feature: 'What would you like to see?',
 };
 
@@ -172,7 +172,7 @@ export default function ReportScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <ScrollView
         style={styles.scroll}
@@ -227,7 +227,7 @@ export default function ReportScreen() {
             <TouchableOpacity
               testID="report-remove-screenshot"
               onPress={() => setScreenshot(null)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
               accessibilityRole="button"
               accessibilityLabel="Remove screenshot"
               disabled={sending}

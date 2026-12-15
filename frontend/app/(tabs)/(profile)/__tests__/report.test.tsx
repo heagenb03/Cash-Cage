@@ -139,7 +139,7 @@ describe('report screen', () => {
   });
 
   it('Feature changes the placeholder and the sent type', async () => {
-    expect(first('report-text').props.placeholder).not.toBe('What would you like to see?');
+    expect(first('report-text').props.placeholder).toBe('What happened?');
     await press('report-type-feature');
     expect(first('report-text').props.placeholder).toBe('What would you like to see?');
     await typeText('dark mode');
