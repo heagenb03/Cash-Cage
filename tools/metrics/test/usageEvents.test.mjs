@@ -76,6 +76,70 @@ test('lastEventBeforeQuiet uses latestByUid outside the window', () => {
   assert.equal(r['usage.accountsSending'].value, 0);
 });
 
+test('lastEventBeforeQuiet skips the app_background the app logs before every flush', () => {
+  // Realistic: the app tracks app_background and then flushes, so a batch ends with it.
+  const ended = {
+    createdAtMs: to - 20 * DAY, appVersion: '2.1.1', dev: false,
+    events: [
+      ev('app_open', to - 20 * DAY - 100, { cold: true, daysSinceLastOpen: 3 }),
+      ev('summary_viewed', to - 20 * DAY - 50, { readOnly: false }),
+      ev('app_background', to - 20 * DAY - 10, { sessionSeconds: 90 }),
+    ],
+  };
+  const r = byId(computeUsageMetrics({ batchesByUid: {}, latestByUid: { u5: [ended] } }, opts));
+  assert.equal(r['usage.lastEventBeforeQuiet'].value, 1);
+  assert.deepEqual(r['usage.lastEventBeforeQuiet'].breakdown, { summary_viewed: 1 });
+});
+
+test('lastEventBeforeQuiet looks into the older batch when the newest is lifecycle only', () => {
+  const older = {
+    createdAtMs: to - 25 * DAY, appVersion: '2.1.1', dev: false,
+    events: [
+      ev('player_added', to - 25 * DAY - 30, { fromSaved: false }),
+      ev('buyin_added', to - 25 * DAY - 20),
+      ev('app_background', to - 25 * DAY - 10, { sessionSeconds: 600 }),
+    ],
+  };
+  const newest = {
+    createdAtMs: to - 20 * DAY, appVersion: '2.1.1', dev: false,
+    events: [
+      // Event t can be skewed: batch order wins over t across batches.
+      ev('app_open', to - 30 * DAY, { cold: false, daysSinceLastOpen: 5 }),
+      ev('app_background', to - 30 * DAY + 5, { sessionSeconds: 5 }),
+    ],
+  };
+  const r = byId(computeUsageMetrics(
+    { batchesByUid: {}, latestByUid: { u6: [older, newest] } }, opts));
+  assert.deepEqual(r['usage.lastEventBeforeQuiet'].breakdown, { buyin_added: 1 });
+});
+
+test('lastEventBeforeQuiet ties on t go to the later event in the batch', () => {
+  const b = {
+    createdAtMs: to - 20 * DAY, appVersion: '2.1.1', dev: false,
+    events: [ev('buyin_added', to - 20 * DAY), ev('cashout_added', to - 20 * DAY)],
+  };
+  const r = byId(computeUsageMetrics({ batchesByUid: {}, latestByUid: { u7: [b] } }, opts));
+  assert.deepEqual(r['usage.lastEventBeforeQuiet'].breakdown, { cashout_added: 1 });
+});
+
+test('lastEventBeforeQuiet counts lifecycle-only accounts as opened_only', () => {
+  const b = {
+    createdAtMs: to - 20 * DAY, appVersion: '2.1.1', dev: false,
+    events: [
+      ev('app_open', to - 20 * DAY - 9, { cold: true, daysSinceLastOpen: null }),
+      ev('app_background', to - 20 * DAY - 2, { sessionSeconds: 7 }),
+    ],
+  };
+  const devB = {
+    createdAtMs: to - 21 * DAY, appVersion: '9.9.9', dev: true,
+    events: [ev('buyin_added', to - 21 * DAY)],
+  };
+  const r = byId(computeUsageMetrics(
+    { batchesByUid: {}, latestByUid: { u8: [b, devB] } }, opts));
+  assert.equal(r['usage.lastEventBeforeQuiet'].value, 1);
+  assert.deepEqual(r['usage.lastEventBeforeQuiet'].breakdown, { opened_only: 1 });
+});
+
 test('game length ignores reopened completions', () => {
   assert.equal(m()['usage.gameLengthMinutesMedian'].value, 90);
 });
