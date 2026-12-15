@@ -6,7 +6,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StatusBar,
   StyleSheet,
   TextInput,
   TouchableOpacity,
@@ -44,14 +43,14 @@ const KEYBOARD_GAP = 16;
  * Android bottom padding for the scroll content while the keyboard is up, in dp.
  *
  * `keyboardScreenY` is `endCoordinates.screenY` from keyboardDidShow: the bottom of the window's
- * visible display frame, which is in screen coordinates. `frameBottom` comes from
- * `measureInWindow`, which React Native reports relative to the TOP of that visible display
- * frame, i.e. shifted up by the status bar on an edge-to-edge window. `topInset`
- * (StatusBar.currentHeight) undoes that shift so both values share the screen origin.
- * Returns 0 when the keyboard does not reach the ScrollView.
+ * visible display frame (the keyboard's top edge), in screen coordinates. `frameBottom` is
+ * `pageY + height` from `measure()`, which Fabric reports relative to the React root with no
+ * viewport offset; on this full-screen edge-to-edge window the root starts at screen y 0, so both
+ * share the screen origin. (`measureInWindow` would not: it subtracts the visible frame's top,
+ * i.e. the status bar.) Returns 0 when the keyboard does not reach the ScrollView.
  */
-function keyboardPadFor(keyboardScreenY: number, frameBottom: number, topInset: number): number {
-  const overlap = frameBottom + topInset - keyboardScreenY;
+function keyboardPadFor(keyboardScreenY: number, frameBottom: number): number {
+  const overlap = frameBottom - keyboardScreenY;
   return overlap > 0 ? Math.ceil(overlap) + KEYBOARD_GAP : 0;
 }
 
@@ -102,9 +101,9 @@ export default function ReportScreen() {
       const token = ++shownAt;
       const keyboardTop = e.endCoordinates.screenY;
       // Re-measure on every show: the ScrollView can move or change size between shows.
-      frameRef.current?.measureInWindow((_x, y, _w, h) => {
+      frameRef.current?.measure((_x, _y, _w, h, _pageX, pageY) => {
         if (!alive || token !== shownAt) return;
-        setKeyboardPad(keyboardPadFor(keyboardTop, y + h, StatusBar.currentHeight ?? 0));
+        setKeyboardPad(keyboardPadFor(keyboardTop, pageY + h));
       });
     });
     const hide = Keyboard.addListener(names.hide, () => {
