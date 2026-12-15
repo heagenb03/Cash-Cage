@@ -90,20 +90,42 @@ describe('App Check failure store', () => {
     expect(await AsyncStorage.getItem(KEY)).toBeNull();
   });
 
-  it('record during deliver is kept', async () => {
+  it('deliver waits for a record still being written', async () => {
+    bindUsageUser(null);
+    recordAppCheckFailure(failure(1)); // deliberately not settled
+    recordAppCheckFailure(failure(2));
+    bindUsageUser('u2');
+    await deliverAppCheckFailures();
+    const tracked = (track as jest.Mock).mock.calls.map((c) => c[1].failedAt);
+    expect(tracked).toEqual([1001, 1002]);
+    expect(await AsyncStorage.getItem(KEY)).toBeNull();
+  });
+
+  it('a failure recorded while a deliver is in flight is not lost', async () => {
     bindUsageUser(null);
     recordAppCheckFailure(failure(1));
     await settle();
+    // Hold the deliver's removal open so the record below lands while the deliver is mid-flight.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    (AsyncStorage.removeItem as jest.Mock).mockImplementationOnce(async () => {
+      await gate;
+      await AsyncStorage.multiRemove([KEY]);
+    });
     bindUsageUser('u2');
     const delivering = deliverAppCheckFailures();
-    // A failure recorded while delivery is in flight must not be wiped by its removeItem.
-    bindUsageUser(null);
+    await settle();
+    bindUsageUser(null); // the uid goes away mid-delivery, so the next failure is stored
     recordAppCheckFailure(failure(2));
+    await settle();
+    release();
     await delivering;
     await settle();
-    const raw = await AsyncStorage.getItem(KEY);
+    const after = await AsyncStorage.getItem(KEY);
     const tracked = (track as jest.Mock).mock.calls.map((c) => c[1].failedAt);
-    const kept = raw === null ? [] : (JSON.parse(raw) as AppCheckFailure[]).map((f) => f.failedAt);
+    const kept = after === null ? [] : (JSON.parse(after) as AppCheckFailure[]).map((f) => f.failedAt);
     expect([...tracked, ...kept].sort()).toEqual([1001, 1002]);
   });
 

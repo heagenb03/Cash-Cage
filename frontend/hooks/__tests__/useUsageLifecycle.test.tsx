@@ -18,6 +18,10 @@ jest.mock('@/services/firebaseService', () => ({
   writeUsageEventBatch: jest.fn(() => new Promise<void>(() => undefined)),
 }));
 
+jest.mock('@/services/appCheckFailures', () => ({
+  deliverAppCheckFailures: jest.fn(() => Promise.resolve()),
+}));
+
 function Screen(): null {
   useEffect(() => {
     track('share_link_opened', { signedIn: true });
@@ -83,6 +87,25 @@ describe('useUsageLifecycle', () => {
     expect(writeUsageEventBatch).toHaveBeenCalled();
     expect(writeUsageEventBatch.mock.calls[0][0]).toBe('u1');
 
+    await act(async () => {
+      renderer.unmount();
+    });
+  });
+
+  it('delivers stored App Check failures once a uid is bound', async () => {
+    const { deliverAppCheckFailures } = jest.requireMock('@/services/appCheckFailures') as {
+      deliverAppCheckFailures: jest.Mock;
+    };
+    deliverAppCheckFailures.mockClear();
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(<Root uid={null} resolved />);
+    });
+    expect(deliverAppCheckFailures).not.toHaveBeenCalled();
+    await act(async () => {
+      renderer.update(<Root uid="u1" resolved />);
+    });
+    expect(deliverAppCheckFailures).toHaveBeenCalledTimes(1);
     await act(async () => {
       renderer.unmount();
     });
