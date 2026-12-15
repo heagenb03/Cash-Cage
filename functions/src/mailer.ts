@@ -13,6 +13,11 @@ export function gmailSender(): SendMail {
     const transport = nodemailer.createTransport({
       service: 'gmail',
       auth: { user: SUPPORT_EMAIL, pass: process.env.REPORT_SMTP_PASSWORD },
+      // nodemailer's defaults (2 min connect, 10 min socket) outlast the 60 s function
+      // timeout; a hung session must fail inside it so the caller can mark emailFailed.
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
     });
     await transport.sendMail(msg);
   };

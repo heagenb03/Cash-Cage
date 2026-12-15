@@ -53,7 +53,7 @@ async function codeOf(p) {
 }
 
 beforeAll(async () => {
-  admin.initializeApp({ projectId: 'cashcage-app' });
+  admin.initializeApp({ projectId: 'demo-cashcage' });
   db = admin.firestore();
   await db.collection('reportStats').limit(1).get();
 }, 15000);
