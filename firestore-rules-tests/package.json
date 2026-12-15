@@ -7,7 +7,8 @@
     "pretest": "npm --prefix ../functions run build",
     "test": "firebase emulators:exec --only firestore --project cashcage-app \"jest --runInBand\"",
     "test:notfound": "npm --prefix ../functions run build && firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand entitlementNotFound\"",
-    "test:entitlement": "npm --prefix ../functions run build && node --test entitlement.test.js"
+    "test:entitlement": "npm --prefix ../functions run build && node --test entitlement.test.js",
+    "test:report": "npm --prefix ../functions run build && node --test report.test.js"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",
@@ -18,7 +19,8 @@
   "jest": {
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "entitlement.test.js"
+      "entitlement.test.js",
+      "/report\\.test\\.js$"
     ]
   }
 }
