@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Image,
@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import * as ImagePicker from 'expo-image-picker';
 import { useNavigation } from 'expo-router';
 
@@ -78,11 +79,10 @@ export default function ReportScreen() {
       hide.remove();
     };
   }, []);
-  useEffect(() => {
-    if (keyboardHeight === 0) return undefined;
-    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
-    return () => clearTimeout(t);
-  }, [keyboardHeight]);
+  // The screen ends at the top of the tab bar, which the keyboard also covers; the context is
+  // undefined outside a tab navigator, so read it directly rather than via the throwing hook.
+  const tabBarHeight = useContext(BottomTabBarHeightContext) ?? 0;
+  const keyboardPad = keyboardHeight > 0 ? Math.max(0, keyboardHeight - tabBarHeight) + 16 : 0;
 
   // The beforeRemove listener is registered once; it reads the latest state through this ref.
   const guardRef = useRef({ dirty: false, sending: false, sent: false });
@@ -199,7 +199,11 @@ export default function ReportScreen() {
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
-        contentContainerStyle={[styles.scrollContent, keyboardHeight > 0 && { paddingBottom: 40 + keyboardHeight }]}
+        contentContainerStyle={[styles.scrollContent, keyboardPad > 0 && { paddingBottom: keyboardPad }]}
+        onContentSizeChange={() => {
+          // Scroll only once the padding is part of the content size, not on a timer.
+          if (keyboardPad > 0) scrollRef.current?.scrollToEnd({ animated: true });
+        }}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.segment}>

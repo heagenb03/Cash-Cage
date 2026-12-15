@@ -29,6 +29,10 @@ const DEVICE = { appVersion: '2.1.1', profile: 'dev', platform: 'ios', osVersion
 jest.mock('@/utils/reportDevice', () => ({ getReportDevice: () => DEVICE }));
 
 jest.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { email: 'me@example.com' } }) }));
+jest.mock('@react-navigation/bottom-tabs', () => {
+  const R = require('react');
+  return { BottomTabBarHeightContext: R.createContext(undefined) };
+});
 jest.mock('@/contexts/CurrencyContext', () => ({ useCurrency: () => ({ currency: 'USD' }) }));
 let mockOnline = true;
 jest.mock('@/contexts/NetworkContext', () => ({ useNetwork: () => ({ isOnline: mockOnline }) }));
@@ -261,7 +265,7 @@ describe('report screen', () => {
       Object.defineProperty(Platform, 'OS', { configurable: true, value: realOS });
     });
 
-    it('pads the scroll content by the keyboard height while shown and clears it on hide', async () => {
+    it('pads the scroll content by the keyboard height (no tab bar in test) plus 16 while shown and clears it on hide', async () => {
       Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
       const handlers: Record<string, (e?: any) => void> = {};
       const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, cb: any) => {
@@ -272,15 +276,17 @@ describe('report screen', () => {
       const scroll = () =>
         tree.root.findAll((n) => n.props.keyboardShouldPersistTaps === 'handled')[0];
       const flat = () => [scroll().props.contentContainerStyle].flat(3).filter(Boolean);
-      expect(flat().some((s: any) => s.paddingBottom === 40 + 450)).toBe(false);
+      expect(flat().some((s: any) => s.paddingBottom === 466)).toBe(false);
       await act(async () => {
         handlers.keyboardDidShow({ endCoordinates: { height: 450 } });
       });
-      expect(flat().some((s: any) => s.paddingBottom === 490)).toBe(true);
+      expect(flat().some((s: any) => s.paddingBottom === 466)).toBe(true);
+      const inst = tree.root.findAll((n) => n.props.keyboardShouldPersistTaps === 'handled')[0];
+      expect(typeof inst.props.onContentSizeChange).toBe('function');
       await act(async () => {
         handlers.keyboardDidHide();
       });
-      expect(flat().some((s: any) => s.paddingBottom === 490)).toBe(false);
+      expect(flat().some((s: any) => s.paddingBottom === 466)).toBe(false);
       spy.mockRestore();
     });
   });
