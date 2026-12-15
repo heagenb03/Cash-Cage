@@ -6,6 +6,9 @@ import {
   SettlementSource,
   Validation,
 } from '@/types/game';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
+import { getAppCheckTokenFor } from '@/services/appCheck';
 import { roundToUnit } from '@/utils/roundingUtils';
 import { roundAndAbsorb, spreadImbalance } from '@/utils/settlementParity';
 
@@ -23,6 +26,8 @@ import { roundAndAbsorb, spreadImbalance } from '@/utils/settlementParity';
  */
 const DEFAULT_TIMEOUT_MS = 15000;
 const SETTLEMENT_ENDPOINT_PATH = '/settlements/optimal';
+/** Longest the client waits for an App Check token before sending without one. */
+const APP_CHECK_TOKEN_WAIT_MS = 3000;
 
 export interface SettlementOptions {
   /** Optional fully qualified endpoint overriding the default base + path. */
@@ -266,6 +271,9 @@ export async function getSettlements(
     return createLocalSettlementResult(balances, 'missing-endpoint', options.settings?.cashRoundingUnit);
   }
 
+  // Await the token BEFORE the request timeout starts so the wait does not eat the request budget.
+  const appCheckToken = await getAppCheckTokenFor(APP_CHECK_TOKEN_WAIT_MS);
+
   const controller = options.signal ? null : new AbortController();
   const signal = options.signal ?? controller?.signal;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -276,6 +284,9 @@ export async function getSettlements(
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(appCheckToken ? { 'X-Firebase-AppCheck': appCheckToken } : {}),
+        'X-App-Version': Constants.expoConfig?.version ?? 'unknown',
+        'X-App-Platform': Platform.OS,
       },
       body: JSON.stringify({
         balances: toSerializableBalances(balances),

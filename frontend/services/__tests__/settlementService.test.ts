@@ -258,6 +258,92 @@ describe('validateSettlements', () => {
   });
 });
 
+// ---- getSettlements request headers ----
+
+jest.mock('@/services/appCheck', () => ({
+  getAppCheckTokenFor: jest.fn(),
+}));
+
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: { version: '2.1.1' } },
+}));
+
+describe('getSettlements request headers', () => {
+  const balances = [
+    makeBalance('Alice', 100, 0),
+    makeBalance('Bob', 0, 100),
+  ];
+  const endpoint = 'https://api.example.com/settlements/optimal';
+  const okResponse = {
+    ok: true,
+    json: () => Promise.resolve({ settlements: [{ from: 'Alice', to: 'Bob', amount: 100 }] }),
+  };
+
+  let originalFetch: typeof global.fetch;
+
+  beforeEach(() => {
+    originalFetch = global.fetch;
+    jest.restoreAllMocks();
+    delete process.env.EXPO_PUBLIC_API_BASE_URL;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('sends App Check, version and platform headers', async () => {
+    const { getAppCheckTokenFor } = jest.requireMock('@/services/appCheck');
+    (getAppCheckTokenFor as jest.Mock).mockResolvedValue('tok');
+    global.fetch = jest.fn().mockResolvedValue(okResponse);
+    const { Platform } = jest.requireActual('react-native');
+
+    await getSettlements(balances, { endpoint });
+
+    const init = (global.fetch as jest.Mock).mock.calls[0][1];
+    expect(init.headers).toEqual(
+      expect.objectContaining({
+        'X-Firebase-AppCheck': 'tok',
+        'X-App-Version': '2.1.1',
+        'X-App-Platform': Platform.OS,
+      })
+    );
+  });
+
+  it('no token, no App Check header; request still sent', async () => {
+    const { getAppCheckTokenFor } = jest.requireMock('@/services/appCheck');
+    (getAppCheckTokenFor as jest.Mock).mockResolvedValue(null);
+    global.fetch = jest.fn().mockResolvedValue(okResponse);
+
+    const result = await getSettlements(balances, { endpoint });
+
+    const init = (global.fetch as jest.Mock).mock.calls[0][1];
+    expect(init.headers).not.toHaveProperty('X-Firebase-AppCheck');
+    expect(result.source).toBe('server');
+  });
+
+  it('token wait is capped at 3000 ms', async () => {
+    const { getAppCheckTokenFor } = jest.requireMock('@/services/appCheck');
+    (getAppCheckTokenFor as jest.Mock).mockResolvedValue(null);
+    global.fetch = jest.fn().mockResolvedValue(okResponse);
+
+    await getSettlements(balances, { endpoint });
+
+    expect(getAppCheckTokenFor).toHaveBeenCalledWith(3000);
+  });
+
+  it('does not wait for a token when no endpoint is configured', async () => {
+    const { getAppCheckTokenFor } = jest.requireMock('@/services/appCheck');
+    (getAppCheckTokenFor as jest.Mock).mockClear();
+    delete process.env.EXPO_PUBLIC_API_BASE_URL;
+
+    const result = await getSettlements(balances);
+
+    expect(result.error).toBe('missing-endpoint');
+    expect(getAppCheckTokenFor).not.toHaveBeenCalled();
+  });
+});
+
 // ---- getSettlements ----
 
 describe('getSettlements', () => {
@@ -396,6 +482,8 @@ describe('getSettlements', () => {
       signal: callerController.signal,
     });
 
+    // Abort mid-request: let the App Check token await settle so fetch has started.
+    for (let i = 0; i < 5; i++) await Promise.resolve();
     callerController.abort();
     const result = await promise;
 
@@ -489,6 +577,8 @@ describe('getSettlements', () => {
       timeoutMs: 5000,
     });
 
+    // The request timer starts after the App Check token await, so let that settle first.
+    for (let i = 0; i < 5; i++) await Promise.resolve();
     jest.advanceTimersByTime(5000);
     const result = await promise;
 
