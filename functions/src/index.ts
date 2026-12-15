@@ -222,3 +222,5 @@ async function cancelRevenueCatSubscriber(uid: string): Promise<void> {
     logger.warn(`cancelRevenueCatSubscriber: failed for uid=${uid}`, error);
   }
 }
+
+export { submitReport } from './submitReport';

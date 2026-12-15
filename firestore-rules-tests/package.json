@@ -7,6 +7,7 @@
     "pretest": "npm --prefix ../functions run build",
     "test": "firebase emulators:exec --only firestore --project cashcage-app \"jest --runInBand\"",
     "test:notfound": "npm --prefix ../functions run build && firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand entitlementNotFound\"",
+    "test:reports": "npm --prefix ../functions run build && firebase emulators:exec --only firestore --project cashcage-app \"jest --runInBand submitReport reports.rules\"",
     "test:entitlement": "npm --prefix ../functions run build && node --test entitlement.test.js",
     "test:report": "npm --prefix ../functions run build && node --test report.test.js"
   },
