@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { USAGE_LAST_OPEN_KEY_BASE, USAGE_LIMITS } from '@/constants/usageEvents';
+import { deliverAppCheckFailures } from '@/services/appCheckFailures';
 import { writeUsageEventBatch } from '@/services/firebaseService';
 import { bindUsageUser, flushUsageEvents, registerUsageSender, track } from '@/services/usageEvents';
 import { prefKeyFor } from '@/services/userPrefsService';
@@ -69,6 +70,7 @@ export function useUsageLifecycle(uid: string | null, authResolved: boolean): vo
     if (boundRef.current === null || boundRef.current.uid !== uid) {
       boundRef.current = { uid };
       bindUsageUser(uid);
+      if (uid !== null) void deliverAppCheckFailures();
       flushPendingRef.current = true;
     }
   }, [uid, authResolved]);

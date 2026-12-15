@@ -427,6 +427,11 @@ export function bindUsageUser(uid: string | null): void {
   }
 }
 
+/** The uid of the bound, unmuted queue; null when none is bound or the logger is muted. */
+export function boundUsageUid(): string | null {
+  return muted ? null : (current?.uid ?? null);
+}
+
 async function adoptInto(pre: QueueState, target: QueueState): Promise<void> {
   const startEpoch = epoch;
   try {

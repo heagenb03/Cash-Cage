@@ -1,9 +1,11 @@
 import type { PaymentMethod } from '@/types/game';
+import type { AppCheckFailure } from '@/services/appCheckFailures';
 
 /** Event name -> props type (`undefined` when the event carries no props). */
 export type UsageEventMap = {
   app_open: { cold: boolean; daysSinceLastOpen: number | null };
   app_background: { sessionSeconds: number };
+  appcheck_token_failed: AppCheckFailure;
   signup_viewed: { method: 'email' | 'google' | 'apple' };
   signup_submitted: { method: 'email' | 'google' | 'apple' };
   signup_completed: { method: 'email' | 'google' | 'apple' };
