@@ -84,6 +84,15 @@ describe('toBatchDoc', () => {
     expect(doc.schema).toBe(1);
     expect(doc.createdAt).toBe('TS');
   });
+  it('never writes the client-only attempts count', () => {
+    const doc = toBatchDoc(
+      { ...batch('a_1', 2), attempts: 2 },
+      { installId: 'a', appVersion: '2.1.1', profile: 'production', platform: 'ios', dev: false },
+      'TS',
+    );
+    expect(Object.keys(doc).sort()).toEqual([...BATCH_FIELDS].sort());
+    expect('attempts' in doc).toBe(false);
+  });
 });
 
 describe('isRetryableSendError', () => {

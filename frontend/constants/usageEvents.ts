@@ -11,7 +11,7 @@ export type UsageEventMap = {
   how_it_works_viewed: undefined;
   sample_game_opened: undefined;
   sample_game_started: undefined;
-  game_created: { source: 'home' | 'active' };
+  game_created: { source: 'home' | 'active' | 'sample' };
   player_added: { fromSaved: boolean };
   buyin_added: undefined;
   cashout_added: undefined;
@@ -54,6 +54,11 @@ export interface UsageEvent {
 export interface PendingBatch {
   batchId: string;
   events: UsageEvent[];
+  /**
+   * Client-only: sends started for this batch (counted and persisted before each send).
+   * Absent on batches stored before it existed (counts as 0). Never written to Firestore.
+   */
+  attempts?: number;
 }
 
 export interface BatchMeta {

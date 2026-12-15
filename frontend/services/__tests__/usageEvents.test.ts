@@ -177,13 +177,150 @@ describe('usage events logger', () => {
     expect((await stored())?.batches).toEqual([]);
   });
 
-  it('removes a batch on permission-denied', async () => {
+  it('keeps a batch on a first-attempt permission-denied and resends it under the same id', async () => {
+    // Right after sign-up the rules can deny transiently: nothing landed yet.
+    sender.mockImplementationOnce(() => Promise.reject({ code: 'permission-denied' }));
+    bindUsageUser('u1');
+    track('buyin_added');
+    track('cashout_added');
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(1);
+    const id = sentBatches()[0].batchId;
+    expect((await stored())?.batches.map((b) => [b.batchId, b.attempts])).toEqual([[id, 1]]);
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(2);
+    expect(sentBatches()[1].batchId).toBe(id);
+    expect((await stored())?.batches).toEqual([]);
+  });
+
+  it('a first-attempt permission-denied stops the flush', async () => {
+    await AsyncStorage.setItem(
+      QUEUE_KEY,
+      JSON.stringify({
+        pending: [],
+        batches: [
+          { batchId: 'i_1', events: [{ n: 'buyin_added', t: 1 }] },
+          { batchId: 'i_2', events: [{ n: 'cashout_added', t: 2 }] },
+        ],
+      }),
+    );
+    sender.mockImplementationOnce(() => Promise.reject({ code: 'firestore/permission-denied' }));
+    bindUsageUser('u1');
+    await flushUsageEvents();
+    expect(sentBatches().map((b) => b.batchId)).toEqual(['i_1']);
+    expect((await stored())?.batches.map((b) => b.batchId)).toEqual(['i_1', 'i_2']);
+  });
+
+  it('removes a batch on a second-attempt permission-denied (it already landed)', async () => {
+    sender.mockImplementationOnce(() => Promise.reject({ code: 'unavailable' }));
     sender.mockImplementationOnce(() => Promise.reject({ code: 'permission-denied' }));
     bindUsageUser('u1');
     track('buyin_added');
     await flushUsageEvents();
+    expect((await stored())?.batches).toHaveLength(1);
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(2);
+    expect((await stored())?.batches).toEqual([]);
+  });
+
+  it('two first-attempt-style denials: the second one removes the batch', async () => {
+    sender.mockImplementation(() => Promise.reject({ code: 'permission-denied' }));
+    bindUsageUser('u1');
+    track('buyin_added');
+    await flushUsageEvents();
+    expect((await stored())?.batches).toHaveLength(1);
+    await flushUsageEvents();
+    expect(sender).toHaveBeenCalledTimes(2);
+    expect((await stored())?.batches).toEqual([]);
+  });
+
+  it('drops a batch denied on its third attempt', async () => {
+    await AsyncStorage.setItem(
+      QUEUE_KEY,
+      JSON.stringify({
+        pending: [],
+        batches: [{ batchId: 'i_1', attempts: 2, events: [{ n: 'buyin_added', t: 1 }] }],
+      }),
+    );
+    sender.mockImplementationOnce(() => Promise.reject({ code: 'permission-denied' }));
+    bindUsageUser('u1');
+    await flushUsageEvents();
     expect(sender).toHaveBeenCalledTimes(1);
     expect((await stored())?.batches).toEqual([]);
+  });
+
+  it('a stored batch without attempts counts as never attempted', async () => {
+    await AsyncStorage.setItem(
+      QUEUE_KEY,
+      JSON.stringify({
+        pending: [],
+        batches: [{ batchId: 'i_1', events: [{ n: 'buyin_added', t: 1 }] }],
+      }),
+    );
+    sender.mockImplementationOnce(() => Promise.reject({ code: 'permission-denied' }));
+    bindUsageUser('u1');
+    await flushUsageEvents();
+    expect((await stored())?.batches.map((b) => [b.batchId, b.attempts])).toEqual([['i_1', 1]]);
+  });
+
+  it('persists the attempt count before the send starts', async () => {
+    const mockStore = (AsyncStorage as unknown as { __INTERNAL_MOCK_STORAGE__: Record<string, string> })
+      .__INTERNAL_MOCK_STORAGE__;
+    const seen: (number | undefined)[] = [];
+    // Kill simulation: what storage holds while the write is in flight is what a restart sees.
+    sender.mockImplementation(async (_uid, batch) => {
+      const raw = mockStore[QUEUE_KEY];
+      const b = (JSON.parse(raw) as { batches: PendingBatch[] }).batches.find(
+        (x) => x.batchId === batch.batchId,
+      );
+      seen.push(b?.attempts);
+      throw { code: 'unavailable' };
+    });
+    bindUsageUser('u1');
+    track('buyin_added');
+    await flushUsageEvents();
+    await flushUsageEvents();
+    expect(seen).toEqual([1, 2]);
+  });
+
+  it('a concurrent flush never sends a batch whose attempt is still being persisted', async () => {
+    const setItem = AsyncStorage.setItem as jest.Mock;
+    const original = setItem.getMockImplementation()!;
+    await AsyncStorage.setItem(
+      QUEUE_KEY,
+      JSON.stringify({
+        pending: [],
+        batches: [{ batchId: 'i_1', events: [{ n: 'buyin_added', t: 1 }] }],
+      }),
+    );
+    let release!: () => void;
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let holdNext = false;
+    setItem.mockImplementation(async (key: string, value: string) => {
+      if (key === QUEUE_KEY && holdNext) {
+        holdNext = false;
+        await held;
+      }
+      return original(key, value);
+    });
+    try {
+      sender.mockImplementation(() => Promise.reject({ code: 'permission-denied' }));
+      bindUsageUser('u1');
+      holdNext = true;
+      const first = flushUsageEvents();
+      await settle();
+      const second = flushUsageEvents();
+      await settle();
+      release();
+      await Promise.all([first, second]);
+      await settle();
+      expect(sender).toHaveBeenCalledTimes(1);
+      expect((await stored())?.batches.map((b) => [b.batchId, b.attempts])).toEqual([['i_1', 1]]);
+    } finally {
+      setItem.mockImplementation(original);
+    }
   });
 
   it('keeps a batch on unavailable error', async () => {

@@ -281,8 +281,9 @@ export function track<N extends UsageEventName>(
   }
 }
 
-type SendOutcome = 'delivered' | 'retry' | 'dropped';
+type SendOutcome = 'delivered' | 'denied' | 'retry' | 'dropped';
 
+/** One send with the timeout. The caller owns the batch's `inFlight` claim. */
 async function sendOne(
   send: UsageSender,
   uid: string,
@@ -290,7 +291,6 @@ async function sendOne(
   meta: BatchMeta,
 ): Promise<SendOutcome> {
   let timer: ReturnType<typeof setTimeout> | null = null;
-  inFlight.add(batch.batchId);
   try {
     await Promise.race([
       new Promise<void>((resolve, reject) => {
@@ -310,17 +310,28 @@ async function sendOne(
     return 'delivered';
   } catch (err) {
     const code = (err as { code?: unknown } | null)?.code;
-    // The create-only rule refuses an id that already landed: that batch is delivered.
+    // The caller decides what a denial means (already landed, or a transient refusal).
     if (typeof code === 'string' && code.replace(/^firestore\//, '') === 'permission-denied') {
-      return 'delivered';
+      return 'denied';
     }
     if (isRetryableSendError(err)) return 'retry';
     console.warn('usage events: dropped batch', batch.batchId, code ?? String(err));
     return 'dropped';
   } finally {
     if (timer !== null) clearTimeout(timer);
-    inFlight.delete(batch.batchId);
   }
+}
+
+/**
+ * What a permission-denied means for a batch. The create-only rule refuses an id that
+ * already landed, so after an earlier attempt (which may have landed before its result
+ * was lost) it means delivered. On the first attempt nothing can have landed: right after
+ * sign-up the rules can deny until the new token propagates, so keep it and retry later.
+ * This also bounds denials: a batch is never denied more than twice (any third-attempt
+ * denial has prior attempts too, so it is removed: delivered or permanently refused).
+ */
+function deniedOutcome(priorAttempts: number): 'delivered' | 'retry' {
+  return priorAttempts >= 1 ? 'delivered' : 'retry';
 }
 
 /**
@@ -364,8 +375,26 @@ export async function flushUsageEvents(): Promise<void> {
         (b) => !inFlight.has(b.batchId) && !attempted.has(b.batchId),
       );
       if (!batch) return;
-      attempted.add(batch.batchId);
-      const outcome = await sendOne(send, state.uid as string, batch, meta);
+      const id = batch.batchId;
+      attempted.add(id);
+      // Claimed before the attempt is persisted, so a concurrent flush cannot send it meanwhile.
+      inFlight.add(id);
+      let outcome: SendOutcome;
+      try {
+        // Count the attempt durably BEFORE sending: a kill mid-write must still count it.
+        const prior = batch.attempts ?? 0;
+        state.batches = state.batches.map((b) =>
+          b.batchId === id ? { ...b, attempts: prior + 1 } : b,
+        );
+        await persistQueue(state);
+        if (startEpoch !== epoch || isDiscarded(state)) return;
+        const toSend = state.batches.find((b) => b.batchId === id);
+        if (!toSend) continue; // capped away while the attempt was persisted
+        const raw = await sendOne(send, state.uid as string, toSend, meta);
+        outcome = raw === 'denied' ? deniedOutcome(prior) : raw;
+      } finally {
+        inFlight.delete(id);
+      }
       // A discarded queue (account deleted meanwhile) keeps nothing and writes nothing.
       if (startEpoch !== epoch || isDiscarded(state)) return;
       if (outcome === 'retry') return; // the batches behind it would fail the same way
