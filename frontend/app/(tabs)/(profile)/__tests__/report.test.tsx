@@ -4,7 +4,7 @@
  * Queried by testID/text: react-native-web rewrites accessibility props under jest-expo/node.
  */
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, Keyboard, Platform } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -252,6 +252,36 @@ describe('report screen', () => {
       await typeText('draft');
       await press('report-send');
       expect(leave()).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('android keyboard', () => {
+    const realOS = Platform.OS;
+    afterEach(() => {
+      Object.defineProperty(Platform, 'OS', { configurable: true, value: realOS });
+    });
+
+    it('pads the scroll content by the keyboard height while shown and clears it on hide', async () => {
+      Object.defineProperty(Platform, 'OS', { configurable: true, value: 'android' });
+      const handlers: Record<string, (e?: any) => void> = {};
+      const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, cb: any) => {
+        handlers[name] = cb;
+        return { remove: jest.fn() };
+      }) as any);
+      await mount();
+      const scroll = () =>
+        tree.root.findAll((n) => n.props.keyboardShouldPersistTaps === 'handled')[0];
+      const flat = () => [scroll().props.contentContainerStyle].flat(3).filter(Boolean);
+      expect(flat().some((s: any) => s.paddingBottom === 40 + 450)).toBe(false);
+      await act(async () => {
+        handlers.keyboardDidShow({ endCoordinates: { height: 450 } });
+      });
+      expect(flat().some((s: any) => s.paddingBottom === 490)).toBe(true);
+      await act(async () => {
+        handlers.keyboardDidHide();
+      });
+      expect(flat().some((s: any) => s.paddingBottom === 490)).toBe(false);
+      spy.mockRestore();
     });
   });
 });

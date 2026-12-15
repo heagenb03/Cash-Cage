@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Image,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -21,6 +22,7 @@ import { useCurrency } from '@/contexts/CurrencyContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { sendReport, type SendReportFailure } from '@/services/reportService';
+import { keyboardEventNames } from '@/utils/keyboardEvents';
 import { prepareScreenshot } from '@/utils/reportImage';
 import { getReportDevice } from '@/utils/reportDevice';
 
@@ -61,6 +63,26 @@ export default function ReportScreen() {
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
+
+  // Android is edge-to-edge here, so KeyboardAvoidingView mis-sizes the overlap. Track the
+  // keyboard height and pad the scroll content by it instead; iOS keeps KeyboardAvoidingView.
+  const scrollRef = useRef<ScrollView>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return undefined;
+    const names = keyboardEventNames(Platform.OS);
+    const show = Keyboard.addListener(names.show, (e) => setKeyboardHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener(names.hide, () => setKeyboardHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  useEffect(() => {
+    if (keyboardHeight === 0) return undefined;
+    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+    return () => clearTimeout(t);
+  }, [keyboardHeight]);
 
   // The beforeRemove listener is registered once; it reads the latest state through this ref.
   const guardRef = useRef({ dirty: false, sending: false, sent: false });
@@ -172,11 +194,12 @@ export default function ReportScreen() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <ScrollView
+        ref={scrollRef}
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, keyboardHeight > 0 && { paddingBottom: 40 + keyboardHeight }]}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.segment}>
