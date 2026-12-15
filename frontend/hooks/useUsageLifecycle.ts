@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { USAGE_LAST_OPEN_KEY_BASE, USAGE_LIMITS } from '@/constants/usageEvents';
@@ -44,6 +44,8 @@ export function useUsageLifecycle(uid: string | null, authResolved: boolean): vo
   resolvedRef.current = authResolved;
 
   const boundRef = useRef<{ uid: string | null } | null>(null);
+  /** Set by the bind (layout effect), consumed by the flush (passive effect). */
+  const flushPendingRef = useRef(false);
   const coldOpenedRef = useRef(false);
   const sessionStartRef = useRef<number | null>(null);
   const backgroundedAtRef = useRef<number | null>(null);
@@ -57,11 +59,24 @@ export function useUsageLifecycle(uid: string | null, authResolved: boolean): vo
     });
   }).current;
 
-  useEffect(() => {
+  // A layout effect: every layout effect in a commit runs before any passive one, so the uid is
+  // bound before a child screen's first mount effect tracks (React runs child passive effects
+  // before the parent's; expo-router's useFocusEffect and share_link_opened are passive).
+  // No isomorphic guard for web's static rendering: React 19's server renderer makes
+  // useLayoutEffect a silent no-op, same as useEffect.
+  useLayoutEffect(() => {
     if (!authResolved) return;
     if (boundRef.current === null || boundRef.current.uid !== uid) {
       boundRef.current = { uid };
       bindUsageUser(uid);
+      flushPendingRef.current = true;
+    }
+  }, [uid, authResolved]);
+
+  useEffect(() => {
+    if (!authResolved) return;
+    if (flushPendingRef.current) {
+      flushPendingRef.current = false;
       void flushUsageEvents();
     }
     if (!coldOpenedRef.current) {
