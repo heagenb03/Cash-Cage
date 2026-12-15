@@ -1424,7 +1424,7 @@ function ActiveGameScreenBody() {
     }
     activeGame.defaultBuyIn = n; // in-place + updateGame, matching the tolerance/cashUnit handlers
     await updateGame(activeGame);
-    track('default_buyin_set', { where: 'game' });
+    if (n > 0) track('default_buyin_set', { where: 'game' }); // a clear is not a set (matches settings)
     setShowDefaultBuyInModal(false);
   };
 
