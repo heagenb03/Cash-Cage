@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { decideReadiness, aggregate } from '../lib/appCheckReadiness.mjs';
 
 const mk = (over = {}) => {
@@ -104,7 +105,7 @@ test('aggregate marks a service failed when its source is null', () => {
 
 test('appcheck.mjs end to end on fixtures', async () => {
   const { buildMetrics, parseArgs } = await import('../appcheck.mjs');
-  const f = (n) => new URL(`./fixtures/appcheck/${n}.json`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1');
+  const f = (n) => fileURLToPath(new URL(`./fixtures/appcheck/${n}.json`, import.meta.url));
   const args = parseArgs(['--today', '2026-12-15', '--live-since', '2026-11-20', '--monitoring', f('monitoring'), '--callables', f('callables'), '--lambda', f('lambda'), '--events', f('events')]);
   const ex = { emails: new Set(), patterns: [/@example\.com$/i] };
   const byId = Object.fromEntries(buildMetrics(args, ex).metrics.map((m) => [m.id, m]));
@@ -113,4 +114,57 @@ test('appcheck.mjs end to end on fixtures', async () => {
   assert.equal(byId['appcheck.firestore.unverified_7d'].value, 2);
   assert.equal(byId['appcheck.attest.rejections_7d'].value, 0);
   assert.equal(byId['appcheck.attest.network_7d'].value, 1);
+});
+
+test('lambda query not Complete reads as no data, not zero', async () => {
+  const { parseLambda } = await import('../appcheck.mjs');
+  for (const status of ['Running', 'Failed', 'Timeout', 'Cancelled', 'Scheduled']) {
+    assert.equal(parseLambda({ status, results: [] }), null);
+  }
+  assert.deepEqual(parseLambda({ status: 'Complete', results: [] }), []);
+  const rows = aggregate({ dates: ['2026-12-14'], lambda: parseLambda({ status: 'Failed', results: [] }), callables: [], monitoring: [], failures: [] });
+  assert.equal(rows.lambda[0].failed, true);
+});
+
+test('monitoring days by startTime, endTime-1d fallback, accepts pages', async () => {
+  const { parseMonitoring } = await import('../appcheck.mjs');
+  const ts = (interval) => ({ metric: { labels: { verdict: 'INVALID' } }, resource: { labels: { service_id: 'firestore.googleapis.com' } }, points: [{ interval, value: { int64Value: '2' } }] });
+  const rows = parseMonitoring([
+    { timeSeries: [ts({ startTime: '2026-12-12T00:00:00Z', endTime: '2026-12-13T00:00:00Z' })], nextPageToken: 'x' },
+    { timeSeries: [ts({ endTime: '2026-12-14T00:00:00Z' })] },
+  ]);
+  assert.deepEqual(rows.map((r) => r.date), ['2026-12-12', '2026-12-13']);
+});
+
+test('unknown failure class counts as rejection; undated one lands on latest day', () => {
+  const dates = ['2026-12-13', '2026-12-14'];
+  const rows = aggregate({ dates, lambda: [], callables: [], monitoring: [], failures: [{ date: '2026-12-13', class: 'weird' }, { date: null, class: 'network' }, { date: null, class: undefined }] });
+  assert.equal(rows.attest[0].rejections, 1);
+  assert.equal(rows.attest[1].network, 1);
+  assert.equal(rows.attest[1].rejections, 1);
+});
+
+test('unknown platform is counted beside, never in unverified; verified counted', () => {
+  const rows = aggregate({
+    dates: ['2026-12-14'],
+    lambda: [{ date: '2026-12-14', verdict: 'MISSING', platform: undefined, n: 3 }, { date: '2026-12-14', verdict: 'VALID', platform: 'ios', n: 5 }],
+    callables: [{ date: '2026-12-14', fn: 'submitReport', app: 'NOT_VALID', platform: 'web' }],
+    monitoring: [], failures: [],
+  });
+  assert.equal(rows.lambda[0].unverified, 0);
+  assert.equal(rows.lambda[0].platformUnknown, 3);
+  assert.equal(rows.lambda[0].verified, 5);
+  assert.equal(rows.submitReport[0].platformUnknown, 1);
+  assert.equal(rows.submitReport[0].unverified, 0);
+});
+
+test('metrics expose platform_unknown_7d, verified_7d and --max-unverified', async () => {
+  const { buildMetrics, parseArgs } = await import('../appcheck.mjs');
+  assert.equal(parseArgs(['--today', '2026-12-15', '--max-unverified', '2']).maxUnverified, 2);
+  const f = (n) => fileURLToPath(new URL(`./fixtures/appcheck/${n}.json`, import.meta.url));
+  const args = parseArgs(['--today', '2026-12-15', '--live-since', '2026-11-20', '--monitoring', f('monitoring'), '--callables', f('callables'), '--lambda', f('lambda'), '--events', f('events')]);
+  const byId = Object.fromEntries(buildMetrics(args, { emails: new Set(), patterns: [] }).metrics.map((m) => [m.id, m]));
+  assert.equal(byId['appcheck.lambda.verified_7d'].value, 4);
+  assert.equal(byId['appcheck.lambda.platform_unknown_7d'].value, 0);
+  assert.equal(byId['appcheck.firestore.verified_7d'].value, 40);
 });

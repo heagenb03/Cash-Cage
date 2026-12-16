@@ -8,7 +8,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONITORING_SERVICES = { 'firestore.googleapis.com': 'firestore', 'identitytoolkit.googleapis.com': 'auth' };
 
 export function parseArgs(argv) {
-  const out = { today: undefined, liveSince: null, monitoring: null, callables: null, lambda: null, events: null };
+  const out = { today: undefined, liveSince: null, monitoring: null, callables: null, lambda: null, events: null, maxUnverified: 0 };
   const need = (flag, v) => {
     if (!v) throw new Error(`${flag} needs a value`);
     return v;
@@ -20,6 +20,10 @@ export function parseArgs(argv) {
       if (!DATE_RE.test(v)) throw new Error(`${a} needs a YYYY-MM-DD date`);
       if (a === '--today') out.today = v;
       else out.liveSince = v;
+    } else if (a === '--max-unverified') {
+      const n = Number(need(a, argv[++i]));
+      if (!Number.isInteger(n) || n < 0) throw new Error('--max-unverified needs a non-negative integer');
+      out.maxUnverified = n;
     } else if (a === '--monitoring' || a === '--callables' || a === '--lambda' || a === '--events') {
       out[a.slice(2)] = need(a, argv[++i]);
     } else throw new Error(`Unknown argument: ${a}`);
@@ -32,18 +36,31 @@ const day = (v) => {
   const t = typeof v === 'number' ? v : Date.parse(v);
   return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
 };
-const readJson = (path) => (path ? JSON.parse(readFileSync(path, 'utf8')) : null);
+const readJson = (path, flag) => {
+  if (!path) return null;
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    throw new Error(`${flag} file is missing or not valid JSON`);
+  }
+};
 
-/** Cloud Monitoring timeSeries.list response -> [{service, date, verdict, count}]. */
+/**
+ * Cloud Monitoring timeSeries.list response, or an array of pages (follow nextPageToken) ->
+ * [{service, date, verdict, count}]. With a 86400s delta alignment ending at UTC midnight, each point covers
+ * [startTime, endTime), so the day is startTime; with only endTime, the day before it.
+ */
 export function parseMonitoring(raw) {
   if (!raw) return null;
   const rows = [];
-  for (const ts of raw.timeSeries ?? []) {
+  const series = (Array.isArray(raw) ? raw : [raw]).flatMap((pg) => pg.timeSeries ?? []);
+  for (const ts of series) {
     const labels = { ...ts.resource?.labels, ...ts.metric?.labels };
     const service = MONITORING_SERVICES[labels.service_id ?? labels.service ?? labels.service_name];
     if (!service) continue;
     for (const p of ts.points ?? []) {
-      const date = day(p.interval?.startTime ?? p.interval?.endTime);
+      const end = Date.parse(p.interval?.endTime);
+      const date = day(p.interval?.startTime) ?? (Number.isFinite(end) ? day(end - 86_400_000) : null);
       const count = Number(p.value?.int64Value ?? p.value?.doubleValue ?? 0);
       if (date) rows.push({ service, date, verdict: labels.verdict, count });
     }
@@ -62,6 +79,7 @@ export function parseCallables(raw) {
 /** aws logs get-query-results for `stats count(*) as n by bin(1d) as day, appcheck, platform`. */
 export function parseLambda(raw) {
   if (!raw) return null;
+  if (raw.status !== undefined && raw.status !== 'Complete') return null;
   return (raw.results ?? [])
     .map((fields) => {
       const o = Object.fromEntries(fields.map((f) => [f.field, f.value]));
@@ -82,8 +100,7 @@ export function parseFailures(raw, ex) {
     if (isExcluded({ email: b.email }, ex)) continue;
     for (const e of b.events ?? []) {
       if (e.n !== 'appcheck_token_failed') continue;
-      const date = day(e.p?.failedAt ?? e.t ?? b.createdAtMs);
-      if (date) out.push({ date, class: e.p?.class });
+      out.push({ date: day(e.p?.failedAt ?? e.t ?? b.createdAtMs), class: e.p?.class });
     }
   }
   return out;
@@ -93,18 +110,21 @@ export function buildMetrics(args, ex) {
   const dates = windowDates(args.today);
   const rows = aggregate({
     dates,
-    lambda: parseLambda(readJson(args.lambda)),
-    callables: parseCallables(readJson(args.callables)),
-    monitoring: parseMonitoring(readJson(args.monitoring)),
-    failures: parseFailures(readJson(args.events), ex),
+    lambda: parseLambda(readJson(args.lambda, '--lambda')),
+    callables: parseCallables(readJson(args.callables, '--callables')),
+    monitoring: parseMonitoring(readJson(args.monitoring, '--monitoring')),
+    failures: parseFailures(readJson(args.events, '--events'), ex),
   });
   const win = { from: dates[0], to: dates[dates.length - 1] };
   const metric = (id, value, extra = {}) => ({ id, value, window: win, def: 1, source: 'appcheck', ...extra });
   const metrics = [];
   for (const service of SERVICES) {
     const days = rows[service].map((d, i) => ({ ...d, ...(d.failed || rows.attest[i].failed ? { failed: true } : { rejections: rows.attest[i].rejections, network: rows.attest[i].network }) }));
-    const r = decideReadiness({ service, liveSince: args.liveSince, today: args.today, days });
+    const r = decideReadiness({ service, liveSince: args.liveSince, today: args.today, days }, { maxUnverifiedPerDay: args.maxUnverified });
     metrics.push(metric(`appcheck.${service}.unverified_7d`, r.counts.unverified, { breakdown: r.counts.unverifiedByDay }));
+    const sumKey = (k) => rows[service].filter((d) => !d.failed).reduce((a, d) => a + (d[k] ?? 0), 0);
+    metrics.push(metric(`appcheck.${service}.verified_7d`, sumKey('verified')));
+    metrics.push(metric(`appcheck.${service}.platform_unknown_7d`, sumKey('platformUnknown')));
     metrics.push(metric(`appcheck.${service}.ready`, r.ready ? 1 : 0, { breakdown: { reasons: r.reasons } }));
   }
   const attest = rows.attest.filter((d) => !d.failed);
