@@ -42,6 +42,9 @@ describe('mapReportError', () => {
     expect(mapReportError({ code: 'functions/internal' }, false)).toBe('offline');
     expect(mapReportError({ code: 'functions/internal' }, true)).toBe('failed');
   });
+  it('maps an App Check refusal to app-check', () => {
+    expect(mapReportError({ code: 'functions/failed-precondition' }, true)).toBe('app-check');
+  });
   it('maps a plain Error to failed', () => {
     expect(mapReportError(new Error('x'), true)).toBe('failed');
   });

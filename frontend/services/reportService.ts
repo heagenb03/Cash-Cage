@@ -1,7 +1,8 @@
 import type { ReportDevice, ReportType } from '@/constants/report';
 import { callSubmitReport } from '@/services/firebaseService';
+import { isCallableAppCheckRefusal } from '@/utils/appCheckErrors';
 
-export type SendReportFailure = 'offline' | 'user-limit' | 'daily-limit' | 'failed';
+export type SendReportFailure = 'offline' | 'user-limit' | 'daily-limit' | 'app-check' | 'failed';
 
 export function mapReportError(err: unknown, isOnline: boolean): SendReportFailure {
   const e = err as { code?: unknown; details?: { reason?: unknown } } | null;
@@ -11,6 +12,7 @@ export function mapReportError(err: unknown, isOnline: boolean): SendReportFailu
     if (e?.details?.reason === 'daily-limit') return 'daily-limit';
     return 'failed';
   }
+  if (isCallableAppCheckRefusal(err)) return 'app-check';
   if (code === 'functions/unavailable') return 'offline';
   if (!isOnline) return 'offline';
   return 'failed';

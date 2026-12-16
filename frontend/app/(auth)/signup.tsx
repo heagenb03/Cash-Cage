@@ -17,6 +17,7 @@ import { signUpWithEmail } from '@/services/firebaseService';
 import Colors from '@/constants/Colors';
 import { useTrackScreen } from '@/hooks/useTrackScreen';
 import { track } from '@/services/usageEvents';
+import { APPCHECK_SIGNIN_MESSAGE, isAuthAppCheckError } from '@/utils/appCheckErrors';
 
 export default function SignupScreen() {
   const nav = useGuardedRouter();
@@ -209,6 +210,7 @@ function isValidEmail(email: string): boolean {
 }
 
 function friendlyAuthError(code: string): string {
+  if (isAuthAppCheckError(code)) return APPCHECK_SIGNIN_MESSAGE;
   switch (code) {
     case 'auth/email-already-in-use':
       return 'An account with that email already exists. Try signing in instead.';

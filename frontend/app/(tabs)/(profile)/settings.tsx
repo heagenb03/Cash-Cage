@@ -53,6 +53,7 @@ import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { applyCurrencySelection, canChangeCurrency } from '@/utils/currencyChangeGate';
 import Colors from '@/constants/Colors';
+import { APPCHECK_UPDATE_MESSAGE, isCallableAppCheckRefusal } from '@/utils/appCheckErrors';
 
 /** Currency picker fade-out; a refusal alert raised sooner can be dropped by iOS. */
 const PICKER_CLOSE_DELAY_MS = 350;
@@ -63,6 +64,8 @@ const PICKER_CLOSE_DELAY_MS = 350;
 
 function friendlyFirebaseError(err: any): string {
   const code: string = err?.code ?? '';
+  // Only deleteUserData can raise this (link paths are Auth calls), so mapping here is safe.
+  if (isCallableAppCheckRefusal(err)) return APPCHECK_UPDATE_MESSAGE;
   switch (code) {
     case 'auth/requires-recent-login':
       return 'Please sign out and sign back in, then try again.';

@@ -17,6 +17,7 @@ import { signInWithEmail, signInWithGoogleCredential, signInWithAppleCredential 
 import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
 import Colors from '@/constants/Colors';
 import { track } from '@/services/usageEvents';
+import { APPCHECK_SIGNIN_MESSAGE, isAuthAppCheckError } from '@/utils/appCheckErrors';
 
 export default function LoginScreen() {
   const nav = useGuardedRouter();
@@ -246,6 +247,7 @@ export default function LoginScreen() {
 // ---------------------------------------------------------------------------
 
 function friendlyAuthError(code: string): string {
+  if (isAuthAppCheckError(code)) return APPCHECK_SIGNIN_MESSAGE;
   switch (code) {
     case 'auth/invalid-email':
       return 'That email address is not valid.';
