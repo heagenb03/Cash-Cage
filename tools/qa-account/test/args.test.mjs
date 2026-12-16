@@ -36,7 +36,7 @@ for (const cmd of ['nope', undefined]) {
   test(`unknown command ${cmd} gets the command list`, () => {
     assert.throws(
       () => checkArgs(cmd, []),
-      (e) => e instanceof UsageError && /usage: qa\.mjs <wipe\|seed\|status\|tier>/.test(e.message),
+      (e) => e instanceof UsageError && /usage: qa\.mjs <wipe\|seed\|status\|tier\|config>/.test(e.message),
     );
   });
 }

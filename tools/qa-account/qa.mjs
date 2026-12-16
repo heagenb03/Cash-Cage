@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // QA account admin tool. Run from the repo root in Git Bash:
 //   env -u GOOGLE_APPLICATION_CREDENTIALS node --no-warnings tools/qa-account/qa.mjs <command> --account <main|signup1|sandbox> [args]
+//   ... qa.mjs config <show|delete|X.Y.Z>   (/config/app minVersion; project-wide, no --account)
 // (--no-warnings hides node:sqlite's ExperimentalWarning and firebase-admin's deprecation warnings.)
 import { getAdmin } from './lib/admin.mjs';
 import { resolveQaUid, QA_ACCOUNTS } from './lib/lock.mjs';
@@ -10,6 +11,7 @@ import { seed } from './lib/seed.mjs';
 import { wipeDevice, preflightDevice } from './lib/deviceStorage.mjs';
 import { runWipe, wipeUserDocUpdate, withoutDeviceSteps } from './lib/wipe.mjs';
 import { sharedGamesQuery, deleteSharedGamesForOwner } from './lib/sharedGames.mjs';
+import { parseConfigArg, runConfig } from './lib/config.mjs';
 
 const toIso = (v) => (v && typeof v.toDate === 'function' ? v.toDate().toISOString() : v ?? null);
 
@@ -125,6 +127,11 @@ async function main(argv) {
   const email = QA_ACCOUNTS[account];
   const run = COMMANDS[cmd];
   const admin = getAdmin();
+  if (cmd === 'config') {
+    const result = await runConfig(admin.db, parseConfigArg(args[0]));
+    process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    return;
+  }
   const uid = await resolveQaUid(admin.auth, admin.projectId, account);
   const result = await run({ ...admin, uid, account, email, label: `${account} (${email})`, status, skipDevice }, args);
   process.stdout.write(JSON.stringify(result, null, 2) + '\n');

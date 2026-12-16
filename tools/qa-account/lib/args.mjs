@@ -1,7 +1,11 @@
 import { UsageError, QA_ACCOUNT_NAMES } from './lock.mjs';
+import { parseConfigArg } from './config.mjs';
 
 /** [min, max] argument count per command. Key order is the usage line's order. */
-export const COMMAND_ARITY = { wipe: [0, 0], seed: [1, 1], status: [0, 0], tier: [1, 2] };
+export const COMMAND_ARITY = { wipe: [0, 0], seed: [1, 1], status: [0, 0], tier: [1, 2], config: [1, 1] };
+
+/** Commands that act on project-wide docs, not on a QA account: they refuse --account. */
+const NO_ACCOUNT = new Set(['config']);
 
 const ACCOUNT_FLAG = `--account <${QA_ACCOUNT_NAMES.join('|')}>`;
 
@@ -10,6 +14,7 @@ const USAGE = {
   seed: `usage: qa.mjs seed <fixture> ${ACCOUNT_FLAG}`,
   status: `usage: qa.mjs status ${ACCOUNT_FLAG}`,
   tier: `usage: qa.mjs tier <state> [days] ${ACCOUNT_FLAG}`,
+  config: 'usage: qa.mjs config <show|delete|X.Y.Z> (no --account)',
 };
 
 /** Throw UsageError for an unknown command or a wrong argument count, before anything connects. */
@@ -43,7 +48,9 @@ export function parseArgv(argv) {
   const args = [];
   for (let i = 0; i < rest.length; i++) {
     const tok = rest[i];
-    if (tok === '--account') {
+    if (tok === '--account' && NO_ACCOUNT.has(cmd)) {
+      throw new UsageError(`${cmd} is project-wide and takes no --account; ${USAGE[cmd]}`);
+    } else if (tok === '--account') {
       if (account !== undefined) throw new UsageError(`--account given twice; ${USAGE[cmd]}`);
       if (i + 1 >= rest.length) throw new UsageError(`--account needs a value; ${USAGE[cmd]}`);
       account = rest[++i];
@@ -55,6 +62,11 @@ export function parseArgv(argv) {
     } else {
       args.push(tok);
     }
+  }
+  if (NO_ACCOUNT.has(cmd)) {
+    checkArgs(cmd, args);
+    parseConfigArg(args[0]);
+    return { cmd, account: undefined, args, skipDevice };
   }
   if (account === undefined) throw new UsageError(`missing --account; ${USAGE[cmd]}`);
   // An array lookup, so prototype keys (toString, __proto__) can never match.
