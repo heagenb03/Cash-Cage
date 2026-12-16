@@ -103,6 +103,10 @@ function bodyOf(fetchMock: jest.Mock, method: string): Json {
 }
 
 describe('createAppCheckTokenSource', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  });
   afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
@@ -166,6 +170,51 @@ describe('createAppCheckTokenSource', () => {
       class: 'rejection',
       failedAt: clock.t,
     });
+  });
+
+  it('challenge-stage 403 on the assertion path keeps both keys and does not re-attest', async () => {
+    const { source, storage, attest } = setup({
+      routes: { generateAppAttestChallenge: () => ({ status: 403 }) },
+    });
+    storage.map.set('appcheck:attestKeyId', 'key-1');
+    storage.map.set('appcheck:attestArtifact', ARTIFACT);
+    await expect(source()).rejects.toThrow();
+    expect(storage.removeItem).not.toHaveBeenCalled();
+    expect(storage.map.get('appcheck:attestKeyId')).toBe('key-1');
+    expect(storage.map.get('appcheck:attestArtifact')).toBe(ARTIFACT);
+    expect(attest.generateKeyAsync).not.toHaveBeenCalled();
+  });
+
+  it('a native rejection after the deadline keeps the keys and mints no key', async () => {
+    jest.useFakeTimers();
+    const { source, storage, attest, record } = setup();
+    storage.map.set('appcheck:attestKeyId', 'key-1');
+    storage.map.set('appcheck:attestArtifact', ARTIFACT);
+    let rejectLate: (e: unknown) => void = () => undefined;
+    attest.generateAssertionAsync.mockImplementation(
+      () => new Promise<string>((_, rej) => (rejectLate = rej)),
+    );
+    const settled = source().then(
+      () => 'ok',
+      () => 'rejected',
+    );
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(await settled).toBe('rejected');
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ stage: 'timeout' }));
+    rejectLate(Object.assign(new Error('bad'), { code: 'ERR_APP_ATTEST_INVALID_KEY' }));
+    await jest.advanceTimersByTimeAsync(0);
+    expect(storage.removeItem).not.toHaveBeenCalled();
+    expect(storage.map.get('appcheck:attestKeyId')).toBe('key-1');
+    expect(storage.map.get('appcheck:attestArtifact')).toBe(ARTIFACT);
+    expect(attest.generateKeyAsync).not.toHaveBeenCalled();
+  });
+
+  it('offline first launch fetches the challenge before minting a key', async () => {
+    const { source, attest } = setup({
+      routes: { generateAppAttestChallenge: () => ({ status: 503 }) },
+    });
+    await expect(source()).rejects.toThrow();
+    expect(attest.generateKeyAsync).not.toHaveBeenCalled();
   });
 
   it('offline keeps the key and records a network failure', async () => {
@@ -328,8 +377,8 @@ describe('createAppCheckTokenSource', () => {
   });
 
   it('never logs the raw token', async () => {
-    const log = jest.spyOn(console, 'log').mockImplementation(() => undefined);
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const log = console.log as jest.Mock;
+    const warn = console.warn as jest.Mock;
     const ok = setup();
     await ok.source();
     const bad = setup({ routes: { generateAppAttestChallenge: () => ({ status: 403 }) } });

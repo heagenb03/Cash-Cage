@@ -161,13 +161,16 @@ export function createAppCheckTokenSource(deps: TokenSourceDeps): () => Promise<
 
   /** First run on a device: new key, attest it, store the artifact Firebase returns. */
   async function attestNew(native: AppAttestNative, signal: AbortSignal): Promise<TokenResult> {
+    // Challenge first: an offline first launch must not mint an orphan key per attempt.
+    const ch = await challenge(signal);
+    // A run past its deadline must not create a key (zombie guard).
+    if (signal.aborted) throw new StageError('timeout', 'timeout', 'network');
     let keyId: string;
     try {
       keyId = await native.generateKeyAsync();
     } catch (e) {
       throw nativeError('attest', e);
     }
-    const ch = await challenge(signal);
     let statement: string;
     try {
       statement = await native.attestKeyAsync(keyId, ch);
@@ -222,6 +225,10 @@ export function createAppCheckTokenSource(deps: TokenSourceDeps): () => Promise<
       } catch (e) {
         // Transient (offline, 429/5xx, Apple outage): keep the key and let the SDK retry later.
         if (e instanceof StageError && e.failureClass === 'network') throw e;
+        // Only an assertion refusal (assert or exchange stage) drops the key; a challenge-stage
+        // error says nothing about the key. After the deadline, keep the key too.
+        const refused = e instanceof StageError && (e.stage === 'assert' || e.stage === 'exchange');
+        if (!refused || signal.aborted) throw e;
         console.warn(TAG, 'assertion rejected, re-attesting');
         await storage.removeItem(KEY_ID);
         await storage.removeItem(ARTIFACT);
