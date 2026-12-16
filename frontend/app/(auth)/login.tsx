@@ -64,7 +64,12 @@ export default function LoginScreen() {
     } catch (err) {
       if (!isOAuthCancel(err)) {
         console.error('Google sign-in error:', err);
-        Alert.alert('Sign-in failed', 'Google sign-in could not be completed. Please try again.');
+        Alert.alert(
+          'Sign-in failed',
+          isAuthAppCheckError((err as { code?: string })?.code ?? '')
+            ? APPCHECK_SIGNIN_MESSAGE
+            : 'Google sign-in could not be completed. Please try again.',
+        );
       }
       setGoogleLoading(false);
       signingIn.current = false;
@@ -87,7 +92,12 @@ export default function LoginScreen() {
     } catch (err) {
       if (!isOAuthCancel(err)) {
         console.error('Apple sign-in error:', err);
-        Alert.alert('Sign-in failed', 'Apple sign-in could not be completed. Please try again.');
+        Alert.alert(
+          'Sign-in failed',
+          isAuthAppCheckError((err as { code?: string })?.code ?? '')
+            ? APPCHECK_SIGNIN_MESSAGE
+            : 'Apple sign-in could not be completed. Please try again.',
+        );
       }
       setAppleLoading(false);
       signingIn.current = false;
