@@ -26,5 +26,17 @@ export function localWipeKeys(uid) {
     `cc.reminders:${uid}`,
     // Retired and unread, but older installs may still hold it.
     `cc.accountSectionsExpanded:${uid}`,
+    // Unsent-preference markers (userPrefsService UNSENT_PREF_KEY_BASES).
+    `cc.currency.unsent:${uid}`,
+    `cc.defaultCashUnit.unsent:${uid}`,
+    `cc.defaultSettlementMode.unsent:${uid}`,
+    `cc.defaultTolerance.unsent:${uid}`,
+    `cc.defaultBuyIn.unsent:${uid}`,
+    `@cashcage:games.corrupt:${uid}`,
+    // Unscoped games backup written by a signed-out read; purgeAccountLocalData removes it too.
+    '@cashcage:games.corrupt',
+    // Usage-event queue and last-open time; a stale queue would send old events after a wipe.
+    `cc.usageQueue:${uid}`,
+    `cc.usageLastOpen:${uid}`,
   ];
 }

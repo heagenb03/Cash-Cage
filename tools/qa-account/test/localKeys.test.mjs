@@ -8,9 +8,9 @@ import { localWipeKeys } from '../lib/localKeys.mjs';
 const FRONTEND = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'frontend');
 const readTs = (rel) => readFileSync(join(FRONTEND, rel), 'utf8');
 
-// Checked 2026-12-01 against frontend/services/accountKeys.ts (per-account bases) and
+// Checked 2026-12-16 against frontend/services/accountKeys.ts (per-account bases) and
 // storageService.ts (device-wide game keys). syncService has no keys of its own.
-test('localWipeKeys lists the 16 account and game keys for the uid', () => {
+test('localWipeKeys lists the 25 account and game keys for the uid', () => {
   assert.deepEqual(localWipeKeys('u1'), [
     '@cashcage:games',
     '@cashcage:activeGameId',
@@ -28,6 +28,15 @@ test('localWipeKeys lists the 16 account and game keys for the uid', () => {
     'cc.leftoverDismissed:u1',
     'cc.reminders:u1',
     'cc.accountSectionsExpanded:u1',
+    'cc.currency.unsent:u1',
+    'cc.defaultCashUnit.unsent:u1',
+    'cc.defaultSettlementMode.unsent:u1',
+    'cc.defaultTolerance.unsent:u1',
+    'cc.defaultBuyIn.unsent:u1',
+    '@cashcage:games.corrupt:u1',
+    '@cashcage:games.corrupt',
+    'cc.usageQueue:u1',
+    'cc.usageLastOpen:u1',
   ]);
 });
 
@@ -63,6 +72,28 @@ function accountKeyBases() {
       bases.push(...vals);
       continue;
     }
+    // `...NAME` where NAME = Object.values(OBJ).map((b) => b + SUFFIX), OBJ and SUFFIX in NAME's module.
+    const arraySpread = /^\.\.\.(\w+)$/.exec(raw);
+    if (arraySpread) {
+      const name = arraySpread[1];
+      const mod = imports.get(name);
+      assert.ok(mod, `no import for ${name}`);
+      const modSrc = readTs(mod);
+      const def = new RegExp(
+        String.raw`export const ${name}[^=]*=\s*Object\.values\((\w+)\)\.map\(\s*\(?(\w+)\)?\s*=>\s*(\w+)\s*\+\s*(\w+)\s*,?\s*\)`,
+      ).exec(modSrc);
+      assert.ok(def, `${name} is not an Object.values(X).map((b) => b + SUFFIX) array in ${mod}`);
+      const [, objName, param, lhs, suffixName] = def;
+      assert.equal(lhs, param, `${name}: map must append to its own parameter`);
+      const obj = new RegExp(String.raw`export const ${objName}\s*=\s*\{([\s\S]*?)\}`).exec(modSrc)?.[1];
+      assert.ok(obj, `could not find the ${objName} object literal in ${mod}`);
+      const vals = [...obj.matchAll(/:\s*'([^']*)'/g)].map((m) => m[1]);
+      assert.ok(vals.length > 0, `${objName} has no string values`);
+      const suffix = new RegExp(String.raw`export const ${suffixName}\s*=\s*'([^']*)'`).exec(modSrc)?.[1];
+      assert.ok(suffix !== undefined, `${suffixName} is not a string literal in ${mod}`);
+      bases.push(...vals.map((v) => v + suffix));
+      continue;
+    }
     const mod = imports.get(raw);
     assert.ok(mod, `cannot resolve ${raw} in accountKeys.ts`);
     const def = new RegExp(String.raw`export const ${raw}\s*=\s*'([^']*)'`).exec(readTs(mod));
@@ -72,18 +103,26 @@ function accountKeyBases() {
   return bases;
 }
 
-test('the resolver reads the 12 known ACCOUNT_KEY_BASES', () => {
+test('the resolver reads the 20 known ACCOUNT_KEY_BASES', () => {
   assert.deepEqual([...accountKeyBases()].sort(), [
+    '@cashcage:games.corrupt',
     '@cashcage:lastOfferedShare',
     'cc.accountSectionsExpanded',
     'cc.currency',
+    'cc.currency.unsent',
     'cc.defaultBuyIn',
+    'cc.defaultBuyIn.unsent',
     'cc.defaultCashUnit',
+    'cc.defaultCashUnit.unsent',
     'cc.defaultSettlementMode',
+    'cc.defaultSettlementMode.unsent',
     'cc.defaultTolerance',
+    'cc.defaultTolerance.unsent',
     'cc.leftoverDismissed',
     'cc.reminders',
     'cc.tierCache',
+    'cc.usageLastOpen',
+    'cc.usageQueue',
     'saved_player_names',
     'saved_player_tombstones',
   ]);
