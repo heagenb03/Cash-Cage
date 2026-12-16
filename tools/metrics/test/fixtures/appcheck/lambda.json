@@ -1,0 +1,2 @@
+{"results":[[{"field":"day","value":"2026-12-12 00:00:00.000"},{"field":"appcheck","value":"VALID"},{"field":"platform","value":"ios"},{"field":"n","value":"4"}],
+[{"field":"day","value":"2026-12-13 00:00:00.000"},{"field":"appcheck","value":"MISSING"},{"field":"platform","value":"ios"},{"field":"n","value":"1"}]]}

@@ -1,0 +1,5 @@
+{"timeSeries":[
+{"metric":{"labels":{"verdict":"VALID"}},"resource":{"labels":{"service_id":"firestore.googleapis.com"}},"points":[{"interval":{"endTime":"2026-12-12T00:00:00Z"},"value":{"int64Value":"40"}}]},
+{"metric":{"labels":{"verdict":"MISSING_OUTDATED_CLIENT"}},"resource":{"labels":{"service_id":"firestore.googleapis.com"}},"points":[{"interval":{"endTime":"2026-12-13T00:00:00Z"},"value":{"int64Value":"2"}}]},
+{"metric":{"labels":{"verdict":"VALID"}},"resource":{"labels":{"service_id":"identitytoolkit.googleapis.com"}},"points":[{"interval":{"endTime":"2026-12-12T00:00:00Z"},"value":{"int64Value":"9"}}]}
+]}
