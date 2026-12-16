@@ -14,6 +14,7 @@ import LaunchReadyReporter from '@/components/LaunchReadyReporter';
 import LaunchStage from '@/components/LaunchStage';
 import { navLockScreenListeners } from '@/utils/navLock';
 import ReminderSync from '@/components/ReminderSync';
+import UpdateRequiredScreen from '@/components/UpdateRequiredScreen';
 import Colors from '@/constants/Colors';
 import { GameProvider } from '@/contexts/GameContext';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
@@ -21,6 +22,7 @@ import { CurrencyProvider } from '@/contexts/CurrencyContext';
 import { GameDefaultsProvider } from '@/contexts/GameDefaultsContext';
 import { NetworkProvider } from '@/contexts/NetworkContext';
 import { needsVerification } from '@/utils/emailVerification';
+import { useUpdateRequired } from '@/hooks/useUpdateRequired';
 import { useUsageLifecycle } from '@/hooks/useUsageLifecycle';
 import { useLaunchActive } from '@/services/launchStage';
 import { consumePendingShare, hydratePendingShare } from '@/services/pendingShare';
@@ -75,6 +77,7 @@ const CustomDarkTheme = {
 
 export default function RootLayout() {
   const launchActive = useLaunchActive();
+  const blocked = useUpdateRequired();
   const [loaded, error] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
     ...FontAwesome.font,
@@ -90,8 +93,8 @@ export default function RootLayout() {
     <GestureHandlerRootView style={styles.root}>
       <View
         style={styles.root}
-        accessibilityElementsHidden={launchActive}
-        importantForAccessibility={launchActive ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={launchActive || blocked}
+        importantForAccessibility={launchActive || blocked ? 'no-hide-descendants' : 'auto'}
       >
         <ThemeProvider value={CustomDarkTheme}>
           <NetworkProvider>
@@ -101,6 +104,7 @@ export default function RootLayout() {
           </NetworkProvider>
         </ThemeProvider>
       </View>
+      {blocked && <UpdateRequiredScreen />}
       {launchActive && <LaunchStage />}
     </GestureHandlerRootView>
   );

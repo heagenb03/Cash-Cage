@@ -245,5 +245,12 @@ service cloud.firestore {
       // if the first attempt died with the process.
       allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
     }
+
+    // Public minimum-version doc read by the update gate before sign-in.
+    // Written only from the console / Admin SDK; clients may get it, never list or write.
+    match /config/app {
+      allow get: if true;
+      allow list, create, update, delete: if false;
+    }
   }
 }
