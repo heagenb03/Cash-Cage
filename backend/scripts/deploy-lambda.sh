@@ -11,7 +11,15 @@ if [ -z "$ALARM_EMAIL" ]; then
   exit 1
 fi
 
-APPCHECK_MODE=${APPCHECK_MODE:-monitor}
+# Required, never defaulted: a default would silently revert an enforced Lambda on a routine redeploy.
+if [ -z "$APPCHECK_MODE" ]; then
+  echo "APPCHECK_MODE is not set; export APPCHECK_MODE=monitor or APPCHECK_MODE=enforce and re-run."
+  exit 1
+fi
+if [ "$APPCHECK_MODE" != "monitor" ] && [ "$APPCHECK_MODE" != "enforce" ]; then
+  echo "APPCHECK_MODE must be monitor or enforce (got: $APPCHECK_MODE)."
+  exit 1
+fi
 echo "App Check mode: $APPCHECK_MODE"
 
 # Change to backend directory if not already there

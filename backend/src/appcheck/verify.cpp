@@ -2,6 +2,7 @@
 
 #include <openssl/bn.h>
 #include <openssl/core_names.h>
+#include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/param_build.h>
 
@@ -159,7 +160,9 @@ Result verifyToken(const std::string& token, const std::vector<Jwk>& keys, int64
     }
     if (!key) return invalid("unknown_kid");
 
-    if (!verifyRs256(*key, token.substr(0, d2), signature)) return invalid("bad_signature");
+    const bool signatureOk = verifyRs256(*key, token.substr(0, d2), signature);
+    ERR_clear_error();  // a failed verify leaves entries on this thread's OpenSSL error queue
+    if (!signatureOk) return invalid("bad_signature");
 
     if (!payload.contains("iss") || !payload["iss"].is_string() || payload["iss"].get<std::string>() != kIssuer) {
         return invalid("bad_iss");

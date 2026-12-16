@@ -47,30 +47,35 @@ bool JwksCache::refresh(int64_t nowSeconds) {
     attempted_ = true;
     lastAttemptAt_ = nowSeconds;
     std::string body;
+    lastFetchOk_ = false;
     if (!fetch_(body)) return false;
     auto keys = parseJwks(body);
     if (keys.empty()) return false;
     keys_ = std::move(keys);
     fetchedAt_ = nowSeconds;
+    lastFetchOk_ = true;
     return true;
 }
 
 Result JwksCache::verify(const std::string& token, int64_t nowSeconds) {
     if (token.empty()) return {Verdict::Missing, "missing", ""};
 
+    // Every fetch attempt, stale-refresh or unknown-kid, is throttled to one per minute per
+    // container, so an unreachable JWKS costs at most one 2 s wait a minute.
+    auto mayFetch = [&]() { return !attempted_ || nowSeconds - lastAttemptAt_ >= kMinRefetchSeconds; };
+
     bool fetched = false;
-    if (!keys_.empty() && nowSeconds - fetchedAt_ > kMaxAgeSeconds) {
+    if (!keys_.empty() && nowSeconds - fetchedAt_ > kMaxAgeSeconds && mayFetch()) {
         fetched = true;
         refresh(nowSeconds);  // on failure the stale keys stay in use
     }
 
     Result result = verifyToken(token, keys_, nowSeconds);
     if (result.reason == "unknown_kid") {
-        // An unknown kid refetches at most once per minute per container.
-        if (!fetched && (!attempted_ || nowSeconds - lastAttemptAt_ >= kMinRefetchSeconds)) {
-            fetched = refresh(nowSeconds);
-        }
-        if (keys_.empty()) return {Verdict::Invalid, "jwks_unavailable", ""};
+        if (!fetched && mayFetch()) fetched = refresh(nowSeconds);
+        // The key set could not be read (nothing cached, or the latest attempt failed): never
+        // report a kid as unknown on that basis, enforce would refuse a good token.
+        if (keys_.empty() || !lastFetchOk_) return {Verdict::Invalid, "jwks_unavailable", ""};
         if (fetched) result = verifyToken(token, keys_, nowSeconds);
     }
     return result;

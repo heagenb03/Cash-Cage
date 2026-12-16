@@ -1,4 +1,5 @@
 // Plain-main checks for the App Check verifier. Build: cmake -DBUILD_APPCHECK_TESTS=ON, target appcheck_tests.
+#include <openssl/err.h>
 #include <openssl/bn.h>
 #include <openssl/core_names.h>
 #include <openssl/evp.h>
@@ -133,6 +134,7 @@ int main() {
     std::string tampered = makeToken(key, goodHeader(), goodPayload());
     tampered[tampered.size() - 3] = tampered[tampered.size() - 3] == 'A' ? 'B' : 'A';
     checkResult(verifyToken(tampered, keys, kNow), Verdict::Invalid, "bad_signature", "flipped signature");
+    check(ERR_peek_error() == 0, "failed verify leaves the OpenSSL error queue clean");
 
     auto badIss = goodPayload();
     badIss["iss"] = "https://example.com/174064701058";
@@ -198,6 +200,31 @@ int main() {
         checkResult(down.verify(validTok, kNow), Verdict::Invalid, "jwks_unavailable", "fetch down");
         checkResult(down.verify(validTok, kNow + 5), Verdict::Invalid, "jwks_unavailable", "fetch down throttled");
         check(failFetches == 1, "failed fetch also throttled");
+
+        // Stale keys + new kid + failing fetch: jwks_unavailable (never unknown_kid), and the
+        // staleness refetch shares the 60 s throttle.
+        int staleFetches = 0;
+        bool staleOk = true;
+        JwksCache stale([&](std::string& body) {
+            ++staleFetches;
+            if (!staleOk) return false;
+            body = jwks.dump();
+            return true;
+        });
+        checkResult(stale.verify(validTok, kNow), Verdict::Valid, "ok", "stale cache primed");
+        check(staleFetches == 1, "stale cache primed with one fetch");
+        staleOk = false;
+        const int64_t later = kNow + 7 * 3600;
+        checkResult(stale.verify(badKid, later), Verdict::Invalid, "jwks_unavailable",
+                    "stale keys + new kid + failed refetch");
+        check(staleFetches == 2, "stale refetch attempted once");
+        checkResult(stale.verify(badKid, later + 5), Verdict::Invalid, "jwks_unavailable",
+                    "still unavailable while throttled");
+        check(staleFetches == 2, "stale refetch throttled after a failure");
+        staleOk = true;
+        checkResult(stale.verify(badKid, later + 61), Verdict::Invalid, "unknown_kid",
+                    "unknown kid after a successful refetch stays unknown_kid");
+        check(staleFetches == 3, "refetch after the window");
     }
 
     if (failures == 0) std::cout << "appcheck tests: all passed" << std::endl;

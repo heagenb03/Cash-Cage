@@ -28,6 +28,7 @@ private:
     int64_t fetchedAt_ = 0;
     int64_t lastAttemptAt_ = 0;
     bool attempted_ = false;
+    bool lastFetchOk_ = false;
 };
 
 }  // namespace cashcage::appcheck
