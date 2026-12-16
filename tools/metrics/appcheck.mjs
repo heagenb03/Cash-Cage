@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { isExcluded, loadExclusions, ExclusionsMissingError } from './lib/exclusions.mjs';
+import { loadExclusions, ExclusionsMissingError } from './lib/exclusions.mjs';
 import { SERVICES, aggregate, decideReadiness, windowDates } from './lib/appCheckReadiness.mjs';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ANDROID_APP_ID = '1:174064701058:android:90dba995388ff1ab112e9b';
 const MONITORING_SERVICES = { 'firestore.googleapis.com': 'firestore', 'identitytoolkit.googleapis.com': 'auth' };
 
 export function parseArgs(argv) {
@@ -58,11 +59,14 @@ export function parseMonitoring(raw) {
     const labels = { ...ts.resource?.labels, ...ts.metric?.labels };
     const service = MONITORING_SERVICES[labels.service_id ?? labels.service ?? labels.service_name];
     if (!service) continue;
+    if (labels.app_id === ANDROID_APP_ID) continue; // Android is the only exclusion
+    // Spec section 7 names the label `security`; `verdict` until the first real pull says which.
+    const verdict = labels.security ?? labels.verdict;
     for (const p of ts.points ?? []) {
       const end = Date.parse(p.interval?.endTime);
       const date = day(p.interval?.startTime) ?? (Number.isFinite(end) ? day(end - 86_400_000) : null);
       const count = Number(p.value?.int64Value ?? p.value?.doubleValue ?? 0);
-      if (date) rows.push({ service, date, verdict: labels.verdict, count });
+      if (date) rows.push({ service, date, verdict, count });
     }
   }
   return rows;
@@ -89,15 +93,17 @@ export function parseLambda(raw) {
 }
 
 /**
- * Event batches [{email, dev, profile, platform, createdAtMs, events:[{n,t,p}]}] -> [{date, class}].
- * Only production iOS batches that survive the exclusion list; date is p.failedAt, else the batch time.
+ * Flat batches from `firestore.mjs --events-out` ([{dev, profile, platform, createdAtMs, events:[{n,t,p}]}],
+ * exclusions already applied per user) -> [{date, class}]. Only production iOS batches count; date is p.failedAt,
+ * else the event time, else the batch time. A batch with no profile or platform is an incomplete pull: null
+ * (no data), never a skip.
  */
-export function parseFailures(raw, ex) {
+export function parseFailures(raw) {
   if (!raw) return null;
+  if (raw.some((b) => b.profile === undefined || b.platform === undefined)) return null;
   const out = [];
   for (const b of raw) {
     if (b.dev !== false || b.profile !== 'production' || b.platform !== 'ios') continue;
-    if (isExcluded({ email: b.email }, ex)) continue;
     for (const e of b.events ?? []) {
       if (e.n !== 'appcheck_token_failed') continue;
       out.push({ date: day(e.p?.failedAt ?? e.t ?? b.createdAtMs), class: e.p?.class });
@@ -106,14 +112,14 @@ export function parseFailures(raw, ex) {
   return out;
 }
 
-export function buildMetrics(args, ex) {
+export function buildMetrics(args) {
   const dates = windowDates(args.today);
   const rows = aggregate({
     dates,
     lambda: parseLambda(readJson(args.lambda, '--lambda')),
     callables: parseCallables(readJson(args.callables, '--callables')),
     monitoring: parseMonitoring(readJson(args.monitoring, '--monitoring')),
-    failures: parseFailures(readJson(args.events, '--events'), ex),
+    failures: parseFailures(readJson(args.events, '--events')),
   });
   const win = { from: dates[0], to: dates[dates.length - 1] };
   const metric = (id, value, extra = {}) => ({ id, value, window: win, def: 1, source: 'appcheck', ...extra });
@@ -144,7 +150,7 @@ async function main() {
     process.exit(2);
   }
   try {
-    console.log(JSON.stringify(buildMetrics(args, loadExclusions()), null, 2));
+    console.log(JSON.stringify(buildMetrics(args), null, 2));
   } catch (err) {
     if (err instanceof ExclusionsMissingError) {
       console.error(err.message);

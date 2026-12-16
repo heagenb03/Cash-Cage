@@ -51,9 +51,10 @@ export function decideReadiness(input, opts = {}) {
 }
 
 /**
- * Normalised rows in, per-service day rows out. Only platform ios counts toward unverified/verified; a missing or
- * unknown platform is counted in platformUnknown (reported, never blocking); android is dropped. Monitoring rows
- * are already iOS-only by the pull. A null source means its pull failed.
+ * Normalised rows in, per-service day rows out. Android is the only exclusion: every other row counts toward
+ * unverified/verified, including a missing or unknown platform (old builds send no X-App-Platform). Those rows are
+ * also counted in platformUnknown, informational only. A verdict that is not VALID or a known unverified value is
+ * unverified (fail safe). Monitoring rows are already Android-free by the pull. A null source means its pull failed.
  * lambda: {date, verdict, platform, n}; callables: {date, fn, app, platform};
  * monitoring: {service, date, verdict, count}; failures: {date|null, class} (production iOS, post-exclusion).
  * A failure with an unknown class counts as a rejection, one with no date lands on the latest window day.
@@ -68,27 +69,24 @@ export function aggregate({ dates, lambda, callables, monitoring, failures }) {
   const out = {};
   out.lambda = blank(lambda === null);
   for (const r of lambda ?? []) {
+    if (r.platform === 'android') continue;
     const n = r.n ?? 1;
     if (!known(r.platform)) bump(out.lambda, r.date, 'platformUnknown', n);
-    else if (r.platform !== 'ios') continue;
-    else if (r.verdict === 'MISSING' || r.verdict === 'INVALID') bump(out.lambda, r.date, 'unverified', n);
-    else if (r.verdict === 'VALID') bump(out.lambda, r.date, 'verified', n);
+    bump(out.lambda, r.date, r.verdict === 'VALID' ? 'verified' : 'unverified', n);
   }
   out.submitReport = blank(callables === null);
   out.deleteUserData = blank(callables === null);
   for (const r of callables ?? []) {
-    if (!out[r.fn]) continue;
+    if (!out[r.fn] || r.platform === 'android') continue;
     if (!known(r.platform)) bump(out[r.fn], r.date, 'platformUnknown', 1);
-    else if (r.platform !== 'ios') continue;
-    else if (r.app === 'NOT_VALID') bump(out[r.fn], r.date, 'unverified', 1);
-    else if (r.app === 'VALID') bump(out[r.fn], r.date, 'verified', 1);
+    bump(out[r.fn], r.date, r.app === 'VALID' ? 'verified' : 'unverified', 1);
   }
   for (const svc of ['firestore', 'auth']) {
     const mine = (monitoring ?? []).filter((r) => r.service === svc);
     out[svc] = blank(monitoring === null || mine.length === 0);
     for (const r of mine) {
-      if (UNVERIFIED_MONITORING.has(r.verdict)) bump(out[svc], r.date, 'unverified', r.count ?? 0);
-      else if (r.verdict === 'VALID') bump(out[svc], r.date, 'verified', r.count ?? 0);
+      // Anything but VALID, including an undefined or unrecognised verdict, is unverified.
+      bump(out[svc], r.date, r.verdict === 'VALID' ? 'verified' : 'unverified', r.count ?? 0);
     }
   }
   out.attest = dates.map((date) => (failures === null ? { date, failed: true } : { date, rejections: 0, network: 0 }));

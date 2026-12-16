@@ -144,18 +144,71 @@ test('unknown failure class counts as rejection; undated one lands on latest day
   assert.equal(rows.attest[1].rejections, 1);
 });
 
-test('unknown platform is counted beside, never in unverified; verified counted', () => {
+test('unknown platform counts toward unverified AND platform_unknown; android is the only exclusion', () => {
   const rows = aggregate({
     dates: ['2026-12-14'],
-    lambda: [{ date: '2026-12-14', verdict: 'MISSING', platform: undefined, n: 3 }, { date: '2026-12-14', verdict: 'VALID', platform: 'ios', n: 5 }],
-    callables: [{ date: '2026-12-14', fn: 'submitReport', app: 'NOT_VALID', platform: 'web' }],
+    lambda: [
+      { date: '2026-12-14', verdict: 'MISSING', platform: undefined, n: 3 },
+      { date: '2026-12-14', verdict: 'VALID', platform: 'ios', n: 5 },
+      { date: '2026-12-14', verdict: 'MISSING', platform: 'android', n: 9 },
+    ],
+    callables: [
+      { date: '2026-12-14', fn: 'submitReport', app: 'NOT_VALID', platform: 'web' },
+      { date: '2026-12-14', fn: 'deleteUserData', app: 'NOT_VALID', platform: undefined },
+      { date: '2026-12-14', fn: 'deleteUserData', app: 'NOT_VALID', platform: 'android' },
+    ],
     monitoring: [], failures: [],
   });
-  assert.equal(rows.lambda[0].unverified, 0);
+  assert.equal(rows.lambda[0].unverified, 3);
   assert.equal(rows.lambda[0].platformUnknown, 3);
   assert.equal(rows.lambda[0].verified, 5);
   assert.equal(rows.submitReport[0].platformUnknown, 1);
-  assert.equal(rows.submitReport[0].unverified, 0);
+  assert.equal(rows.submitReport[0].unverified, 1);
+  assert.equal(rows.deleteUserData[0].unverified, 1);
+  assert.equal(rows.deleteUserData[0].platformUnknown, 1);
+  const r = decideReadiness({ service: 'lambda', liveSince: '2026-11-01', today: '2026-12-15', days: rows.lambda.map((d) => ({ ...d, rejections: 0, network: 0 })) });
+  assert.equal(r.ready, false);
+});
+
+test('unrecognised or undefined verdicts are unverified (fail safe)', async () => {
+  const { parseMonitoring } = await import('../appcheck.mjs');
+  const rows = aggregate({
+    dates: ['2026-12-14'],
+    lambda: [{ date: '2026-12-14', verdict: 'WEIRD', platform: 'ios', n: 2 }, { date: '2026-12-14', verdict: undefined, platform: 'ios', n: 1 }],
+    callables: [{ date: '2026-12-14', fn: 'submitReport', app: undefined, platform: 'ios' }],
+    monitoring: [
+      { service: 'firestore', date: '2026-12-14', verdict: undefined, count: 4 },
+      { service: 'firestore', date: '2026-12-14', verdict: 'SOMETHING_NEW', count: 1 },
+      { service: 'firestore', date: '2026-12-14', verdict: 'VALID', count: 7 },
+      { service: 'auth', date: '2026-12-14', verdict: 'VALID', count: 1 },
+    ],
+    failures: [],
+  });
+  assert.equal(rows.lambda[0].unverified, 3);
+  assert.equal(rows.submitReport[0].unverified, 1);
+  assert.equal(rows.firestore[0].unverified, 5);
+  assert.equal(rows.firestore[0].verified, 7);
+  const ts = (labels) => ({ metric: { labels }, resource: { labels: { service_id: 'firestore.googleapis.com' } }, points: [{ interval: { startTime: '2026-12-12T00:00:00Z' }, value: { int64Value: '2' } }] });
+  const parsed = parseMonitoring({ timeSeries: [ts({ security: 'INVALID' }), ts({ verdict: 'VALID' }), ts({}), ts({ security: 'INVALID', app_id: '1:174064701058:android:90dba995388ff1ab112e9b' })] });
+  assert.deepEqual(parsed.map((r) => r.verdict), ['INVALID', 'VALID', undefined]);
+});
+
+test('toBatch output feeds parseFailures; incomplete batches are no data, not a skip', async () => {
+  const { toBatch } = await import('../firestore.mjs');
+  const { parseFailures } = await import('../appcheck.mjs');
+  const doc = (x) => ({ data: () => x });
+  const ev = [{ n: 'appcheck_token_failed', t: 1797000000000, p: { class: 'rejection', failedAt: '2026-12-12T09:00:00Z' } }];
+  const base = { createdAt: { toMillis: () => 1797000000000 }, appVersion: '2.1.1', events: ev };
+  const batches = [
+    toBatch(doc({ ...base, profile: 'production', platform: 'ios', dev: false })),
+    toBatch(doc({ ...base, profile: 'development', platform: 'ios', dev: true })),
+    toBatch(doc({ ...base, profile: 'production', platform: 'android', dev: false })),
+  ];
+  assert.deepEqual(parseFailures(batches), [{ date: '2026-12-12', class: 'rejection' }]);
+  // A batch carrying neither field (the old toBatch shape) must not read as zero failures.
+  assert.equal(parseFailures([toBatch(doc({ ...base, dev: false }))]), null);
+  assert.equal(parseFailures([{ dev: false, platform: 'ios', events: ev }]), null);
+  assert.equal(parseFailures([{ dev: false, profile: 'production', events: ev }]), null);
 });
 
 test('metrics expose platform_unknown_7d, verified_7d and --max-unverified', async () => {
@@ -167,4 +220,10 @@ test('metrics expose platform_unknown_7d, verified_7d and --max-unverified', asy
   assert.equal(byId['appcheck.lambda.verified_7d'].value, 4);
   assert.equal(byId['appcheck.lambda.platform_unknown_7d'].value, 0);
   assert.equal(byId['appcheck.firestore.verified_7d'].value, 40);
+});
+
+test('firestore.mjs --events-out takes a path', async () => {
+  const { parseArgs } = await import('../firestore.mjs');
+  assert.equal(parseArgs(['--to', '2026-12-13', '--events-out', 'e.json']).eventsOut, 'e.json');
+  assert.throws(() => parseArgs(['--to', '2026-12-13', '--events-out']));
 });

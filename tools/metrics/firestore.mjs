@@ -43,7 +43,10 @@ export function parseArgs(argv) {
     if (a === '--to') out.to = date(a, argv[++i]);
     else if (a === '--from') out.from = date(a, argv[++i]);
     else if (a === '--new-since') out.newSince = date(a, argv[++i]);
-    else if (a === '--candidates') out.candidates = true;
+    else if (a === '--events-out') {
+      out.eventsOut = argv[++i];
+      if (!out.eventsOut) throw new Error('--events-out needs a file path');
+    } else if (a === '--candidates') out.candidates = true;
     else if (a === '--force') out.force = true;
     else throw new Error(`Unknown argument: ${a}`);
   }
@@ -75,11 +78,13 @@ export function usageWindow(args) {
   return { from: fromMs, to: toMs };
 }
 
-const toBatch = (d) => {
+export const toBatch = (d) => {
   const x = d.data();
   return {
     createdAtMs: x.createdAt?.toMillis?.() ?? null,
     appVersion: x.appVersion,
+    profile: x.profile,
+    platform: x.platform,
     dev: x.dev === true,
     events: Array.isArray(x.events) ? x.events : [],
   };
@@ -120,6 +125,10 @@ async function runMetrics(args) {
       { ...win, quietDays: USAGE_QUIET_DAYS },
     ),
   ];
+  if (args.eventsOut) {
+    // Flat batches for appcheck.mjs --events; excluded users are already dropped above.
+    writeFileSync(args.eventsOut, JSON.stringify(Object.values(batchesByUid).flat()));
+  }
   console.log(JSON.stringify(formatOutput(metrics, all.length - users.length, ex.version), null, 2));
 }
 
