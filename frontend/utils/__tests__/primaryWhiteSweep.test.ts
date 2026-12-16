@@ -22,6 +22,8 @@ const ALLOWED: Record<string, string[]> = {
   'components/ModalButton.tsx': ["color: '#FFFFFF',"],
   // Get Pro label on the purple fill, and the Save pill label on its purple fill.
   'components/paywall/PaywallContent.tsx': ["color: '#FFFFFF',", "color: '#FFFFFF',"],
+  // buttonLabel: Update in the App Store label on the #B072BB purple fill.
+  'components/UpdateRequiredScreen.tsx': ["color: '#FFFFFF',"],
   // chipTextSelected: label on the selected chip's #49264F purple fill.
   'components/summary/PlayerFilterChips.tsx': ["color: '#FFFFFF',"],
   // Selected Bug/Feature segment label and the check mark on #49264F fills, Send/Done label on the
