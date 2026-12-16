@@ -14,6 +14,8 @@ import {
 } from './report';
 import type { MailMessage, ReportDevice, ReportType } from './report';
 import { gmailSender } from './mailer';
+import { appCheckGate } from './appCheckGate';
+import { defineBoolean } from 'firebase-functions/params';
 
 export type SendMail = (msg: MailMessage) => Promise<void>;
 
@@ -118,12 +120,18 @@ export async function handleSubmitReport(
   return { reportId: reserved.reportId };
 }
 
+const enforceSubmitReport = defineBoolean('APPCHECK_ENFORCE_SUBMIT_REPORT', { default: false });
+
 // The secret MUST be declared here or firebase-functions v2 never mounts it
 // into process.env (bug-355).
-export const submitReport = onCall({ secrets: ['REPORT_SMTP_PASSWORD'] }, (req) =>
-  handleSubmitReport(
+export const submitReport = onCall({ secrets: ['REPORT_SMTP_PASSWORD'] }, (req) => {
+  // Unauthenticated calls are refused by handleSubmitReport; the gate runs only for signed-in calls.
+  if (req.auth) {
+    appCheckGate({ fn: 'submitReport', app: req.app, data: req.data, enforce: enforceSubmitReport.value(), log: logger.info });
+  }
+  return handleSubmitReport(
     { db: admin.firestore(), sendMail: gmailSender(), now: () => new Date() },
     req.auth ? { uid: req.auth.uid, email: req.auth.token.email ?? null } : undefined,
     req.data
-  )
-);
+  );
+});

@@ -9,6 +9,7 @@
     "test:notfound": "npm --prefix ../functions run build && firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand entitlementNotFound\"",
     "test:reports": "npm --prefix ../functions run build && firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand submitReport reports.rules\"",
     "test:entitlement": "npm --prefix ../functions run build && node --test entitlement.test.js",
+    "test:appcheck": "npm --prefix ../functions run build && node --test appCheckGate.test.js",
     "test:report": "npm --prefix ../functions run build && node --test report.test.js"
   },
   "devDependencies": {
@@ -21,6 +22,7 @@
     "testPathIgnorePatterns": [
       "/node_modules/",
       "entitlement.test.js",
+      "appCheckGate.test.js",
       "/report\\.test\\.js$"
     ]
   }

@@ -24,6 +24,8 @@ import {
 // @ts-ignore
 import { getReactNativePersistence } from 'firebase/auth';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 import {
   initializeFirestore,
   memoryLocalCache,
@@ -630,7 +632,7 @@ export function deserializeFirestoreGame(data: Record<string, any>): Game {
  */
 export async function callDeleteUserData(): Promise<void> {
   const deleteUserData = httpsCallable(firebaseFunctions, 'deleteUserData');
-  await deleteUserData({});
+  await deleteUserData({ appVersion: Constants.expoConfig?.version ?? 'unknown', platform: Platform.OS });
 }
 
 /** Call the submitReport Cloud Function (in-app bug / feature report). */

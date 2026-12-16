@@ -1,6 +1,8 @@
 import { onCall, onRequest, HttpsError } from 'firebase-functions/v2/https';
 import { logger } from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { defineBoolean } from 'firebase-functions/params';
+import { appCheckGate } from './appCheckGate';
 import { deleteSharedGamesForOwner } from './sharedGamesCleanup';
 import {
   isFirestoreNotFound,
@@ -12,6 +14,8 @@ import {
 import type { Tier, TierWriteOutcome } from './entitlement';
 
 admin.initializeApp();
+
+const enforceDeleteUserData = defineBoolean('APPCHECK_ENFORCE_DELETE_USER_DATA', { default: false });
 
 // ---------------------------------------------------------------------------
 // deleteUserData — called by the client when a user deletes their account.
@@ -28,6 +32,8 @@ export const deleteUserData = onCall({ secrets: ['REVENUECAT_SECRET_API_KEY'] },
   if (!request.auth) {
     throw new HttpsError('unauthenticated', 'Must be signed in.');
   }
+
+  appCheckGate({ fn: 'deleteUserData', app: request.app, data: request.data, enforce: enforceDeleteUserData.value(), log: logger.info });
 
   const uid = request.auth.uid;
 
