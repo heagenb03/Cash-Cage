@@ -1,0 +1,52 @@
+/**
+ * Orchestration test for deleteAccount (no emulator). Runs against the compiled
+ * functions/lib/accountDeletion.js.
+ */
+const test = require('node:test');
+const assert = require('node:assert');
+const { deleteAccount } = require('../functions/lib/accountDeletion');
+
+const STEP_NAMES = ['writeMarker', 'cancelRevenueCat', 'deleteShares', 'deleteUserTree', 'deleteAuthUser'];
+
+function makeSteps(failAt, removeFails = false) {
+  const calls = [];
+  const logged = [];
+  const failure = new Error(`boom-${failAt}`);
+  const steps = {
+    removeMarker: async () => {
+      calls.push('removeMarker');
+      if (removeFails) throw new Error('remove-boom');
+    },
+    logError: (msg, err) => logged.push([msg, err]),
+  };
+  for (const name of STEP_NAMES) {
+    steps[name] = async () => {
+      calls.push(name);
+      if (name === failAt) throw failure;
+    };
+  }
+  return { steps, calls, logged, failure };
+}
+
+test('success runs the five steps in order and keeps the marker', async () => {
+  const { steps, calls } = makeSteps(null);
+  await deleteAccount(steps);
+  assert.deepStrictEqual(calls, STEP_NAMES);
+});
+
+for (const failAt of STEP_NAMES) {
+  test(`${failAt} throwing removes the marker, stops, and rethrows the original`, async () => {
+    const { steps, calls, logged, failure } = makeSteps(failAt);
+    await assert.rejects(deleteAccount(steps), err => err === failure);
+    const idx = STEP_NAMES.indexOf(failAt);
+    assert.deepStrictEqual(calls, [...STEP_NAMES.slice(0, idx + 1), 'removeMarker']);
+    assert.strictEqual(logged.length, 0);
+  });
+}
+
+test('removeMarker also throwing: original rethrown, logError once', async () => {
+  const { steps, calls, logged, failure } = makeSteps('deleteUserTree', true);
+  await assert.rejects(deleteAccount(steps), err => err === failure);
+  assert.strictEqual(calls.filter(c => c === 'removeMarker').length, 1);
+  assert.strictEqual(logged.length, 1);
+});

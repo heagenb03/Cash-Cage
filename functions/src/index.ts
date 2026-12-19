@@ -3,6 +3,7 @@ import { logger } from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { defineBoolean } from 'firebase-functions/params';
 import { appCheckGate } from './appCheckGate';
+import { deleteAccount, removeDeletionMarker, writeDeletionMarker } from './accountDeletion';
 import { deleteSharedGamesForOwner } from './sharedGamesCleanup';
 import {
   isFirestoreNotFound,
@@ -19,7 +20,10 @@ const enforceDeleteUserData = defineBoolean('APPCHECK_ENFORCE_DELETE_USER_DATA',
 
 // ---------------------------------------------------------------------------
 // deleteUserData — called by the client when a user deletes their account.
-// Performs (in order):
+// Performs (in order, via deleteAccount in accountDeletion.ts):
+//   0. Write the /deletedUsers/{uid} marker; firestore.rules then refuses
+//      client creates/updates for this uid. Removed again if any later step
+//      fails, so a failed deletion leaves the account usable.
 //   1. Cancel the RevenueCat subscription (delete subscriber record)
 //   2. Delete the user's /sharedGames documents (top-level; the recursiveDelete
 //      below does not reach them)
@@ -36,32 +40,37 @@ export const deleteUserData = onCall({ secrets: ['REVENUECAT_SECRET_API_KEY'] },
   appCheckGate({ fn: 'deleteUserData', app: request.app, data: request.data, enforce: enforceDeleteUserData.value(), log: logger.info });
 
   const uid = request.auth.uid;
+  const db = admin.firestore();
 
   try {
-    // 1. Cancel RevenueCat subscription — delete the subscriber record so the
-    //    user is not billed after account deletion (GDPR Article 17 compliance).
-    await cancelRevenueCatSubscriber(uid);
-
-    // 2. Delete this user's /sharedGames documents. That collection is TOP
-    //    LEVEL, so the recursiveDelete below never reaches it — an account
-    //    deletion would otherwise leave player names, amounts and payment
-    //    handles readable by anyone holding the URL. Same GDPR Article 17
-    //    obligation the RevenueCat cancellation above cites.
-    //
-    //    BEFORE admin.auth().deleteUser and inside this try, so a failure
-    //    surfaces as the HttpsError below rather than silently leaving data
-    //    behind after the auth record is already gone.
-    const deletedShares = await deleteSharedGamesForOwner(admin.firestore(), uid);
-    if (deletedShares > 0) {
-      logger.info(`deleteUserData: deleted ${deletedShares} shared game(s) for ${uid}`);
-    }
-
-    // 3. Recursively delete Firestore documents under /users/{uid}
-    const userDocRef = admin.firestore().doc(`users/${uid}`);
-    await admin.firestore().recursiveDelete(userDocRef);
-
-    // 4. Delete the Firebase Auth user
-    await admin.auth().deleteUser(uid);
+    await deleteAccount({
+      writeMarker: () =>
+        writeDeletionMarker(db, uid, new Date(), () => admin.firestore.FieldValue.serverTimestamp()),
+      // 1. Cancel RevenueCat subscription — delete the subscriber record so the
+      //    user is not billed after account deletion (GDPR Article 17 compliance).
+      cancelRevenueCat: () => cancelRevenueCatSubscriber(uid),
+      // 2. Delete this user's /sharedGames documents. That collection is TOP
+      //    LEVEL, so the recursiveDelete below never reaches it — an account
+      //    deletion would otherwise leave player names, amounts and payment
+      //    handles readable by anyone holding the URL. Same GDPR Article 17
+      //    obligation the RevenueCat cancellation above cites.
+      //
+      //    BEFORE admin.auth().deleteUser and inside this try, so a failure
+      //    surfaces as the HttpsError below rather than silently leaving data
+      //    behind after the auth record is already gone.
+      deleteShares: async () => {
+        const deletedShares = await deleteSharedGamesForOwner(db, uid);
+        if (deletedShares > 0) {
+          logger.info(`deleteUserData: deleted ${deletedShares} shared game(s) for ${uid}`);
+        }
+      },
+      // 3. Recursively delete Firestore documents under /users/{uid}
+      deleteUserTree: () => db.recursiveDelete(db.doc(`users/${uid}`)),
+      // 4. Delete the Firebase Auth user
+      deleteAuthUser: () => admin.auth().deleteUser(uid),
+      removeMarker: () => removeDeletionMarker(db, uid),
+      logError: (msg, err) => logger.error(msg, err),
+    });
   } catch (error) {
     logger.error(`Failed to fully delete user ${uid}`, error);
     throw new HttpsError('internal', 'Account deletion failed. Please contact support.');

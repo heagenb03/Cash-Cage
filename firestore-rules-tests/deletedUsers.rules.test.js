@@ -13,6 +13,12 @@ const {
   assertFails,
   assertSucceeds,
 } = require('@firebase/rules-unit-testing');
+const admin = require('firebase-admin');
+const {
+  writeDeletionMarker,
+  removeDeletionMarker,
+  DELETION_MARKER_TTL_MS,
+} = require('../functions/lib/accountDeletion');
 const {
   doc,
   getDoc,
@@ -86,7 +92,10 @@ async function seedExisting() {
 }
 async function mark(uid) {
   await testEnv.withSecurityRulesDisabled(async ctx => {
-    await setDoc(doc(ctx.firestore(), 'deletedUsers', uid), { at: new Date() });
+    await setDoc(doc(ctx.firestore(), 'deletedUsers', uid), {
+      deletedAt: new Date(),
+      expiresAt: new Date(Date.now() + DAY),
+    });
   });
 }
 
@@ -174,5 +183,43 @@ describe('/deletedUsers is closed to clients', () => {
     await assertFails(getDoc(doc(db(), 'deletedUsers', U)));
     await assertFails(setDoc(doc(db(), 'deletedUsers', U), { at: new Date() }));
     await assertFails(setDoc(doc(db(), 'deletedUsers', 'fresh'), { at: new Date() }));
+  });
+});
+
+describe('writeDeletionMarker / removeDeletionMarker (Admin SDK)', () => {
+  let adminApp;
+
+  beforeAll(() => {
+    adminApp = admin.initializeApp({ projectId: 'demo-cashcage' }, 'deletion-helpers');
+  });
+
+  afterAll(async () => {
+    await adminApp.delete();
+  });
+
+  const adminDb = () => adminApp.firestore();
+
+  it('writes exactly deletedAt and expiresAt = now + 24h', async () => {
+    const now = new Date('2026-12-19T12:00:00Z');
+    await writeDeletionMarker(adminDb(), U, now, () => admin.firestore.FieldValue.serverTimestamp());
+    const snap = await adminDb().doc(`deletedUsers/${U}`).get();
+    expect(snap.exists).toBe(true);
+    const data = snap.data();
+    expect(Object.keys(data).sort()).toEqual(['deletedAt', 'expiresAt']);
+    expect(DELETION_MARKER_TTL_MS).toBe(DAY);
+    expect(data.expiresAt.toMillis()).toBe(now.getTime() + 86400000);
+    expect(data.deletedAt.toMillis()).toBeGreaterThan(0);
+  });
+
+  it('removeDeletionMarker leaves no doc', async () => {
+    await writeDeletionMarker(adminDb(), U, new Date(), () => admin.firestore.FieldValue.serverTimestamp());
+    await removeDeletionMarker(adminDb(), U);
+    const snap = await adminDb().doc(`deletedUsers/${U}`).get();
+    expect(snap.exists).toBe(false);
+  });
+
+  it('a marker written by the helper blocks a client create of users/U', async () => {
+    await writeDeletionMarker(adminDb(), U, new Date(), () => admin.firestore.FieldValue.serverTimestamp());
+    await assertFails(setDoc(doc(db(), 'users', U), userDoc()));
   });
 });
