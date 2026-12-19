@@ -71,3 +71,15 @@ inspection, not by a test — real uncovered code, since a long-lived heavy
 user can plausibly exceed 400 shared games). It does NOT cover whether
 `deleteUserData` calls the helper, or whether it calls it before
 `admin.auth().deleteUser` — that is a read-the-diff check.
+
+Account-deletion marker (1.2 / 1.3), three scripts:
+
+- `npm run test:deletion` — `deletedUsers.rules.test.js`, Firestore emulator. `/deletedUsers/{uid}` is closed to
+  clients. While the marker exists, `notDeleted(uid)` in `../firestore.rules` denies every client create or update
+  under `/users/{uid}/**` and on `/sharedGames`, so a second device cannot re-create the deleted account's data.
+- `npm run test:accountdeletion` — `accountDeletion.test.js`, `node --test` against the compiled
+  `functions/lib/accountDeletion.js`. `deleteAccount` writes the marker before the RevenueCat cancel and removes it
+  when a later step throws.
+- `npm run test:reload` — `authReloadDeleted.test.js`, Auth emulator only (port 9099 in `../firebase.json`). Pins
+  what the Auth SDK does after an Admin `deleteUser`: `reload()` throws `auth/user-token-expired` and the client is
+  signed out. Excluded from `npm test` by the jest `testPathIgnorePatterns`, like the other `node --test` files.
