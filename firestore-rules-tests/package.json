@@ -9,6 +9,7 @@
     "test:notfound": "npm --prefix ../functions run build && firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand entitlementNotFound\"",
     "test:reports": "npm --prefix ../functions run build && firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand submitReport reports.rules\"",
     "test:deletion": "npm --prefix ../functions run build && firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand deletedUsers.rules\"",
+    "test:reload": "firebase emulators:exec --only auth --project demo-cashcage \"jest --runInBand --testPathIgnorePatterns /node_modules/ -- authReloadDeleted\"",
     "test:config": "firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand config.rules\"",
     "test:entitlement": "npm --prefix ../functions run build && node --test entitlement.test.js",
     "test:appcheck": "npm --prefix ../functions run build && node --test appCheckGate.test.js",
@@ -27,7 +28,8 @@
       "entitlement.test.js",
       "appCheckGate.test.js",
       "/report\\.test\\.js$",
-      "accountDeletion.test.js"
+      "accountDeletion.test.js",
+      "authReloadDeleted.test.js"
     ]
   }
 }
