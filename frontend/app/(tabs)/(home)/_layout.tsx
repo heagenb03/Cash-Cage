@@ -32,6 +32,9 @@ export default function HomeLayout() {
         name="game/summary"
         options={{
           headerShown: false,
+          // bug-785: the swipe would pop onto the active screen of the game just
+          // completed. Done (dismissAll) is the way out; Android back does the same.
+          gestureEnabled: false,
         }}
       />
     </Stack>
