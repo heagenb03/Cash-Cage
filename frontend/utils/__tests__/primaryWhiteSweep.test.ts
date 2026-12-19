@@ -10,12 +10,10 @@ import * as path from 'path';
  * Key = path relative to frontend/, forward slashes.
  */
 const ALLOWED: Record<string, string[]> = {
-  // Both: label on a colored fill. Success (#4CAF50) complete-confirm label, and the active
-  // segment label on the #49264F purple pill.
-  'app/(tabs)/(home)/game/active.tsx': [
-    "color: '#FFFFFF',",
-    "segmentTextActive: { color: '#FFFFFF' },",
-  ],
+  // Success (#4CAF50) complete-confirm label.
+  'app/(tabs)/(home)/game/active.tsx': ["color: '#FFFFFF',"],
+  // Selected segment label on the #49264F purple pill (Banker/Direct, Bug/Feature).
+  'components/SegmentedControl.tsx': ["labelSelected: { color: '#FFFFFF' },"],
   // destructiveButtonText on the red fill, successButtonText on the green fill (identical lines).
   'components/Button.tsx': ["color: '#FFFFFF',", "color: '#FFFFFF',"],
   // destructiveButtonText on the #C04657 red fill.
@@ -26,11 +24,9 @@ const ALLOWED: Record<string, string[]> = {
   'components/UpdateRequiredScreen.tsx': ["color: '#FFFFFF',"],
   // chipTextSelected: label on the selected chip's #49264F purple fill.
   'components/summary/PlayerFilterChips.tsx': ["color: '#FFFFFF',"],
-  // Selected Bug/Feature segment label and the check mark on #49264F fills, Send/Done label on the
-  // #B072BB fill.
+  // The check mark on the #49264F fill, Send/Done label on the #B072BB fill.
   'app/(tabs)/(profile)/report.tsx': [
     "<Ionicons name=\"checkmark\" size={36} color=\"#FFFFFF\" />",
-    "segmentLabelSelected: { color: '#FFFFFF', fontWeight: '600' },",
     "color: '#FFFFFF',",
   ],
 };
