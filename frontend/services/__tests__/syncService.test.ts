@@ -798,7 +798,9 @@ describe('unionRecoverablePlayerFields — recovering handles the old whitelist 
   // With no remote copy there is nothing for the empty lists to overwrite, so the merge
   // clears the mark and the game syncs again instead of staying device-only for good.
   it('clears the repaired mark when the server has no copy of the game', async () => {
-    const repaired: Game = { ...makeGame([]), transactions: [], listsRepaired: true };
+    // Never uploaded (no syncedAt): the server has no copy and never had one, so the
+    // device-only rule keeps the game rather than treating it as deleted elsewhere.
+    const repaired: Game = { ...makeGame([]), transactions: [], listsRepaired: true, syncedAt: undefined };
     await StorageService.saveGames([repaired]);
     (fetchGamesFromFirestore as jest.Mock).mockResolvedValue([]);
 
@@ -1284,6 +1286,7 @@ describe('bug-418: the share link dies with the game even when its delete died w
     });
 
     SyncService.clearPendingMutations();   // process death
+    (fetchGamesFromFirestore as jest.Mock).mockResolvedValue([shared()]);   // the server still lists it
     await SyncService.loadGames(UID, () => {});
     await flush();
     expect(deleteSharedGame).not.toHaveBeenCalled();
@@ -2287,5 +2290,115 @@ describe('bug-772: an acknowledged save marks serverKnown', () => {
     const [stored] = await StorageService.loadGames();
     expect(stored.currency).toBe('EUR');
     expect(stored.serverKnown).toBe(true);
+  });
+});
+
+describe('bug-772: games absent from Firestore', () => {
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await jest.advanceTimersByTimeAsync(0);
+  };
+  const serverKnownGame = (id: string) => ({ ...makeGame([{ id: 'A', name: 'Alice' }]), id }) as Game;
+  const neverUploaded = (id: string) => ({ ...serverKnownGame(id), syncedAt: undefined }) as Game;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    SyncService.clearPendingMutations();
+    jest.useRealTimers();
+  });
+
+  it('reproduces bug-772: a server-known local game absent from Firestore is dropped', async () => {
+    const g = serverKnownGame('g1');
+    await StorageService.saveGames([g]);
+    await StorageService.saveGamesOwner(UID);
+    const delivered: Game[][] = [];
+    await SyncService.loadGames(UID, merged => { delivered.push(merged); });
+    await settle();
+    expect(await StorageService.loadGames()).toEqual([]);
+    expect(delivered[delivered.length - 1]).toEqual([]);
+    expect(saveGameToFirestore).not.toHaveBeenCalled();
+  });
+
+  it('a never-uploaded local game is uploaded', async () => {
+    const g = neverUploaded('g1');
+    await StorageService.saveGames([g]);
+    await StorageService.saveGamesOwner(UID);
+    await SyncService.loadGames(UID);
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+    expect((saveGameToFirestore as jest.Mock).mock.calls[0][1].id).toBe('g1');
+    const [stored] = await StorageService.loadGames();
+    expect(stored.serverKnown).toBe(true);
+    expect((await StorageService.loadPendingMutations()).saves).toEqual([]);
+  });
+
+  it('a rejected upload stays queued and persisted', async () => {
+    (saveGameToFirestore as jest.Mock).mockRejectedValue(
+      Object.assign(new Error('denied'), { code: 'permission-denied' }),
+    );
+    await StorageService.saveGames([neverUploaded('g1')]);
+    await StorageService.saveGamesOwner(UID);
+    await SyncService.loadGames(UID);
+    await settle();
+    expect((await StorageService.loadPendingMutations()).saves).toContain('g1');
+  });
+
+  it('the open game deleted elsewhere is kept and re-uploaded', async () => {
+    await StorageService.saveGames([serverKnownGame('g1')]);
+    await StorageService.saveGamesOwner(UID);
+    await StorageService.saveActiveGameId('g1');
+    await SyncService.loadGames(UID);
+    await settle();
+    const stored = await StorageService.loadGames();
+    expect(stored.map(g => g.id)).toEqual(['g1']);
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+  });
+
+  it('owner mismatch neither drops nor uploads', async () => {
+    await StorageService.saveGames([serverKnownGame('a'), neverUploaded('b')]);
+    await StorageService.saveGamesOwner('other');
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await SyncService.loadGames(UID);
+    await settle();
+    expect((await StorageService.loadGames()).map(g => g.id).sort()).toEqual(['a', 'b']);
+    expect(saveGameToFirestore).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith(
+      'SyncService: stored games belong to another account; skipping device-only reconcile',
+    );
+    warn.mockRestore();
+  });
+
+  it('unstamped list is adopted and reconciled in one merge', async () => {
+    await StorageService.saveGames([serverKnownGame('a')]);
+    expect(await StorageService.loadGamesOwner()).toBeNull();
+    await SyncService.loadGames(UID);
+    await settle();
+    expect(await StorageService.loadGamesOwner()).toBe(UID);
+    expect(await StorageService.loadGames()).toEqual([]);
+  });
+
+  it('a rejected fetch drops nothing', async () => {
+    await StorageService.saveGames([serverKnownGame('a')]);
+    (fetchGamesFromFirestore as jest.Mock).mockRejectedValue(new Error('offline'));
+    (isFirestoreOfflineError as jest.Mock).mockReturnValueOnce(true);
+    await SyncService.loadGames(UID);
+    await settle();
+    expect((await StorageService.loadGames()).map(g => g.id)).toEqual(['a']);
+    expect(await StorageService.loadGamesOwner()).toBeNull();
+  });
+
+  it('a game present in Firestore is untouched', async () => {
+    const g = serverKnownGame('g1');
+    await StorageService.saveGames([g]);
+    await StorageService.saveGamesOwner(UID);
+    (fetchGamesFromFirestore as jest.Mock).mockResolvedValue([g]);
+    const delivered: Game[][] = [];
+    await SyncService.loadGames(UID, merged => { delivered.push(merged); });
+    await settle();
+    expect((await StorageService.loadGames()).map(x => x.id)).toEqual(['g1']);
+    expect(delivered[delivered.length - 1].map(x => x.id)).toEqual(['g1']);
+    expect(saveGameToFirestore).not.toHaveBeenCalled();
   });
 });

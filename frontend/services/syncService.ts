@@ -495,14 +495,51 @@ export class SyncService {
               new Set(pendingSaves.keys()),
               new Set(pendingDeletes.keys()),
             );
+            // Device-only games (bug-772): runs only on a successful fetch, in this same
+            // locked write. A list stamped for another account is left alone.
+            let result = next;
+            let owner: string | null = null;
+            let ownerOk = true;
+            try {
+              owner = await StorageService.loadGamesOwner();
+              if (owner === null) await StorageService.saveGamesOwner(uid);
+            } catch (err) {
+              console.warn('SyncService: could not stamp games owner; skipping device-only reconcile', err);
+              ownerOk = false;
+            }
+            const queued: string[] = [];
+            if (ownerOk && owner !== null && owner !== uid) {
+              console.warn('SyncService: stored games belong to another account; skipping device-only reconcile');
+            } else if (ownerOk) {
+              const activeGameId = await StorageService.loadActiveGameId();
+              const decision = reconcileDeviceOnly(
+                next,
+                new Set(remote.map(g => g.id)),
+                { activeGameId, pendingIds: new Set([...pendingSaves.keys(), ...pendingDeletes.keys()]) },
+              );
+              result = decision.games;
+              if (decision.upload.length > 0) {
+                markerUid = uid;
+                for (const id of decision.upload) {
+                  markPending(pendingSaves, id);
+                  outboxIds.add(id);
+                  queued.push(id);
+                }
+                await persistPending();
+              }
+            }
             // Last check, no await between it and the write: the abort can land during
             // the read above, after sign-out has already cleared the shared key.
             if (signal?.aborted) return null;
-            await StorageService.saveGames(next);
-            return next;
+            await StorageService.saveGames(result);
+            return { games: result, queued };
           });
           if (signal?.aborted || !reconciled) return;
-          onRemoteUpdate?.(reconciled);
+          // After the lock is released: flushOutbox takes the lock itself.
+          if (reconciled.queued.length > 0) {
+            flushOutbox(uid).catch(err => console.warn('SyncService: outbox flush failed', err));
+          }
+          onRemoteUpdate?.(reconciled.games);
         } catch (err) {
           if (signal?.aborted) return;
           // Offline errors are expected — the app is offline-first and the user
