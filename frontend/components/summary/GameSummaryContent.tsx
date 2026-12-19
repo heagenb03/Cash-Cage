@@ -27,9 +27,14 @@ import { track } from '@/services/usageEvents';
 import { useTrackScreen } from '@/hooks/useTrackScreen';
 import { reviewAfterShare, countCompletedGames } from '@/utils/reviewPrompt';
 import { useNetwork } from '@/contexts/NetworkContext';
-import { publishSharedGame, mintShareId, shareExpiryFrom } from '@/services/sharedGameService';
+import {
+  publishSharedGame,
+  mintShareId,
+  shareExpiryFrom,
+  republishSharedGameInBackground,
+} from '@/services/sharedGameService';
 import { buildShareUrl } from '@/utils/shareLink';
-import { shouldSendLink } from '@/utils/sharePublishGate';
+import { shouldSendLink, shouldRepublishOnSettle, settlementsDiffer } from '@/utils/sharePublishGate';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import ModalButton from '@/components/ModalButton';
 import { fallbackBannerCopy } from '@/utils/fallbackBannerCopy';
@@ -317,6 +322,9 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
 
   const handleRetry = async () => {
     if (!summary || !game) return;
+    // What the host sees now, so a retry that lands the same settlements does not
+    // rewrite the shared doc (and its "shared at") for nothing.
+    const previousSettlements = settlementsToDisplay;
 
     setIsLoadingSettlements(true);
     setLastError(undefined);
@@ -340,6 +348,22 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
       // Cache the new result
       GameService.cacheSettlements(game, result);
       await updateGame(game);
+
+      // bug-769: a link already sent must match the settlements the host now sees.
+      if (
+        user?.uid &&
+        shouldRepublishOnSettle(game, { uid: user.uid, isOnline }) &&
+        settlementsDiffer(previousSettlements, result.settlements)
+      ) {
+        republishSharedGameInBackground({
+          uid: user.uid,
+          game,
+          balances: balancesRef.current,
+          settlements: result.settlements,
+          totalPot: summary.totalPot,
+          currency,
+        });
+      }
 
       if (isFallbackSource(result.source)) {
         setLastError(result.error ?? 'Using on-device fallback');

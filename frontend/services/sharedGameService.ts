@@ -226,6 +226,24 @@ export async function publishSharedGame(params: {
 }
 
 /**
+ * Rewrite the share document behind a link already sent, without waiting for it
+ * (bug-769: Reopen + Complete left the link showing the first payouts).
+ *
+ * Fire-and-forget on purpose. Offline, publishSharedGame's promise stays pending
+ * indefinitely (see its OFFLINE CONTRACT), so a caller awaiting it inside
+ * completion would hang. Nothing awaits this; a rejection (rules denial, the
+ * listsRepaired refusal) is logged and swallowed, because a stale link must never
+ * cost the host their completion. Callers gate with shouldRepublishOnSettle.
+ */
+export function republishSharedGameInBackground(
+  params: Parameters<typeof publishSharedGame>[0],
+): void {
+  publishSharedGame(params).catch(err => {
+    console.warn('[share] republish failed', err);
+  });
+}
+
+/**
  * Fetch a shared game, or null if it does not exist (deleted, or TTL-expired).
  *
  * Ruling 5 / load-bearing: the rules' `allow get` reads

@@ -40,6 +40,7 @@ import {
   publishSharedGame,
   fetchSharedGame,
   deleteSharedGame,
+  republishSharedGameInBackground,
 } from '@/services/sharedGameService';
 import { buildSharedGameSnapshot, SHARED_GAME_SCHEMA } from '@/utils/sharedGameSnapshot';
 import { DEFAULT_CURRENCY } from '@/constants/Currencies';
@@ -439,5 +440,83 @@ describe('deleteSharedGame', () => {
     expect(mockDeleteDoc).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'aB3dEfGh1JkLmN0pQrSt', __col: SHARED_GAMES_COLLECTION }),
     );
+  });
+});
+
+describe('republishSharedGameInBackground', () => {
+  const SHARE_ID = 'abcdefghij0123456789';
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const newSettlements: Settlement[] = [{ from: 'Daniel', to: 'Quinn', amount: 50 }];
+
+  let unhandled: jest.Mock;
+  beforeEach(() => {
+    unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
+  });
+  afterEach(() => {
+    process.off('unhandledRejection', unhandled);
+  });
+
+  it("writes to the game's existing shareId", async () => {
+    republishSharedGameInBackground({
+      uid: 'u1',
+      game: { ...game, shareId: SHARE_ID, shareAcked: true },
+      balances,
+      settlements: newSettlements,
+      totalPot: 200,
+    });
+    await flush();
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    const [ref, body] = mockSetDoc.mock.calls[0];
+    expect(ref.id).toBe(SHARE_ID);
+    expect(body.snapshot.settlements).toEqual(newSettlements);
+  });
+
+  it('returns undefined synchronously', () => {
+    const result = republishSharedGameInBackground({
+      uid: 'u1',
+      game: { ...game, shareId: SHARE_ID, shareAcked: true },
+      balances,
+      settlements: newSettlements,
+      totalPot: 200,
+    });
+    expect(result).toBeUndefined();
+  });
+
+  it('swallows a rejected publish', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSetDoc.mockImplementationOnce(() => Promise.reject(new Error('permission-denied')));
+    expect(() =>
+      republishSharedGameInBackground({
+        uid: 'u1',
+        game: { ...game, shareId: SHARE_ID, shareAcked: true },
+        balances,
+        settlements: newSettlements,
+        totalPot: 200,
+      }),
+    ).not.toThrow();
+    await flush();
+    await flush();
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('swallows the listsRepaired throw', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(() =>
+      republishSharedGameInBackground({
+        uid: 'u1',
+        game: { ...game, shareId: SHARE_ID, shareAcked: true, listsRepaired: true },
+        balances,
+        settlements: newSettlements,
+        totalPot: 200,
+      }),
+    ).not.toThrow();
+    await flush();
+    await flush();
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(mockSetDoc).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

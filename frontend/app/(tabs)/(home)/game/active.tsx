@@ -41,6 +41,9 @@ import PaymentEditorModal from '@/components/PaymentEditorModal';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { track } from '@/services/usageEvents';
+import { useNetwork } from '@/contexts/NetworkContext';
+import { republishSharedGameInBackground } from '@/services/sharedGameService';
+import { shouldRepublishOnSettle } from '@/utils/sharePublishGate';
 import { GameCurrencyScope, useCurrency } from '@/contexts/CurrencyContext';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { EXACT_CASH_UNIT, resolveCashUnit } from '@/constants/CashUnits';
@@ -179,6 +182,7 @@ export default function ActiveGameScreen() {
 function ActiveGameScreenBody() {
   const { activeGame, updateGame, setActiveGame, createGame, games } = useGame();
   const { user, isPro } = useAuth();
+  const { isOnline } = useNetwork();
   // In-game offer only (Link / Not now), so the picker sheet is never opened from here.
   const { offerAfterSave } = useLinkPastGames(user?.uid ?? null);
   const { formatAmount, formatAmountCompactScaled, meta, currency } = useCurrency();
@@ -1303,6 +1307,20 @@ function ActiveGameScreenBody() {
 
       GameService.cacheSettlements(activeGame, result);
       await updateGame(activeGame);
+
+      // bug-769: a link already sent must show this completion, not the one before a
+      // Reopen. Not awaited: offline the write stays pending and must not hold up
+      // completion; failures are logged and swallowed inside.
+      if (user?.uid && shouldRepublishOnSettle(activeGame, { uid: user.uid, isOnline })) {
+        republishSharedGameInBackground({
+          uid: user.uid,
+          game: activeGame,
+          balances,
+          settlements: result.settlements,
+          totalPot: balances.reduce((sum, b) => sum + b.totalBuyins, 0),
+          currency,
+        });
+      }
       track('game_completed', {
         players: activeGame.players.length,
         durationMinutes: Math.round((Date.now() - new Date(activeGame.createdAt).getTime()) / 60000),
