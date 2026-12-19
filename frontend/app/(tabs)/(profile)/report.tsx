@@ -20,6 +20,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import SegmentedControl from '@/components/SegmentedControl';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { APPCHECK_UPDATE_MESSAGE } from '@/utils/appCheckErrors';
@@ -34,6 +35,10 @@ import { prepareScreenshot } from '@/utils/reportImage';
 import { getReportDevice } from '@/utils/reportDevice';
 
 const DANGER = Colors.dark.danger;
+const TYPE_OPTIONS = [
+  { value: 'bug', label: 'Bug', testID: 'report-type-bug' },
+  { value: 'feature', label: 'Feature', testID: 'report-type-feature' },
+] as const;
 /**
  * Height of the custom tab header row above this screen (`height: 48` in the header in
  * `app/(tabs)/_layout.tsx`), below the top safe-area inset. iOS KeyboardAvoidingView measures its
@@ -368,26 +373,12 @@ export default function ReportScreen() {
           onScrollBeginDrag={endLift}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.segment}>
-            {(['bug', 'feature'] as const).map((t) => {
-              const selected = type === t;
-              return (
-                <TouchableOpacity
-                  key={t}
-                  testID={`report-type-${t}`}
-                  style={[styles.segmentItem, selected && styles.segmentItemSelected]}
-                  onPress={() => setType(t)}
-                  activeOpacity={0.8}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                >
-                  <Text style={[styles.segmentLabel, selected && styles.segmentLabelSelected]}>
-                    {t === 'bug' ? 'Bug' : 'Feature'}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <SegmentedControl
+            options={TYPE_OPTIONS}
+            value={type}
+            onChange={setType}
+            style={styles.segment}
+          />
 
           <View style={styles.textCard} onLayout={onCardLayout}>
             <TextInput
@@ -476,36 +467,7 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 40 },
 
-  segment: {
-    flexDirection: 'row',
-    backgroundColor: '#1A1A1A',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(176,114,187,0.2)',
-    padding: 4,
-    marginBottom: 16,
-  },
-  segmentItem: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    backgroundColor: 'transparent',
-  },
-  segmentItemSelected: {
-    backgroundColor: '#49264F',
-    borderColor: '#B072BB',
-  },
-  segmentLabel: {
-    fontSize: 16,
-    fontWeight: '500',
-    color: Colors.dark.textMuted,
-    backgroundColor: 'transparent',
-  },
-  segmentLabelSelected: { color: '#FFFFFF', fontWeight: '600' },
+  segment: { marginBottom: 16 },
 
   textCard: {
     backgroundColor: '#1A1A1A',

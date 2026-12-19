@@ -36,6 +36,7 @@ import CashUnitPickerModal from '@/components/CashUnitPickerModal';
 import TolerancePickerModal from '@/components/TolerancePickerModal';
 import { resolveTolerance } from '@/constants/Tolerances';
 import SettlementModePicker from '@/components/SettlementModePicker';
+import SegmentedControl from '@/components/SegmentedControl';
 import PaymentEditorModal from '@/components/PaymentEditorModal';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import { useAuth } from '@/contexts/AuthContext';
@@ -160,6 +161,10 @@ function SolvingOverlay() {
 
 const HELP_HINT_SEEN_KEY = 'help_hint_seen';
 const DEFAULT_GAME_NAME = 'Untitled Game';
+const SETTLEMENT_MODE_OPTIONS = [
+  { value: 'direct', label: 'Direct' },
+  { value: 'banker', label: 'Banker' },
+] as const;
 
 // Must not call useCurrency(): the scope below only affects descendants.
 export default function ActiveGameScreen() {
@@ -1734,26 +1739,12 @@ function ActiveGameScreenBody() {
 
         {settingsExpanded ? (
           <View style={styles.settlementCard}>
-            <View style={styles.segment}>
-              <TouchableOpacity
-                style={[styles.segmentBtn, activeGame.settlementMode !== 'banker' && styles.segmentBtnActive]}
-                onPress={handleTapDirect}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.segmentText, activeGame.settlementMode !== 'banker' && styles.segmentTextActive]}>
-                  Direct
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.segmentBtn, activeGame.settlementMode === 'banker' && styles.segmentBtnActive]}
-                onPress={handleTapBanker}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.segmentText, activeGame.settlementMode === 'banker' && styles.segmentTextActive]}>
-                  Banker
-                </Text>
-              </TouchableOpacity>
-            </View>
+            <SegmentedControl
+              options={SETTLEMENT_MODE_OPTIONS}
+              value={activeGame.settlementMode === 'banker' ? 'banker' : 'direct'}
+              onChange={(v) => (v === 'banker' ? handleTapBanker() : handleTapDirect())}
+              style={styles.segment}
+            />
 
             {activeGame.settlementMode === 'banker' && (
               <>
@@ -3044,15 +3035,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(176,114,187,0.2)',
     overflow: 'hidden',
   },
-  segment: {
-    flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 10, padding: 3,
-    marginHorizontal: 20, marginTop: 16, marginBottom: 16,
-  },
-  segmentBtn: { flex: 1, paddingVertical: 8, alignItems: 'center', borderRadius: 8 },
-  segmentBtnActive: { backgroundColor: '#49264F' },
-  segmentText: { fontSize: 14, fontWeight: '600', color: 'rgba(255,255,255,0.5)' },
-  segmentTextActive: { color: '#FFFFFF' },
+  segment: { marginHorizontal: 20, marginTop: 16, marginBottom: 16 },
   menuDivider: { height: 1, backgroundColor: 'rgba(176,114,187,0.1)', marginHorizontal: 20 },
   menuItem: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
