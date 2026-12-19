@@ -29,7 +29,7 @@ async function askAccountGone(accountGone: () => Promise<boolean | undefined>): 
 }
 
 /** Sign out, then purge; a purge failure is only logged. */
-async function finishDeletion(
+export async function finishDeletion(
   uid: string | undefined,
   deps: Pick<AccountDeletionDeps, 'signOut' | 'purge'>,
 ): Promise<void> {
@@ -92,4 +92,33 @@ export async function resolveUnfinishedDeletion(
     return 'exists';
   }
   return 'unknown';
+}
+
+/** Waits before each re-ask of "is this account gone" after a refused heal (ms). */
+export const GONE_RECHECK_DELAYS_MS = [2000, 5000, 15000, 30000, 60000] as const;
+
+/**
+ * Re-asks `accountGone` once per delay (sleeping first). `stillCurrent` is checked after each
+ * sleep and before the ask: false returns `undefined` at once (the account was switched away).
+ * Returns `true` as soon as an answer is `true`, else the last answer; a throw counts as
+ * `undefined`.
+ */
+export async function askGoneWithBackoff(
+  accountGone: () => Promise<boolean | undefined>,
+  opts: {
+    delaysMs?: readonly number[];
+    sleep?: (ms: number) => Promise<void>;
+    stillCurrent: () => boolean;
+  },
+): Promise<boolean | undefined> {
+  const delays = opts.delaysMs ?? GONE_RECHECK_DELAYS_MS;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
+  let last: boolean | undefined;
+  for (const delay of delays) {
+    await sleep(delay);
+    if (!opts.stillCurrent()) return undefined;
+    last = await askAccountGone(accountGone);
+    if (last === true) return true;
+  }
+  return last;
 }

@@ -339,6 +339,7 @@ describe('account deletion stops the user-doc listener', () => {
   });
 
   it('cancelAccountDeletion resubscribes a still-signed-in user and re-enables healing', async () => {
+    (require('@/services/firebaseService').isAccountGone as jest.Mock).mockReset().mockResolvedValue(false);
     const { createUserDocument } = require('@/services/firebaseService');
     (createUserDocument as jest.Mock).mockClear();
     await mount();
@@ -362,6 +363,7 @@ describe('account deletion stops the user-doc listener', () => {
   });
 
   it('a sign-in after an unfinished deletion re-enables healing', async () => {
+    (require('@/services/firebaseService').isAccountGone as jest.Mock).mockReset().mockResolvedValue(false);
     // runAccountDeletion's "cannot tell" outcome leaves the deletion flags set (no cancel).
     const { createUserDocument } = require('@/services/firebaseService');
     (createUserDocument as jest.Mock).mockClear();
@@ -461,6 +463,154 @@ describe('an unresolved account deletion settles once online', () => {
       seen!.markAccountDeletionUnresolved('A');
     });
     expect(fb().isAccountGone).not.toHaveBeenCalled();
+  });
+});
+
+describe('a second device whose account was deleted elsewhere', () => {
+  const fb = () => require('@/services/firebaseService');
+  const keys = () => require('@/services/accountKeys');
+  const missing = { exists: () => false, data: () => undefined, metadata: { fromCache: false } };
+
+  async function signedIn(uid = 'A') {
+    await mount();
+    mockGetDoc.mockResolvedValue(existing({}));
+    await act(async () => {
+      await mockAuthCb!(user(uid));
+    });
+  }
+  const fire = () => {
+    const cb = (mockOnSnapshotFn as jest.Mock).mock.calls.at(-1)![1];
+    return act(async () => {
+      cb(missing);
+    });
+  };
+
+  beforeEach(() => {
+    fb().isAccountGone.mockReset().mockResolvedValue(undefined);
+    fb().createUserDocument.mockReset().mockResolvedValue(undefined);
+    fb().firebaseSignOut.mockClear();
+    keys().purgeAccountLocalData.mockClear();
+    mockSetOnline(true);
+  });
+
+  it('gone: signs out and purges, never heals', async () => {
+    fb().isAccountGone.mockResolvedValue(true);
+    await signedIn();
+    await fire();
+    expect(fb().firebaseSignOut).toHaveBeenCalledTimes(1);
+    expect(keys().purgeAccountLocalData).toHaveBeenCalledTimes(1);
+    expect(keys().purgeAccountLocalData).toHaveBeenCalledWith('A');
+    expect(fb().createUserDocument).not.toHaveBeenCalled();
+  });
+
+  it('a live account with a missing doc is healed', async () => {
+    fb().isAccountGone.mockResolvedValue(false);
+    await signedIn();
+    await fire();
+    expect(fb().createUserDocument).toHaveBeenCalledTimes(1);
+    expect(fb().firebaseSignOut).not.toHaveBeenCalled();
+  });
+
+  it('cannot tell: nothing now, wipes on the next reconnect', async () => {
+    await signedIn();
+    await fire();
+    expect(fb().createUserDocument).not.toHaveBeenCalled();
+    expect(fb().firebaseSignOut).not.toHaveBeenCalled();
+    fb().isAccountGone.mockResolvedValue(true);
+    await act(async () => {
+      mockSetOnline(false);
+    });
+    await act(async () => {
+      mockSetOnline(true);
+    });
+    expect(fb().firebaseSignOut).toHaveBeenCalledTimes(1);
+    expect(keys().purgeAccountLocalData).toHaveBeenCalledTimes(1);
+    expect(keys().purgeAccountLocalData).toHaveBeenCalledWith('A');
+  });
+
+  it('cannot tell, then the account turns out to exist: heals via the re-fired listener', async () => {
+    await signedIn();
+    await fire();
+    fb().isAccountGone.mockResolvedValue(false);
+    const before = (mockOnSnapshotFn as jest.Mock).mock.calls.length;
+    await act(async () => {
+      mockSetOnline(false);
+    });
+    await act(async () => {
+      mockSetOnline(true);
+    });
+    expect((mockOnSnapshotFn as jest.Mock).mock.calls.length).toBe(before + 1);
+    await fire();
+    expect(fb().createUserDocument).toHaveBeenCalledTimes(1);
+    expect(fb().firebaseSignOut).not.toHaveBeenCalled();
+  });
+
+  it('the listener firing twice before the answer asks once and wipes once', async () => {
+    let resolveGone!: (v: boolean) => void;
+    fb().isAccountGone.mockReturnValue(new Promise<boolean>(r => (resolveGone = r)));
+    await signedIn();
+    const cb = (mockOnSnapshotFn as jest.Mock).mock.calls.at(-1)![1];
+    await act(async () => {
+      cb(missing);
+      cb(missing);
+    });
+    expect(fb().isAccountGone).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveGone(true);
+    });
+    expect(fb().firebaseSignOut).toHaveBeenCalledTimes(1);
+    expect(keys().purgeAccountLocalData).toHaveBeenCalledTimes(1);
+  });
+
+  it('the SDK signing itself out before the answer still purges A once', async () => {
+    fb().isAccountGone.mockImplementation(async () => {
+      fb().auth.currentUser = null;
+      await mockAuthCb!(null);
+      return true;
+    });
+    await signedIn();
+    await fire();
+    expect(keys().purgeAccountLocalData).toHaveBeenCalledTimes(1);
+    expect(keys().purgeAccountLocalData).toHaveBeenCalledWith('A');
+    expect(fb().createUserDocument).not.toHaveBeenCalled();
+  });
+
+  describe('a refused heal', () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      fb().isAccountGone.mockResolvedValueOnce(false);
+      fb().createUserDocument.mockRejectedValue({ code: 'permission-denied' });
+    });
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('re-asks after 2 s and wipes when the account is gone', async () => {
+      await signedIn();
+      await fire();
+      expect(fb().firebaseSignOut).not.toHaveBeenCalled();
+      fb().isAccountGone.mockResolvedValue(true);
+      await act(async () => {
+        jest.advanceTimersByTime(2000);
+      });
+      expect(fb().firebaseSignOut).toHaveBeenCalledTimes(1);
+      expect(keys().purgeAccountLocalData).toHaveBeenCalledTimes(1);
+      expect(keys().purgeAccountLocalData).toHaveBeenCalledWith('A');
+    });
+
+    it('a different user signing in during the backoff is not signed out or purged', async () => {
+      await signedIn();
+      await fire();
+      fb().isAccountGone.mockResolvedValue(true);
+      await act(async () => {
+        await mockAuthCb!(user('C'));
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(2000);
+      });
+      expect(fb().firebaseSignOut).not.toHaveBeenCalled();
+      expect(keys().purgeAccountLocalData).not.toHaveBeenCalled();
+    });
   });
 });
 

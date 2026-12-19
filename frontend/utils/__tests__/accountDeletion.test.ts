@@ -182,3 +182,53 @@ describe('resolveUnfinishedDeletion', () => {
     warn.mockRestore();
   });
 });
+
+describe('askGoneWithBackoff', () => {
+  const { askGoneWithBackoff, GONE_RECHECK_DELAYS_MS } = require('@/utils/accountDeletion');
+  const run = (answers: any[], stillCurrent: () => boolean = () => true) => {
+    const delays: number[] = [];
+    let i = 0;
+    const ask = jest.fn(async () => {
+      const a = answers[i++];
+      if (a instanceof Error) throw a;
+      return a;
+    });
+    const promise = askGoneWithBackoff(ask, {
+      sleep: async (ms: number) => {
+        delays.push(ms);
+      },
+      stillCurrent,
+    });
+    return { ask, delays, promise };
+  };
+
+  it('uses the documented delays', () => {
+    expect([...GONE_RECHECK_DELAYS_MS]).toEqual([2000, 5000, 15000, 30000, 60000]);
+  });
+
+  it('returns true as soon as an answer is true', async () => {
+    const { ask, delays, promise } = run([false, false, true]);
+    expect(await promise).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(3);
+    expect(delays).toEqual([2000, 5000, 15000]);
+  });
+
+  it('returns false after every ask says false', async () => {
+    const { ask, promise } = run([false, false, false, false, false]);
+    expect(await promise).toBe(false);
+    expect(ask).toHaveBeenCalledTimes(5);
+  });
+
+  it('returns undefined without asking again once stillCurrent turns false', async () => {
+    let calls = 0;
+    const { ask, promise } = run([false, false, false], () => ++calls <= 2);
+    expect(await promise).toBeUndefined();
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts a throwing ask as undefined and keeps going', async () => {
+    const { ask, promise } = run([new Error('x'), true]);
+    expect(await promise).toBe(true);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+});

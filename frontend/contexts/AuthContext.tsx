@@ -6,7 +6,7 @@ import { purgeAccountLocalData } from '@/services/accountKeys';
 import { bindUsageUser, discardUsageEvents, flushUsageEvents } from '@/services/usageEvents';
 import { clearSignupFromShare } from '@/services/pendingShare';
 import { useOptionalNetwork } from '@/contexts/NetworkContext';
-import { resolveUnfinishedDeletion } from '@/utils/accountDeletion';
+import { askGoneWithBackoff, finishDeletion, resolveUnfinishedDeletion } from '@/utils/accountDeletion';
 import {
   initializePurchases,
   loginPurchases,
@@ -260,6 +260,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const deletingRef = useRef(false);
   // Uid of a deletion that ended with "cannot tell"; see markAccountDeletionUnresolved.
   const [unresolvedDeletionUid, setUnresolvedDeletionUid] = useState<string | null>(null);
+  // Uid whose "is the account gone?" question could not be answered (offline) while its doc
+  // was missing; settled by the reconnect effect below. Not a deletion this device began.
+  const [goneCheckUid, setGoneCheckUid] = useState<string | null>(null);
+  // Uid this device is wiping (or has wiped) because the account was deleted elsewhere.
+  const wipingUidRef = useRef<string | null>(null);
 
   const applyUserDocSnapshot = (uid: string, data: any): void => {
     const converted = {
@@ -270,6 +275,75 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } as UserDocument;
     setUserDoc(converted);
     void writeTierCache(uid, tierSnapshotOf(converted));
+  };
+
+  // The signed-in user is this uid, or nobody: a null user is the SDK having signed itself
+  // out after the server reported the account gone (still "ours"); a different user is not.
+  const notSomeoneElse = (uid: string): boolean => {
+    const cur = auth.currentUser;
+    return !cur || cur.uid === uid;
+  };
+
+  // Another device deleted this account: stop the listener and block healing, sign out,
+  // then purge by the captured uid (nothing may rewrite a per-uid key after the purge).
+  // Once per uid. Never goes through the settings-screen sign-out confirmation.
+  const wipeAccountGoneElsewhere = async (uid: string): Promise<void> => {
+    if (wipingUidRef.current === uid) return;
+    if (!notSomeoneElse(uid) || deletingRef.current) return;
+    wipingUidRef.current = uid;
+    setGoneCheckUid(null);
+    beginAccountDeletion();
+    discardUsageEvents(uid);
+    try {
+      await finishDeletion(uid, { signOut: handleSignOut, purge: purgeAccountLocalData });
+    } catch (err) {
+      console.warn('AuthContext: sign-out after the account was deleted elsewhere failed', err);
+    }
+  };
+
+  // The user doc is missing on the server. Ask whether the account still exists before
+  // recreating the doc: a deleted account's doc must stay deleted.
+  const healOrWipe = async (firebaseUser: User): Promise<void> => {
+    const uid = firebaseUser.uid;
+    let gone: boolean | undefined;
+    try {
+      gone = await isAccountGone();
+    } catch {
+      gone = undefined;
+    }
+    if (!notSomeoneElse(uid) || deletingRef.current) return;
+    if (gone === true) {
+      await wipeAccountGoneElsewhere(uid);
+      return;
+    }
+    // Signed out meanwhile: nothing to heal.
+    if (!auth.currentUser) return;
+    if (gone === undefined) {
+      // Cannot tell (offline): healingRef stays true; the reconnect effect asks again.
+      setGoneCheckUid(uid);
+      return;
+    }
+    try {
+      await createUserDocument(firebaseUser);
+    } catch (err: any) {
+      if (err?.code === 'permission-denied') {
+        // Refused: either the account is gone (rules block a deleted uid) or a token blip.
+        const again = await askGoneWithBackoff(isAccountGone, {
+          stillCurrent: () => {
+            const cur = auth.currentUser;
+            return !!cur && cur.uid === uid && !deletingRef.current;
+          },
+        });
+        if (again === true) {
+          await wipeAccountGoneElsewhere(uid);
+        } else {
+          console.error('AuthContext: heal refused and account not confirmed gone', err);
+        }
+        return;
+      }
+      healingRef.current = false;
+      console.error('AuthContext: failed to create missing user doc', err);
+    }
   };
 
   const subscribeUserDoc = (firebaseUser: User, attempt = 0): void => {
@@ -300,10 +374,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUserDocSettledUid(firebaseUser.uid);
         if (healingRef.current) return;
         healingRef.current = true;
-        createUserDocument(firebaseUser).catch((err) => {
-          healingRef.current = false;
-          console.error('AuthContext: failed to create missing user doc', err);
-        });
+        void healOrWipe(firebaseUser);
       },
       (err: any) => {
         // New users can briefly get permission-denied while Firebase propagates
@@ -343,6 +414,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         deletingRef.current = false;
         healingRef.current = false;
         setUnresolvedDeletionUid(null);
+        setGoneCheckUid(null);
+        if (wipingUidRef.current !== firebaseUser.uid) wipingUidRef.current = null;
         // Start (or restart) the live user-doc subscription — this is what keeps
         // stats current without a reload and heals a missing doc on any app open.
         subscribeUserDoc(firebaseUser);
@@ -368,6 +441,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         healingRef.current = false;
         deletingRef.current = false;
         setUnresolvedDeletionUid(null);
+        setGoneCheckUid(null);
         clearCachedTierFor(null);
         setUserDoc(null);
         setUserDocUid(null);
@@ -449,6 +523,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // cancelAccountDeletion / handleSignOut only touch refs, auth and stable setters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline, unresolvedDeletionUid]);
+
+  // A missing doc whose "is the account gone?" question could not be answered is settled here
+  // once online. Gone → wipe; exists → resubscribe so the re-fired listener heals; still
+  // cannot tell → wait for the next reconnect.
+  useEffect(() => {
+    const uid = goneCheckUid;
+    if (!uid || !isOnline) return;
+    const cur = auth.currentUser;
+    if (!cur || cur.uid !== uid) {
+      setGoneCheckUid(null);
+      return;
+    }
+    let cancelled = false;
+    isAccountGone()
+      .catch(() => undefined)
+      .then(async gone => {
+        if (cancelled || deletingRef.current) return;
+        if (gone === true) {
+          await wipeAccountGoneElsewhere(uid);
+          return;
+        }
+        const now = auth.currentUser;
+        if (!now || now.uid !== uid) {
+          setGoneCheckUid(current => (current === uid ? null : current));
+          return;
+        }
+        if (gone === false) {
+          setGoneCheckUid(null);
+          healingRef.current = false;
+          subscribeUserDoc(now);
+        }
+      })
+      .catch(err => console.warn('AuthContext: account-gone check failed', err));
+    return () => {
+      cancelled = true;
+    };
+    // The helpers only touch refs, auth and stable setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline, goneCheckUid]);
 
   const refreshEntitlements = async (knownPro = false): Promise<void> => {
     if (user && knownPro) setRcPro({ uid: user.uid, isPro: true });
