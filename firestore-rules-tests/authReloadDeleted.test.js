@@ -33,23 +33,31 @@ describe('client reload() after admin deleteUser', () => {
   });
 
   it('throws a code isAccountGone counts as gone', async () => {
+    const host = process.env.FIREBASE_AUTH_EMULATOR_HOST;
+    if (!host) {
+      throw new Error('FIREBASE_AUTH_EMULATOR_HOST is unset: run via npm run test:reload');
+    }
     const auth = getAuth(clientApp);
-    connectAuthEmulator(auth, 'http://' + process.env.FIREBASE_AUTH_EMULATOR_HOST, {
-      disableWarnings: true,
-    });
-    const cred = await createUserWithEmailAndPassword(auth, 'gone@example.com', 'password123');
-    const uid = cred.user.uid;
-    await admin.auth(adminApp).deleteUser(uid);
+    connectAuthEmulator(auth, 'http://' + host, { disableWarnings: true });
+    const cred = await createUserWithEmailAndPassword(
+      auth,
+      `gone-${Date.now()}@example.com`,
+      'password123',
+    );
+    await admin.auth(adminApp).deleteUser(cred.user.uid);
 
     let code;
+    let threw = false;
     try {
       await auth.currentUser.reload();
     } catch (err) {
+      threw = true;
       code = err.code;
     }
-    const currentUserIsNull = auth.currentUser === null;
-    console.log(`OBSERVED reload code=${code} currentUserIsNull=${currentUserIsNull}`);
+    if (!threw) throw new Error('reload() did not throw');
 
     expect(GONE_CODES).toContain(code);
+    // The SDK signs the user out by itself; Task 4 must purge by the uid captured earlier.
+    expect(auth.currentUser).toBeNull();
   });
 });
