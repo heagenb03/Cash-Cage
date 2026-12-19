@@ -9,8 +9,11 @@
  *  - RECONNECT: isOnline turning true refetches silently.
  * The two silent paths also run from the "Couldn't load" screen, so a link opened
  * offline recovers without the recipient leaving and reopening it. A failed
- * FOREGROUND refetch retries once after FOREGROUND_RETRY_MS: right after an iOS
- * resume Firestore can still be reconnecting and reject getDoc as offline.
+ * silent refetch retries on SILENT_RETRY_DELAYS_MS: on React Native Firestore has
+ * no connectivity monitor, so after a reconnect or resume getDoc keeps rejecting as
+ * offline until its own stream backoff retries (measured 10-44 s, up to ~90 s;
+ * memory firestore-rn-reconnect-rides-backoff). Retries stop on success, on a newer
+ * fetch, when the app leaves the foreground, and on unmount.
  *
  * A refresh never trades a shown summary for the "Couldn't load" screen: a
  * rejected refetch keeps the current state. null (deleted or TTL-expired) and a
@@ -33,8 +36,8 @@ export type SharedGameLoadState =
   | { status: 'error' }
   | { status: 'outdated' };
 
-/** One retry of a failed foreground refetch, after Firestore has had time to reconnect. */
-export const FOREGROUND_RETRY_MS = 3000;
+/** Retry delays for a failed silent refetch: ~93 s in all, past Firestore's ~90 s backoff cap. */
+export const SILENT_RETRY_DELAYS_MS = [3000, 6000, 12000, 24000, 48000] as const;
 
 function stateForDoc(doc: SharedGameDoc | null): SharedGameLoadState {
   if (!doc) return { status: 'missing' };
@@ -82,9 +85,9 @@ export function useSharedGameDoc(
   }, [shareId, canView]);
 
   // mode: 'pull' shows the spinner and runs only on a shown page; 'silent' (foreground,
-  // reconnect) also runs from the error screen; 'foreground' is silent plus one retry.
+  // reconnect, retry) also runs from the error screen and retries on failure.
   const refetch = useCallback(
-    (mode: 'pull' | 'silent' | 'foreground') => {
+    (mode: 'pull' | 'silent', attempt = 0) => {
       const status = stateRef.current.status;
       const allowed = status === 'ready' || (mode !== 'pull' && status === 'error');
       if (!shareId || !canView || !allowed) return;
@@ -101,11 +104,11 @@ export function useSharedGameDoc(
           // Keep what is shown: a flaky refetch must not blank a good summary.
           if (seq !== seqRef.current) return;
           setRefreshing(false);
-          if (mode === 'foreground') {
+          if (mode === 'silent' && attempt < SILENT_RETRY_DELAYS_MS.length) {
             retryTimerRef.current = setTimeout(() => {
               retryTimerRef.current = null;
-              refetchRef.current('silent');
-            }, FOREGROUND_RETRY_MS);
+              refetchRef.current('silent', attempt + 1);
+            }, SILENT_RETRY_DELAYS_MS[attempt]);
           }
         });
     },
@@ -117,7 +120,8 @@ export function useSharedGameDoc(
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', next => {
-      if (next === 'active') refetch('foreground');
+      if (next === 'active') refetch('silent');
+      else clearRetry();
     });
     return () => sub.remove();
   }, [refetch]);
