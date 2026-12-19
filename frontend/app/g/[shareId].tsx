@@ -26,6 +26,7 @@ import { useSharedGameDoc } from '@/hooks/useSharedGameDoc';
 import { Text, View } from '@/components/Themed';
 import { PreferredPayment } from '@/types/game';
 import { useAuth } from '@/contexts/AuthContext';
+import { useNetwork } from '@/contexts/NetworkContext';
 import { useReduceMotion } from '@/hooks/useReduceMotion';
 import { needsVerification } from '@/utils/emailVerification';
 import { createCurrencyFormatters } from '@/utils/currencyFormat';
@@ -54,7 +55,8 @@ export default function SharedGameScreen() {
   const canView = !!user && !needsVerification(user, emailVerified);
 
   // Initial load, plus refetch on return to the app and on pull (bug-769).
-  const { state, refreshing, refresh } = useSharedGameDoc(shareId, canView);
+  const { isOnline } = useNetwork();
+  const { state, refreshing, refresh } = useSharedGameDoc(shareId, canView, isOnline);
   const [storedSelectedName, setSelectedName] = useState<string | null>(null);
 
   // If the navigator ever reuses this instance across a /g/A -> /g/B transition,

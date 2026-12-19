@@ -11,7 +11,11 @@ jest.mock('@/services/sharedGameService', () => ({
   fetchSharedGame: (...args: any[]) => mockFetch(...args),
 }));
 
-import { useSharedGameDoc, SharedGameLoadState } from '@/hooks/useSharedGameDoc';
+import {
+  useSharedGameDoc,
+  SharedGameLoadState,
+  FOREGROUND_RETRY_MS,
+} from '@/hooks/useSharedGameDoc';
 import { SHARED_GAME_SCHEMA } from '@/utils/sharedGameSnapshot';
 
 type Deferred = { resolve: (v: any) => void; reject: (e: any) => void };
@@ -28,8 +32,16 @@ function docWith(label: string, schema = SHARED_GAME_SCHEMA): any {
 }
 
 let current: { state: SharedGameLoadState; refreshing: boolean; refresh: () => void };
-function Probe({ shareId, canView }: { shareId: string | null; canView: boolean }) {
-  current = useSharedGameDoc(shareId, canView);
+function Probe({
+  shareId,
+  canView,
+  isOnline = true,
+}: {
+  shareId: string | null;
+  canView: boolean;
+  isOnline?: boolean;
+}) {
+  current = useSharedGameDoc(shareId, canView, isOnline);
   return null;
 }
 
@@ -177,5 +189,104 @@ describe('useSharedGameDoc', () => {
     const r = await mountReady();
     act(() => r.unmount());
     expect(removeMock).toHaveBeenCalled();
+  });
+});
+
+describe('useSharedGameDoc recovery', () => {
+  const ID = 'abcdefghij0123456789';
+
+  it('exports a 3 s foreground retry delay', () => {
+    expect(FOREGROUND_RETRY_MS).toBe(3000);
+  });
+
+  it('foreground recovers from the error screen', async () => {
+    mount();
+    await settle(0, 'reject', new Error('offline'));
+    expect(current.state.status).toBe('error');
+    foreground();
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    await settle(1, 'resolve', docWith('A'));
+    expect(shownName()).toBe('A');
+  });
+
+  it('a failed recovery fetch keeps the error screen', async () => {
+    jest.useFakeTimers();
+    mount();
+    await settle(0, 'reject', new Error('offline'));
+    foreground();
+    await settle(1, 'reject', new Error('offline'));
+    expect(current.state.status).toBe('error');
+    jest.useRealTimers();
+  });
+
+  it('coming back online refetches from the error screen', async () => {
+    let r!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(<Probe shareId={ID} canView isOnline={false} />);
+    });
+    await settle(0, 'reject', new Error('offline'));
+    act(() => r.update(<Probe shareId={ID} canView isOnline />));
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    await settle(1, 'resolve', docWith('A'));
+    expect(shownName()).toBe('A');
+  });
+
+  it('coming back online refetches a shown page silently', async () => {
+    let r!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      r = TestRenderer.create(<Probe shareId={ID} canView isOnline />);
+    });
+    await settle(0, 'resolve', docWith('A'));
+    act(() => r.update(<Probe shareId={ID} canView isOnline={false} />));
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    act(() => r.update(<Probe shareId={ID} canView isOnline />));
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(current.refreshing).toBe(false);
+    await settle(1, 'resolve', docWith('B'));
+    expect(shownName()).toBe('B');
+  });
+
+  it('a failed foreground refetch retries once after the delay', async () => {
+    jest.useFakeTimers();
+    await mountReady('A');
+    foreground();
+    await settle(1, 'reject', new Error('client is offline'));
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    act(() => {
+      jest.advanceTimersByTime(FOREGROUND_RETRY_MS);
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    await settle(2, 'reject', new Error('client is offline'));
+    act(() => {
+      jest.advanceTimersByTime(FOREGROUND_RETRY_MS * 3);
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(shownName()).toBe('A');
+    jest.useRealTimers();
+  });
+
+  it('a failed pull does not schedule a retry', async () => {
+    jest.useFakeTimers();
+    await mountReady('A');
+    act(() => current.refresh());
+    await settle(1, 'reject', new Error('offline'));
+    act(() => {
+      jest.advanceTimersByTime(FOREGROUND_RETRY_MS * 2);
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    jest.useRealTimers();
+  });
+
+  it('unmount cancels a pending retry', async () => {
+    jest.useFakeTimers();
+    const r = await mountReady('A');
+    foreground();
+    await settle(1, 'reject', new Error('offline'));
+    act(() => r.unmount());
+    act(() => {
+      jest.advanceTimersByTime(FOREGROUND_RETRY_MS);
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    jest.useRealTimers();
   });
 });
