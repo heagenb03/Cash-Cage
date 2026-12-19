@@ -641,6 +641,7 @@ describe('a second device whose account was deleted elsewhere', () => {
     });
 
     it('backoff ends cannot-tell while still signed in: asks again on the next reconnect', async () => {
+      const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       fb().createUserDocument.mockRejectedValueOnce({ code: 'permission-denied' });
       await signedIn();
       fb().isAccountGone.mockResolvedValue(undefined);
@@ -658,6 +659,7 @@ describe('a second device whose account was deleted elsewhere', () => {
       });
       expect(fb().firebaseSignOut).toHaveBeenCalledTimes(1);
       expect(keys().purgeAccountLocalData).toHaveBeenCalledWith('A');
+      errSpy.mockRestore();
     });
 
     it('a different user signing in during the backoff is not signed out or purged', async () => {
