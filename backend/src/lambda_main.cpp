@@ -105,18 +105,26 @@ std::string truncated(const std::string& value) {
     return value.substr(0, 32);
 }
 
+int64_t nowSeconds() {
+    return std::chrono::duration_cast<std::chrono::seconds>(
+               std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
+// One key cache per container, shared by the startup prefetch and every request.
+cashcage::appcheck::JwksCache& appCheckCache() {
+    static cashcage::appcheck::JwksCache cache;
+    return cache;
+}
+
 // Verifies the App Check token of a settlement request and logs one verdict line.
 // Returns true when the request must be refused (enforce mode only).
 bool appCheckRefuses(const cashcage::HttpRequest& httpRequest) {
     using namespace cashcage::appcheck;
-    static JwksCache cache;
-
     const Mode mode = modeFromEnv(std::getenv("APPCHECK_MODE"));
     const std::string token = headerValue(httpRequest, "x-firebase-appcheck");
-    const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
-                            std::chrono::system_clock::now().time_since_epoch()).count();
+    const int64_t now = nowSeconds();
 
-    const Result result = safeVerify([&]() { return cache.verify(token, now); });
+    const Result result = safeVerify([&]() { return appCheckCache().verify(token, now); });
 
     const char* verdict = result.verdict == Verdict::Valid     ? "VALID"
                           : result.verdict == Verdict::Missing ? "MISSING"
@@ -181,6 +189,15 @@ invocation_response handler(invocation_request const& request) {
 
 int main() {
     std::cout << "[Lambda] Cash Cage Settlement Service starting..." << std::endl;
+
+    // Fetch the App Check keys during init so the first request of a fresh container verifies
+    // without a fetch (bug-773). A failure only means the first request fetches later.
+    bool prefetched = false;
+    try {
+        prefetched = appCheckCache().prefetch(nowSeconds());
+    } catch (...) {
+    }
+    std::cout << "[Lambda] JWKS prefetch: " << (prefetched ? "ok" : "failed") << std::endl;
     std::cout << "[Lambda] Waiting for invocations..." << std::endl;
 
     run_handler(handler);

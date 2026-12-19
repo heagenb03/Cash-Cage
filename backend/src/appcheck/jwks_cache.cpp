@@ -97,6 +97,10 @@ bool JwksCache::refresh(int64_t nowSeconds, const FetchLimits& limits) {
     return true;
 }
 
+bool JwksCache::prefetch(int64_t nowSeconds) {
+    return refresh(nowSeconds, kStartupLimits);
+}
+
 Result JwksCache::verify(const std::string& token, int64_t nowSeconds) {
     if (token.empty()) return {Verdict::Missing, "missing", ""};
 

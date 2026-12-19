@@ -234,6 +234,52 @@ int main() {
         check(staleFetches == 3, "refetch after the window");
     }
 
+    // Startup prefetch (bug-773): fills the keys with the startup limits so the first request
+    // of a fresh container does not fetch.
+    {
+        nlohmann::json jwks = {{"keys", {{{"kty", "RSA"}, {"kid", "test-kid"}, {"n", key.jwk.n}, {"e", key.jwk.e}}}}};
+        std::string validTok = makeToken(key, goodHeader(), goodPayload());
+        auto other = goodHeader();
+        other["kid"] = "nope";
+        std::string badKid = makeToken(key, other, goodPayload());
+
+        int fetches = 0;
+        long lastTotal = 0;
+        bool up = true;
+        std::string served = jwks.dump();
+        auto fetch = [&](std::string& body, const FetchLimits& limits) {
+            ++fetches;
+            lastTotal = limits.totalMs;
+            if (!up) return false;
+            body = served;
+            return true;
+        };
+
+        JwksCache ok(fetch);
+        check(ok.prefetch(kNow), "prefetch fills keys");
+        check(lastTotal == 5000, "prefetch uses startup limits");
+        checkResult(ok.verify(validTok, kNow + 1), Verdict::Valid, "ok", "verify after prefetch");
+        check(fetches == 1, "verify after prefetch does not fetch");
+        // Keys older than 6 h refetch during a request, with the request limits (validTok would be expired).
+        checkResult(ok.verify(badKid, kNow + 7 * 3600), Verdict::Invalid, "unknown_kid", "stale keys after prefetch");
+        check(fetches == 2 && lastTotal == 2000, "stale refetch uses request limits");
+
+        fetches = 0;
+        up = false;
+        JwksCache down(fetch);
+        check(!down.prefetch(kNow), "failed prefetch returns false");
+        checkResult(down.verify(validTok, kNow + 30), Verdict::Invalid, "jwks_unavailable", "failed prefetch");
+        check(fetches == 1, "no refetch inside 60 s after a failed prefetch");
+        up = true;
+        checkResult(down.verify(validTok, kNow + 61), Verdict::Valid, "ok", "failed prefetch then retry after window");
+        check(fetches == 2 && lastTotal == 2000, "retry after a failed prefetch uses request limits");
+
+        served = "not json";
+        JwksCache bad(fetch);
+        check(!bad.prefetch(kNow), "prefetch bad body returns false");
+        checkResult(bad.verify(badKid, kNow + 1), Verdict::Invalid, "jwks_unavailable", "prefetch bad body");
+    }
+
     if (failures == 0) std::cout << "appcheck tests: all passed" << std::endl;
     return failures == 0 ? 0 : 1;
 }

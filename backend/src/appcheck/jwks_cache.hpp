@@ -29,6 +29,10 @@ public:
 
     Result verify(const std::string& token, int64_t nowSeconds);
 
+    // Fetches the keys once with kStartupLimits, before the first request (bug-773). A failure
+    // counts as an attempt, so the 60 s refetch throttle applies to the first requests.
+    bool prefetch(int64_t nowSeconds);
+
 private:
     bool refresh(int64_t nowSeconds, const FetchLimits& limits);
 
