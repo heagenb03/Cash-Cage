@@ -1278,7 +1278,8 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
 
     await advance(1);
     expect(saveGameToFirestore).toHaveBeenCalledTimes(2);
-    const [stored] = await StorageService.loadGames();
+    // The ack stamps the local-only serverKnown flag after the send; the sent copy predates it.
+    const { serverKnown: _ack, ...stored } = (await StorageService.loadGames())[0];
     expect((saveGameToFirestore as jest.Mock).mock.calls[1][1]).toEqual(stored);
     expect(await savedMarkers()).toEqual([]);
   });
@@ -2136,6 +2137,76 @@ describe('serverKnown flag (bug-772)', () => {
     await SyncService.saveGame(UID, { ...game, name: 'Renamed' });
     const [stored] = await StorageService.loadGames();
     expect(stored.name).toBe('Renamed');
+    expect(stored.serverKnown).toBe(true);
+  });
+});
+
+describe('bug-772: an acknowledged save marks serverKnown', () => {
+  const denied = () => Object.assign(new Error('denied'), { code: 'permission-denied' });
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await jest.advanceTimersByTimeAsync(0);
+  };
+  const unsynced = () => ({ ...makeGame([{ id: 'A', name: 'Alice' }]), syncedAt: undefined }) as Game;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    SyncService.clearPendingMutations();
+    jest.useRealTimers();
+  });
+
+  it('saveGame ack marks serverKnown', async () => {
+    await SyncService.saveGame(UID, unsynced());
+    await settle();
+    const [stored] = await StorageService.loadGames();
+    expect(stored.serverKnown).toBe(true);
+    expect((await StorageService.loadPendingMutations()).saves).toEqual([]);
+  });
+
+  it('rejected save does not mark serverKnown', async () => {
+    (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(denied());
+    await SyncService.saveGame(UID, unsynced());
+    await settle();
+    const [stored] = await StorageService.loadGames();
+    expect(stored.serverKnown).toBeUndefined();
+  });
+
+  it('stale ack does not mark serverKnown or re-add a deleted game', async () => {
+    let resolveHeld!: () => void;
+    (saveGameToFirestore as jest.Mock).mockReturnValueOnce(new Promise<void>(res => { resolveHeld = res; }));
+    const g = unsynced();
+    await SyncService.saveGame(UID, g);
+    await settle();
+    await SyncService.deleteGame(UID, g.id);
+    await settle();
+    resolveHeld();
+    await settle();
+    expect(await StorageService.loadGames()).toEqual([]);
+  });
+
+  it('outbox retry ack marks serverKnown', async () => {
+    (saveGameToFirestore as jest.Mock).mockRejectedValueOnce(denied()).mockResolvedValue(undefined);
+    await SyncService.saveGame(UID, unsynced());
+    await settle();
+    let [stored] = await StorageService.loadGames();
+    expect(stored.serverKnown).toBeUndefined();
+
+    await jest.advanceTimersByTimeAsync(30_000);
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(2);
+    [stored] = await StorageService.loadGames();
+    expect(stored.serverKnown).toBe(true);
+  });
+
+  it('writeGamesLocked ack marks serverKnown', async () => {
+    await StorageService.saveGames([unsynced()]);
+    const written = await SyncService.stampCurrencyForChange(UID, 'USD', 'EUR');
+    expect(written).toHaveLength(1);
+    await settle();
+    const [stored] = await StorageService.loadGames();
+    expect(stored.currency).toBe('EUR');
     expect(stored.serverKnown).toBe(true);
   });
 });

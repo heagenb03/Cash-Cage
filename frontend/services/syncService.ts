@@ -314,6 +314,31 @@ function releasePending(map: Map<string, number>, id: string): Promise<void> {
 }
 
 /**
+ * An upload was acknowledged: stamp the fresh stored copy `serverKnown` (local-only; it is
+ * how a game the server never had is told apart from one it had and lost), then release
+ * one reference exactly as releasePending does. One locked op, so the stored-copy update
+ * and the marker release cannot interleave with a merge. No-op write when the game is
+ * gone or already known. A failed stamp never strands the marker: it is released anyway.
+ */
+function confirmSave(uid: string, id: string): Promise<void> {
+  return withStorageLock(async () => {
+    try {
+      const current = await StorageService.loadGamesForWrite(uid);
+      const game = current.find(g => g.id === id);
+      if (game && game.serverKnown !== true) {
+        await StorageService.saveGames(
+          current.map(deserializeSyncedAt).map(g => (g.id === id ? { ...g, serverKnown: true as const } : g)),
+        );
+      }
+    } catch (err) {
+      console.warn('SyncService: failed to mark game serverKnown', err);
+    }
+    unmarkPending(pendingSaves, id);
+    await persistPending();
+  });
+}
+
+/**
  * Clear one share-delete marker, serialised against hydration exactly as above.
  * Not releasePending(): that one does ref-count arithmetic, and this half has no
  * ref count — one game, one share document, one delete.
@@ -410,7 +435,7 @@ async function flushOutbox(uid: string): Promise<void> {
       () => {
         if (currentGeneration(id) !== gen) return;
         resetBackoff();
-        return releasePending(pendingSaves, id);
+        return confirmSave(uid, id);
       },
       err => requeue(uid, 'save', id, err, gen),
     );
@@ -558,7 +583,7 @@ export class SyncService {
     if (uid) {
       saveGameToFirestore(uid, toWrite)
         .then(
-          () => (currentGeneration(game.id) === gen ? releasePending(pendingSaves, game.id) : undefined),
+          () => (currentGeneration(game.id) === gen ? confirmSave(uid, game.id) : undefined),
           err => requeue(uid, 'save', game.id, err, gen),
         );
     }
@@ -712,7 +737,7 @@ export class SyncService {
       for (const game of stamped) {
         const gen = gens.get(game.id)!;
         saveGameToFirestore(uid, game).then(
-          () => (currentGeneration(game.id) === gen ? releasePending(pendingSaves, game.id) : undefined),
+          () => (currentGeneration(game.id) === gen ? confirmSave(uid, game.id) : undefined),
           err => requeue(uid, 'save', game.id, err, gen),
         );
       }
