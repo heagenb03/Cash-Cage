@@ -18,9 +18,10 @@
  * modules; the wiring is a device-QA item.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet } from 'react-native';
+import { ActivityIndicator, RefreshControl, StyleSheet } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+import { useSharedGameDoc } from '@/hooks/useSharedGameDoc';
 
 import { Text, View } from '@/components/Themed';
 import { PreferredPayment } from '@/types/game';
@@ -32,9 +33,8 @@ import { groupSettlementsByRecipient } from '@/utils/settlementUtils';
 import { buildSummaryListData } from '@/utils/summaryListData';
 import { parseShareId } from '@/utils/shareLink';
 import { chipNamesFromBalances, filterSummaryInputs } from '@/utils/shareFilter';
-import { paymentMapFromSnapshot, SHARED_GAME_SCHEMA } from '@/utils/sharedGameSnapshot';
+import { paymentMapFromSnapshot } from '@/utils/sharedGameSnapshot';
 import { formatSharedAgo } from '@/utils/sharedAgo';
-import { fetchSharedGame, SharedGameDoc } from '@/services/sharedGameService';
 import { clearPendingShare, setPendingShare } from '@/services/pendingShare';
 import { track } from '@/services/usageEvents';
 import { DEFAULT_CURRENCY } from '@/constants/Currencies';
@@ -43,13 +43,6 @@ import SummaryHudHeader from '@/components/summary/SummaryHudHeader';
 import SummaryEmptyState from '@/components/summary/SummaryEmptyState';
 import PlayerFilterChips from '@/components/summary/PlayerFilterChips';
 import SharedGameChrome from '@/components/summary/SharedGameChrome';
-
-type LoadState =
-  | { status: 'loading' }
-  | { status: 'ready'; doc: SharedGameDoc }
-  | { status: 'missing' }
-  | { status: 'error' }
-  | { status: 'outdated' };
 
 export default function SharedGameScreen() {
   const params = useLocalSearchParams<{ shareId?: string }>();
@@ -60,7 +53,8 @@ export default function SharedGameScreen() {
   const shareId = parseShareId(params.shareId ?? null);
   const canView = !!user && !needsVerification(user, emailVerified);
 
-  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  // Initial load, plus refetch on return to the app and on pull (bug-769).
+  const { state, refreshing, refresh } = useSharedGameDoc(shareId, canView);
   const [selectedName, setSelectedName] = useState<string | null>(null);
 
   // If the navigator ever reuses this instance across a /g/A -> /g/B transition,
@@ -90,30 +84,12 @@ export default function SharedGameScreen() {
     else setPendingShare(shareId);
   }, [shareId, canView, authLoading]);
 
-  useEffect(() => {
-    if (!shareId || !canView) return;
-    let cancelled = false;
-    setState({ status: 'loading' });
-    fetchSharedGame(shareId)
-      .then(doc => {
-        if (cancelled) return;
-        if (!doc) return setState({ status: 'missing' });
-        // Installed builds are not upgradable on demand. A snapshot written by a
-        // NEWER build may hold a shape this one cannot draw.
-        if (doc.schema > SHARED_GAME_SCHEMA) return setState({ status: 'outdated' });
-        setState({ status: 'ready', doc });
-      })
-      .catch(() => {
-        if (!cancelled) setState({ status: 'error' });
-      });
-    return () => { cancelled = true; };
-  }, [shareId, canView]);
-
   const snapshot = state.status === 'ready' ? state.doc.snapshot : null;
 
   // Read off the DOCUMENT, not the snapshot: snapshot.date is the GAME's date.
-  // publishSharedGame rebuilds the body on every refresh, so createdAt is the
-  // MOST RECENT publish — which is exactly what this line must report.
+  // publishSharedGame rebuilds the body on every publish (a Share, and since
+  // bug-769 every re-completion of a shared game), so createdAt is the MOST RECENT
+  // publish — which is exactly what this line must report.
   const sharedAt = state.status === 'ready' ? state.doc.createdAt : null;
 
   // One formatter bundle per currency, not one per row. Keyed on the SNAPSHOT's
@@ -268,6 +244,15 @@ export default function SharedGameScreen() {
       paymentByName={paymentByName}
       reduceMotion={reduceMotion}
       ListHeaderComponent={listHeader}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={refresh}
+          tintColor="#B072BB"
+          colors={['#B072BB']}
+          progressBackgroundColor="#1A1A1A"
+        />
+      }
     />,
   );
 }

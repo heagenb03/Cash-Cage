@@ -14,7 +14,7 @@
  * is a sibling of this list in the host screen, outside the scroll area.
  */
 import React, { useCallback } from 'react';
-import { FlatList, ListRenderItemInfo } from 'react-native';
+import { FlatList, ListRenderItemInfo, RefreshControlProps } from 'react-native';
 import { View } from '@/components/Themed';
 import { PreferredPayment } from '@/types/game';
 import { SummaryListItem } from '@/utils/summaryListData';
@@ -39,6 +39,8 @@ export interface SummaryItemDeps {
 export interface SummaryViewProps extends SummaryItemDeps {
   data: SummaryListItem[];
   ListHeaderComponent?: React.ReactElement | null;
+  /** Pull-to-refresh, passed straight to the FlatList (shared-game page, bug-769). */
+  refreshControl?: React.ReactElement<RefreshControlProps>;
 }
 
 /**
@@ -116,6 +118,7 @@ export default function SummaryView({
   reduceMotion,
   onSamplePay,
   ListHeaderComponent,
+  refreshControl,
 }: SummaryViewProps) {
   const keyExtractor = useCallback((item: SummaryListItem) => item.key, []);
 
@@ -134,6 +137,7 @@ export default function SummaryView({
       renderItem={renderItem}
       keyExtractor={keyExtractor}
       ListHeaderComponent={ListHeaderComponent}
+      refreshControl={refreshControl}
       style={styles.scrollView}
       contentContainerStyle={styles.listContent}
       initialNumToRender={10}
