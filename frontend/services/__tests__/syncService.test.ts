@@ -1567,7 +1567,7 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     expect(await savedMarkers()).toEqual([]);
   });
 
-  it('unconfirmedGameCount counts saves and deletes once per game', async () => {
+  it('unsavedGameCount counts saves and deletes once per game', async () => {
     const held: (() => void)[] = [];
     const hold = () => new Promise<void>(res => { held.push(res); });
     (saveGameToFirestore as jest.Mock).mockImplementation(hold);
@@ -1580,16 +1580,16 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     await SyncService.saveGame(UID, game1);
     await SyncService.deleteGame(UID, 'game2');
     await settle();
-    expect(SyncService.unconfirmedGameCount()).toBe(2);
+    expect(SyncService.unsavedGameCount([])).toBe(2);
 
     held.forEach(release => release());
     await settle();
-    expect(SyncService.unconfirmedGameCount()).toBe(0);
+    expect(SyncService.unsavedGameCount([])).toBe(0);
 
     (saveGameToFirestore as jest.Mock).mockRejectedValue(denied());
     await SyncService.saveGame(UID, game1);
     await settle();
-    expect(SyncService.unconfirmedGameCount()).toBe(1);
+    expect(SyncService.unsavedGameCount([])).toBe(1);
   });
 
   it('two rejects of one game before the retry are both released by its ack', async () => {
@@ -1606,7 +1606,7 @@ describe('in-session retry of rejected writes (bug-384 / outbox follow-up)', () 
     await advance(30_000);
     expect(saveGameToFirestore).toHaveBeenCalledTimes(3);
     expect(await savedMarkers()).toEqual([]);
-    expect(SyncService.unconfirmedGameCount()).toBe(0);
+    expect(SyncService.unsavedGameCount([])).toBe(0);
   });
 
   it('a reject queued behind a superseded entry keeps its own reference and is re-sent', async () => {
@@ -2400,5 +2400,59 @@ describe('bug-772: games absent from Firestore', () => {
     expect((await StorageService.loadGames()).map(x => x.id)).toEqual(['g1']);
     expect(delivered[delivered.length - 1].map(x => x.id)).toEqual(['g1']);
     expect(saveGameToFirestore).not.toHaveBeenCalled();
+  });
+});
+
+describe('bug-772: unsavedGameCount', () => {
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await jest.advanceTimersByTimeAsync(0);
+  };
+  const neverUploaded = (id: string) =>
+    ({ ...makeGame([{ id: 'A', name: 'Alice' }]), id, syncedAt: undefined, serverKnown: undefined }) as Game;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    SyncService.clearPendingMutations();
+    jest.useRealTimers();
+  });
+
+  it('counts a never-uploaded game that has no marker', () => {
+    expect(SyncService.unsavedGameCount([neverUploaded('g1')])).toBe(1);
+  });
+
+  it('does not count a server-known game', () => {
+    const synced = { ...neverUploaded('g1'), syncedAt: new Date(123) } as Game;
+    const acked = { ...neverUploaded('g2'), serverKnown: true } as Game;
+    expect(SyncService.unsavedGameCount([synced, acked])).toBe(0);
+  });
+
+  it('counts a game that is both marked and never uploaded once', async () => {
+    (saveGameToFirestore as jest.Mock).mockReturnValue(new Promise<void>(() => {}));
+    const g = neverUploaded('g1');
+    await StorageService.saveGames([g]);
+    await SyncService.saveGame(UID, g);
+    await settle();
+    expect(SyncService.unsavedGameCount([g])).toBe(1);
+  });
+
+  it('counts a pending delete for an id that is not in games', async () => {
+    (deleteGameFromFirestore as jest.Mock).mockReturnValue(new Promise<void>(() => {}));
+    await SyncService.deleteGame(UID, 'gone');
+    await settle();
+    expect(SyncService.unsavedGameCount([])).toBe(1);
+  });
+
+  it('is 0 for the same game after its save is acknowledged', async () => {
+    const g = neverUploaded('g1');
+    await StorageService.saveGames([g]);
+    expect(SyncService.unsavedGameCount([g])).toBe(1);
+    await SyncService.saveGame(UID, g);
+    await settle();
+    const reloaded = await StorageService.loadGames();
+    expect(SyncService.unsavedGameCount(reloaded)).toBe(0);
+    expect((await StorageService.loadPendingMutations()).saves).toEqual([]);
   });
 });

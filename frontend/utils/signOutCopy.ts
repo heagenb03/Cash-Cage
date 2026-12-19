@@ -4,7 +4,7 @@
  * Sign-out removes this account's games from the device (GameContext runs
  * StorageService.clearAll() on every uid change). Games the server has come back on the
  * next sign-in; a game with a write the server has not acknowledged loses that write.
- * `unconfirmed` is SyncService.unconfirmedGameCount().
+ * `unconfirmed` is SyncService.unsavedGameCount(games).
  */
 export function signOutBody(email: string, unconfirmed: number): string {
   const head = `Sign out of ${email}?\n`;

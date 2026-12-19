@@ -946,7 +946,7 @@ export default function SettingsScreen() {
         />
         <Text style={appModalStyles.title}>Sign Out</Text>
         <Text style={styles.modalBody}>
-          {signOutBody(email, SyncService.unconfirmedGameCount())}
+          {signOutBody(email, SyncService.unsavedGameCount(games))}
         </Text>
 
         {modalError ? (

@@ -867,11 +867,16 @@ export class SyncService {
     }
   }
 
-  static unconfirmedGameCount(): number {
-    // Games whose latest save or delete the server has not acknowledged — what a
-    // sign-out (StorageService.clearAll) would lose. Share deletes are not counted:
+  static unsavedGameCount(games: Game[]): number {
+    // Games a sign-out (StorageService.clearAll) would lose: those whose latest save or
+    // delete the server has not acknowledged, plus local games the server has never had
+    // (no marker, so only the games list reveals them). Share deletes are not counted:
     // losing one costs nothing the user sees (see deleteGame's residual-leak note).
-    return new Set([...pendingSaves.keys(), ...pendingDeletes.keys()]).size;
+    const ids = new Set([...pendingSaves.keys(), ...pendingDeletes.keys()]);
+    for (const g of games) {
+      if (!isServerKnown(g)) ids.add(g.id);
+    }
+    return ids.size;
   }
 
   /**
