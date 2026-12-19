@@ -560,6 +560,48 @@ describe('a second device whose account was deleted elsewhere', () => {
     });
     expect(fb().firebaseSignOut).toHaveBeenCalledTimes(1);
     expect(keys().purgeAccountLocalData).toHaveBeenCalledTimes(1);
+    expect(keys().purgeAccountLocalData).toHaveBeenCalledWith('A');
+  });
+
+  it('reconnect path: the SDK signing itself out before the answer still purges A once', async () => {
+    await signedIn();
+    await fire(); // cannot tell -> goneCheckUid = 'A'
+    await act(async () => {
+      mockSetOnline(false);
+    });
+    let release!: () => void;
+    const gate = new Promise<void>(r => (release = r));
+    fb().isAccountGone.mockImplementation(async () => {
+      fb().auth.currentUser = null;
+      await mockAuthCb!(null);
+      await gate; // let React commit the cleared goneCheckUid first
+      return true;
+    });
+    await act(async () => {
+      mockSetOnline(true);
+    });
+    await act(async () => {
+      release();
+    });
+    expect(keys().purgeAccountLocalData).toHaveBeenCalledTimes(1);
+    expect(keys().purgeAccountLocalData).toHaveBeenCalledWith('A');
+    expect(fb().createUserDocument).not.toHaveBeenCalled();
+  });
+
+  it('reconnect path: a different user signed in drops the check without asking or wiping', async () => {
+    await signedIn();
+    await fire(); // goneCheckUid = 'A'
+    await act(async () => {
+      mockSetOnline(false);
+    });
+    fb().isAccountGone.mockClear();
+    fb().auth.currentUser = user('C'); // switched without the auth callback
+    await act(async () => {
+      mockSetOnline(true);
+    });
+    expect(fb().isAccountGone).not.toHaveBeenCalled();
+    expect(fb().firebaseSignOut).not.toHaveBeenCalled();
+    expect(keys().purgeAccountLocalData).not.toHaveBeenCalled();
   });
 
   it('the SDK signing itself out before the answer still purges A once', async () => {
@@ -598,7 +640,28 @@ describe('a second device whose account was deleted elsewhere', () => {
       expect(keys().purgeAccountLocalData).toHaveBeenCalledWith('A');
     });
 
+    it('backoff ends cannot-tell while still signed in: asks again on the next reconnect', async () => {
+      fb().createUserDocument.mockRejectedValueOnce({ code: 'permission-denied' });
+      await signedIn();
+      fb().isAccountGone.mockResolvedValue(undefined);
+      await fire();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(2000 + 5000 + 15000 + 30000 + 60000);
+      });
+      expect(fb().firebaseSignOut).not.toHaveBeenCalled();
+      fb().isAccountGone.mockResolvedValue(true);
+      await act(async () => {
+        mockSetOnline(false);
+      });
+      await act(async () => {
+        mockSetOnline(true);
+      });
+      expect(fb().firebaseSignOut).toHaveBeenCalledTimes(1);
+      expect(keys().purgeAccountLocalData).toHaveBeenCalledWith('A');
+    });
+
     it('a different user signing in during the backoff is not signed out or purged', async () => {
+      const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
       await signedIn();
       await fire();
       fb().isAccountGone.mockResolvedValue(true);
@@ -610,6 +673,11 @@ describe('a second device whose account was deleted elsewhere', () => {
       });
       expect(fb().firebaseSignOut).not.toHaveBeenCalled();
       expect(keys().purgeAccountLocalData).not.toHaveBeenCalled();
+      expect(errSpy).not.toHaveBeenCalledWith(
+        expect.stringContaining('heal refused'),
+        expect.anything(),
+      );
+      errSpy.mockRestore();
     });
   });
 });

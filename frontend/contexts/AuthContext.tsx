@@ -292,6 +292,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!notSomeoneElse(uid) || deletingRef.current) return;
     wipingUidRef.current = uid;
     setGoneCheckUid(null);
+    // deletingRef and healingRef stay set after the SDK signs itself out (the null branch of
+    // onAuthStateChanged may have reset them already); the next sign-in resets both. Intended.
     beginAccountDeletion();
     discardUsageEvents(uid);
     try {
@@ -328,15 +330,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch (err: any) {
       if (err?.code === 'permission-denied') {
         // Refused: either the account is gone (rules block a deleted uid) or a token blip.
-        const again = await askGoneWithBackoff(isAccountGone, {
-          stillCurrent: () => {
-            const cur = auth.currentUser;
-            return !!cur && cur.uid === uid && !deletingRef.current;
-          },
-        });
+        const stillCurrent = (): boolean => {
+          const cur = auth.currentUser;
+          return !!cur && cur.uid === uid && !deletingRef.current;
+        };
+        const again = await askGoneWithBackoff(isAccountGone, { stillCurrent });
         if (again === true) {
           await wipeAccountGoneElsewhere(uid);
-        } else {
+        } else if (stillCurrent()) {
+          // Cannot tell (offline): ask again on the next reconnect. false: stop for the session.
+          if (again === undefined) setGoneCheckUid(uid);
           console.error('AuthContext: heal refused and account not confirmed gone', err);
         }
         return;
@@ -539,11 +542,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAccountGone()
       .catch(() => undefined)
       .then(async gone => {
-        if (cancelled || deletingRef.current) return;
+        // A "gone" answer is what makes the SDK sign itself out, which clears goneCheckUid and
+        // cancels this effect: never gate the wipe on `cancelled` (the wipe has its own guards).
         if (gone === true) {
           await wipeAccountGoneElsewhere(uid);
           return;
         }
+        if (cancelled || deletingRef.current) return;
         const now = auth.currentUser;
         if (!now || now.uid !== uid) {
           setGoneCheckUid(current => (current === uid ? null : current));
