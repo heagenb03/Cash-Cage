@@ -23,6 +23,7 @@ import {
   withStorageLock,
   unionRecoverablePlayerFields,
   isServerKnown,
+  reconcileDeviceOnly,
 } from '@/services/syncService';
 import { StorageService } from '@/services/storageService';
 import {
@@ -175,6 +176,84 @@ describe('an abort during the locked read does not save the merge', () => {
     expect(onRemoteUpdate).not.toHaveBeenCalled();
     loadSpy.mockRestore();
     saveSpy.mockRestore();
+  });
+});
+
+describe('reconcileDeviceOnly (bug-772 rule)', () => {
+  const mk = (id: string, extra: Partial<Game> = {}): Game =>
+    ({ ...makeGame([{ id: 'A', name: 'Alice' }]), id, syncedAt: undefined, ...extra }) as Game;
+  const none = new Set<string>();
+
+  it('keeps and uploads a never-uploaded game that is absent remotely', () => {
+    const g = mk('g1');
+    const r = reconcileDeviceOnly([g], none, { activeGameId: null, pendingIds: none });
+    expect(r).toEqual({ games: [g], upload: ['g1'], dropped: [] });
+  });
+
+  it('drops a server-known game (syncedAt) absent remotely', () => {
+    const g = mk('g1', { syncedAt: new Date('2026-07-01T00:00:00Z') });
+    const r = reconcileDeviceOnly([g], none, { activeGameId: null, pendingIds: none });
+    expect(r).toEqual({ games: [], upload: [], dropped: ['g1'] });
+  });
+
+  it('drops a server-known game (serverKnown flag) absent remotely', () => {
+    const g = mk('g1', { serverKnown: true });
+    const r = reconcileDeviceOnly([g], none, { activeGameId: null, pendingIds: none });
+    expect(r).toEqual({ games: [], upload: [], dropped: ['g1'] });
+  });
+
+  it('keeps the active game, stripped of syncedAt and serverKnown, and uploads it', () => {
+    const g = mk('g1', { syncedAt: new Date('2026-07-01T00:00:00Z'), serverKnown: true });
+    const r = reconcileDeviceOnly([g], none, { activeGameId: 'g1', pendingIds: none });
+    expect(r.upload).toEqual(['g1']);
+    expect(r.dropped).toEqual([]);
+    expect(r.games).toHaveLength(1);
+    expect(r.games[0].syncedAt).toBeUndefined();
+    expect(r.games[0].serverKnown).toBeUndefined();
+    expect('syncedAt' in r.games[0]).toBe(false);
+    expect('serverKnown' in r.games[0]).toBe(false);
+    expect(g.syncedAt).toBeDefined();
+    expect(g.serverKnown).toBe(true);
+  });
+
+  it('uploads an active game that was never server-known, unchanged', () => {
+    const g = mk('g1');
+    const r = reconcileDeviceOnly([g], none, { activeGameId: 'g1', pendingIds: none });
+    expect(r).toEqual({ games: [g], upload: ['g1'], dropped: [] });
+  });
+
+  it('passes a game present remotely through as the same object', () => {
+    const g = mk('g1', { syncedAt: new Date('2026-07-01T00:00:00Z') });
+    const r = reconcileDeviceOnly([g], new Set(['g1']), { activeGameId: null, pendingIds: none });
+    expect(r.games[0]).toBe(g);
+    expect(r.upload).toEqual([]);
+    expect(r.dropped).toEqual([]);
+  });
+
+  it('keeps a pending id absent remotely without uploading it', () => {
+    const g = mk('g1', { syncedAt: new Date('2026-07-01T00:00:00Z') });
+    const r = reconcileDeviceOnly([g], none, { activeGameId: null, pendingIds: new Set(['g1']) });
+    expect(r.games[0]).toBe(g);
+    expect(r.upload).toEqual([]);
+    expect(r.dropped).toEqual([]);
+  });
+
+  it('preserves order across a mixed set', () => {
+    const a = mk('a');
+    const b = mk('b', { serverKnown: true });
+    const c = mk('c');
+    const r = reconcileDeviceOnly([a, b, c], none, { activeGameId: null, pendingIds: none });
+    expect(r.games.map(g => g.id)).toEqual(['a', 'c']);
+    expect(r.upload).toEqual(['a', 'c']);
+    expect(r.dropped).toEqual(['b']);
+  });
+
+  it('returns empty results for empty input', () => {
+    expect(reconcileDeviceOnly([], none, { activeGameId: null, pendingIds: none })).toEqual({
+      games: [],
+      upload: [],
+      dropped: [],
+    });
   });
 });
 

@@ -1039,3 +1039,49 @@ export function applyPendingMutations(
 
   return result.filter(game => !deletes.has(game.id));
 }
+
+export interface DeviceOnlyResult {
+  games: Game[];
+  upload: string[];
+  dropped: string[];
+}
+
+/**
+ * Decide the fate of local games that Firestore does not list (bug-772).
+ *
+ * A game the server has had (syncedAt or serverKnown) and no longer lists was
+ * deleted elsewhere: drop it. A game the server never had was never uploaded:
+ * keep it and upload it. The active game is always kept and, if server-known,
+ * re-uploaded as new (its server flags are stripped). Games in remoteIds or
+ * pendingIds pass through untouched. Pure.
+ */
+export function reconcileDeviceOnly(
+  games: Game[],
+  remoteIds: Set<string>,
+  opts: { activeGameId: string | null; pendingIds: Set<string> },
+): DeviceOnlyResult {
+  const kept: Game[] = [];
+  const upload: string[] = [];
+  const dropped: string[] = [];
+
+  for (const game of games) {
+    if (remoteIds.has(game.id) || opts.pendingIds.has(game.id)) {
+      kept.push(game);
+    } else if (game.id === opts.activeGameId) {
+      if (isServerKnown(game)) {
+        const { syncedAt: _syncedAt, serverKnown: _serverKnown, ...rest } = game;
+        kept.push(rest as Game);
+      } else {
+        kept.push(game);
+      }
+      upload.push(game.id);
+    } else if (isServerKnown(game)) {
+      dropped.push(game.id);
+    } else {
+      kept.push(game);
+      upload.push(game.id);
+    }
+  }
+
+  return { games: kept, upload, dropped };
+}
