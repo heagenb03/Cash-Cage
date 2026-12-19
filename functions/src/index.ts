@@ -3,7 +3,7 @@ import { logger } from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { defineBoolean } from 'firebase-functions/params';
 import { appCheckGate } from './appCheckGate';
-import { deleteAccount, removeDeletionMarker, writeDeletionMarker } from './accountDeletion';
+import { deleteAccount, deleteAuthUserTolerant, removeDeletionMarker, writeDeletionMarker } from './accountDeletion';
 import { deleteSharedGamesForOwner } from './sharedGamesCleanup';
 import {
   isFirestoreNotFound,
@@ -67,7 +67,7 @@ export const deleteUserData = onCall({ secrets: ['REVENUECAT_SECRET_API_KEY'] },
       // 3. Recursively delete Firestore documents under /users/{uid}
       deleteUserTree: () => db.recursiveDelete(db.doc(`users/${uid}`)),
       // 4. Delete the Firebase Auth user
-      deleteAuthUser: () => admin.auth().deleteUser(uid),
+      deleteAuthUser: () => deleteAuthUserTolerant(() => admin.auth().deleteUser(uid)),
       removeMarker: () => removeDeletionMarker(db, uid),
       logError: (msg, err) => logger.error(msg, err),
     });

@@ -29,6 +29,24 @@ export async function removeDeletionMarker(db: firestore.Firestore, uid: string)
   await db.doc(`deletedUsers/${uid}`).delete();
 }
 
+/** True when err is the Admin SDK's "no such user" error. */
+export function isAuthUserNotFound(err: unknown): boolean {
+  return (err as { code?: string } | null | undefined)?.code === 'auth/user-not-found';
+}
+
+/**
+ * Run the auth-user delete, treating "already gone" as success. A repeat or
+ * concurrent deleteUserData for a deleted uid must not fail and remove the
+ * marker, which would reopen the token-hour window the marker closes.
+ */
+export async function deleteAuthUserTolerant(deleteUser: () => Promise<unknown>): Promise<void> {
+  try {
+    await deleteUser();
+  } catch (err) {
+    if (!isAuthUserNotFound(err)) throw err;
+  }
+}
+
 export interface DeleteAccountSteps {
   writeMarker(): Promise<void>;
   cancelRevenueCat(): Promise<void>;
