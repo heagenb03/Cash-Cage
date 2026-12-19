@@ -35,10 +35,12 @@ jest.mock('@/contexts/NetworkContext', () => ({ useNetwork: () => ({ isOnline: m
 
 const mockGoBack = jest.fn();
 const mockDispatch = jest.fn();
+const mockSetOptions = jest.fn();
 const mockNavigation = {
   canGoBack: () => true,
   goBack: (...a: any[]) => mockGoBack(...a),
   dispatch: (...a: any[]) => mockDispatch(...a),
+  setOptions: (...a: any[]) => mockSetOptions(...a),
 };
 jest.mock('expo-router', () => ({
   useNavigation: () => mockNavigation,
@@ -241,7 +243,7 @@ describe('report screen', () => {
 
   describe('discard prompt', () => {
     const ACTION = { type: 'POP' };
-    // usePreventRemove only calls back while it holds; it also blocks the iOS edge swipe then.
+    // usePreventRemove only calls back while it holds (header back arrow, Android back).
     const holds = () => mockPreventRemove?.prevent === true;
     const leave = () => {
       if (holds()) mockPreventRemove!.cb({ data: { action: ACTION } });
@@ -547,5 +549,37 @@ describe('report screen', () => {
       }
       expect(scrollTo).toHaveBeenCalledTimes(5);
     });
+  });
+});
+
+describe('edge swipe (bug-775)', () => {
+  const lastGesture = () => mockSetOptions.mock.calls.at(-1)?.[0]?.gestureEnabled;
+
+  it('turns the swipe off while there is unsent text', async () => {
+    expect(lastGesture()).toBe(true);
+    await typeText('x');
+    expect(lastGesture()).toBe(false);
+  });
+
+  it('turns it back on when the text is cleared', async () => {
+    await typeText('x');
+    await typeText('  ');
+    expect(lastGesture()).toBe(true);
+  });
+
+  it('turns it back on after a successful send', async () => {
+    await typeText('x');
+    await press('report-send');
+    expect(mockSendReport).toHaveBeenCalledTimes(1);
+    expect(lastGesture()).toBe(true);
+  });
+
+  it('restores it on unmount', async () => {
+    await typeText('x');
+    expect(lastGesture()).toBe(false);
+    await act(async () => {
+      tree.unmount();
+    });
+    expect(lastGesture()).toBe(true);
   });
 });

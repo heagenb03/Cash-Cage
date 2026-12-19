@@ -254,10 +254,16 @@ export default function ReportScreen() {
 
   const trimmed = text.trim();
 
-  // usePreventRemove (not a raw beforeRemove listener) also turns off native-stack's iOS edge
-  // swipe while it holds, so the swipe cannot pop the screen past the prompt. No prompt when the
-  // text is empty, while a send is in flight, or after a successful send (Done leaves freely).
-  usePreventRemove(trimmed.length > 0 && !sending && !sent, ({ data }) => {
+  // Unsent text: the header back arrow and Android back go through usePreventRemove's prompt. The iOS
+  // edge swipe is turned off separately: on device it popped the screen before the prompt showed
+  // (bug-775). No prompt and no block when the text is empty, a send is in flight, or after a send.
+  const holdsUnsent = trimmed.length > 0 && !sending && !sent;
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !holdsUnsent });
+    return () => navigation.setOptions({ gestureEnabled: true });
+  }, [navigation, holdsUnsent]);
+
+  usePreventRemove(holdsUnsent, ({ data }) => {
     Alert.alert('Discard this report?', undefined, [
       { text: 'Keep editing', style: 'cancel' },
       {
