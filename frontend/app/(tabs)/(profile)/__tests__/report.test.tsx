@@ -433,6 +433,32 @@ describe('report screen', () => {
       expect(inputMinHeight()).toBe(130);
     });
 
+    const inputMaxHeight = () =>
+      [first('report-text').props.style].flat(3).filter(Boolean).reduce((m: any, s: any) => s.maxHeight ?? m, undefined);
+
+    it('caps the text box at its min height so it scrolls inside (bug-774)', async () => {
+      const { handlers } = await mountAndroid();
+      const cardNode = tree.root
+        .findAll(
+          (n) =>
+            typeof n.props.onLayout === 'function' &&
+            n.props.testID !== 'report-text' &&
+            n.findAll((c) => c.props.testID === 'report-text').length > 0,
+        )
+        .pop()!;
+      await layout(cardNode, 90, 164);
+      await layout(first('report-text'), 17, 130);
+      const send = byId('report-send').find((n) => typeof n.props.onLayout === 'function')!;
+      await layout(send, 338, 54);
+      expect(inputMaxHeight()).toBe(130);
+      expect(first('report-text').props.scrollEnabled).not.toBe(false);
+      await show(handlers);
+      expect(inputMinHeight()).toBe(89);
+      expect(inputMaxHeight()).toBe(89);
+      await hide(handlers);
+      expect(inputMaxHeight()).toBe(130);
+    });
+
     it('scrolls to the end without animation one frame after the content grows', async () => {
       const { handlers, scroll, scrollToEnd } = await mountAndroid();
       await grow(scroll, 600);

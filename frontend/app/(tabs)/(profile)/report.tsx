@@ -383,7 +383,7 @@ export default function ReportScreen() {
           <View style={styles.textCard} onLayout={onCardLayout}>
             <TextInput
               testID="report-text"
-              style={[styles.textInput, { minHeight: inputMinHeight }]}
+              style={[styles.textInput, { minHeight: inputMinHeight, maxHeight: inputMinHeight }]}
               onLayout={onInputLayout}
               value={text}
               onChangeText={(t) => {
