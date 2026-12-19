@@ -286,6 +286,24 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
         if (game) {
           GameService.cacheSettlements(game, result);
           await updateGame(game);
+
+          // bug-769: a solve on open (no valid cache, e.g. a fallback from completion) can
+          // change what the host sees; a link already sent must follow. Compared with what
+          // the summary showed before the solve, so an unchanged result writes nothing.
+          if (
+            user?.uid &&
+            shouldRepublishOnSettle(game, { uid: user.uid, isOnline }) &&
+            settlementsDiffer(summary.settlements, result.settlements)
+          ) {
+            republishSharedGameInBackground({
+              uid: user.uid,
+              game,
+              balances: summary.balances,
+              settlements: result.settlements,
+              totalPot: summary.totalPot,
+              currency,
+            });
+          }
         }
 
         if (isFallbackSource(result.source)) {

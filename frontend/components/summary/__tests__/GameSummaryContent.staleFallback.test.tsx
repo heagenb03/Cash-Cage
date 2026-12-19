@@ -137,7 +137,7 @@ describe('GameSummaryContent cached fallback', () => {
 describe('GameSummaryContent Retry republishes a shared link (bug-769)', () => {
   const shared = (g: Game): Game => ({ ...g, shareId: 'abcdefghij0123456789', shareAcked: true });
   const pressRetry = async (r: TestRenderer.ReactTestRenderer) => {
-    const btn = r.root.find(n => n.props.accessibilityLabel === 'Retry for optimal settlements' && n.props.onPress);
+    const btn = r.root.findAll((n: any) => n.props.accessibilityLabel === 'Retry for optimal settlements' && n.props.onPress)[0];
     await act(async () => {
       await btn.props.onPress();
     });
@@ -172,6 +172,46 @@ describe('GameSummaryContent Retry republishes a shared link (bug-769)', () => {
     });
     const r = await render(makeGame([30, 10]));
     await pressRetry(r);
+    expect(mockRepublish).not.toHaveBeenCalled();
+  });
+});
+
+describe('GameSummaryContent server re-solve on open republishes a shared link (bug-769)', () => {
+  const shared = (g: Game): Game => ({ ...g, shareId: 'abcdefghij0123456789', shareAcked: true });
+
+  beforeEach(() => {
+    // No valid cache: the summary solves on open.
+    (GameService.getCachedSettlements as jest.Mock).mockReturnValue(null);
+  });
+
+  it('republishes when the solve on open changes the settlements of an acked share', async () => {
+    const game = shared(makeGame([30, 10]));
+    const shown = GameService.generateGameSummary(game).settlements;
+    const server = [{ from: 'Bob', to: 'Ann', amount: 5 }];
+    expect(server).not.toEqual(shown);
+    mockGetSettlements.mockResolvedValue({ settlements: server, algorithm: 'milp', source: 'server', generatedAt: 'x' });
+    await render(game);
+    expect(mockRepublish).toHaveBeenCalledTimes(1);
+    expect(mockRepublish.mock.calls[0][0]).toMatchObject({ uid: 'u1', settlements: server });
+  });
+
+  it('does not republish when the solve on open matches what was shown', async () => {
+    const game = shared(makeGame([30, 10]));
+    const shown = GameService.generateGameSummary(game).settlements;
+    mockGetSettlements.mockResolvedValue({ settlements: shown, algorithm: 'milp', source: 'server', generatedAt: 'x' });
+    await render(game);
+    expect(mockGetSettlements).toHaveBeenCalledTimes(1);
+    expect(mockRepublish).not.toHaveBeenCalled();
+  });
+
+  it('does not republish a game that was never shared', async () => {
+    mockGetSettlements.mockResolvedValue({
+      settlements: [{ from: 'Bob', to: 'Ann', amount: 5 }],
+      algorithm: 'milp',
+      source: 'server',
+      generatedAt: 'x',
+    });
+    await render(makeGame([30, 10]));
     expect(mockRepublish).not.toHaveBeenCalled();
   });
 });
