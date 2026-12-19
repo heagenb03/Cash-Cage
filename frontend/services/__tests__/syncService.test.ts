@@ -238,6 +238,15 @@ describe('reconcileDeviceOnly (bug-772 rule)', () => {
     expect(r.dropped).toEqual([]);
   });
 
+  it('passes a game that is both active and pending through unchanged, syncedAt intact', () => {
+    const g = mk('g1', { syncedAt: new Date('2026-07-01T00:00:00Z'), serverKnown: true });
+    const r = reconcileDeviceOnly([g], none, { activeGameId: 'g1', pendingIds: new Set(['g1']) });
+    expect(r.games[0]).toBe(g);
+    expect(r.games[0].syncedAt).toBeDefined();
+    expect(r.upload).toEqual([]);
+    expect(r.dropped).toEqual([]);
+  });
+
   it('preserves order across a mixed set', () => {
     const a = mk('a');
     const b = mk('b', { serverKnown: true });
@@ -2454,5 +2463,148 @@ describe('bug-772: unsavedGameCount', () => {
     const reloaded = await StorageService.loadGames();
     expect(SyncService.unsavedGameCount(reloaded)).toBe(0);
     expect((await StorageService.loadPendingMutations()).saves).toEqual([]);
+  });
+});
+
+describe('bug-772 final review fixes', () => {
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await jest.advanceTimersByTimeAsync(0);
+  };
+  const serverKnownGame = (id: string) => ({ ...makeGame([{ id: 'A', name: 'Alice' }]), id }) as Game;
+  const neverUploaded = (id: string) => ({ ...serverKnownGame(id), syncedAt: undefined }) as Game;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    SyncService.clearPendingMutations();
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  // F1
+  it('loadUnsavedGameCount counts from storage, not from a stale in-memory copy', async () => {
+    const stale = neverUploaded('g1'); // what React state still holds
+    await StorageService.saveGames([{ ...stale, serverKnown: true } as Game]); // what the ack stamped
+    expect(SyncService.unsavedGameCount([stale])).toBe(1);
+    await expect(SyncService.loadUnsavedGameCount([stale])).resolves.toBe(0);
+  });
+
+  it('loadUnsavedGameCount falls back to the in-memory count when the read fails', async () => {
+    jest.spyOn(StorageService, 'loadGamesForWrite').mockRejectedValue(new Error('boom'));
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(SyncService.loadUnsavedGameCount([neverUploaded('g1')])).resolves.toBe(1);
+  });
+
+  // F2
+  it('a skipped upload (listsRepaired) is not an ack: no serverKnown, and the next merge keeps the game', async () => {
+    const g = { ...neverUploaded('g1'), listsRepaired: true } as Game;
+    await StorageService.saveGames([g]);
+    await StorageService.saveGamesOwner(UID);
+    await SyncService.saveGame(UID, g);
+    await settle();
+    const [stored] = await StorageService.loadGames();
+    expect(stored.serverKnown).toBeUndefined();
+    expect((await StorageService.loadPendingMutations()).saves).toEqual([]);
+
+    await SyncService.loadGames(UID);
+    await settle();
+    expect((await StorageService.loadGames()).map(x => x.id)).toEqual(['g1']);
+  });
+
+  // F3
+  it('an abort while the owner read is pending stamps no owner and queues nothing', async () => {
+    await StorageService.saveGames([neverUploaded('g1')]);
+    const controller = new AbortController();
+    const realOwner = StorageService.loadGamesOwner.bind(StorageService);
+    let releaseOwner!: () => void;
+    jest.spyOn(StorageService, 'loadGamesOwner').mockImplementation(async () => {
+      await new Promise<void>(res => { releaseOwner = res; });
+      return realOwner();
+    });
+    await SyncService.loadGames(UID, undefined, controller.signal);
+    await settle();
+    controller.abort();
+    releaseOwner();
+    await settle();
+    expect(await AsyncStorage.getItem('@cashcage:gamesOwner')).toBeNull();
+    expect((await StorageService.loadPendingMutations()).saves).toEqual([]);
+    expect(saveGameToFirestore).not.toHaveBeenCalled();
+  });
+
+  it('an abort while the active-game read is pending queues and uploads nothing', async () => {
+    await StorageService.saveGames([neverUploaded('g1')]);
+    await StorageService.saveGamesOwner(UID);
+    const controller = new AbortController();
+    const realActive = StorageService.loadActiveGameId.bind(StorageService);
+    let releaseActive!: () => void;
+    jest.spyOn(StorageService, 'loadActiveGameId').mockImplementation(async () => {
+      await new Promise<void>(res => { releaseActive = res; });
+      return realActive();
+    });
+    await SyncService.loadGames(UID, undefined, controller.signal);
+    await settle();
+    controller.abort();
+    releaseActive();
+    await settle();
+    expect((await StorageService.loadPendingMutations()).saves).not.toContain('g1');
+    expect(saveGameToFirestore).not.toHaveBeenCalled();
+  });
+
+  // F4
+  it('an owner read error neither drops, uploads nor re-stamps', async () => {
+    await StorageService.saveGames([serverKnownGame('a'), neverUploaded('b')]);
+    await StorageService.saveGamesOwner('other');
+    jest.spyOn(StorageService, 'loadGamesOwner').mockRejectedValue(new Error('boom'));
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await SyncService.loadGames(UID);
+    await settle();
+    expect((await StorageService.loadGames()).map(g => g.id).sort()).toEqual(['a', 'b']);
+    expect(saveGameToFirestore).not.toHaveBeenCalled();
+    expect(await AsyncStorage.getItem('@cashcage:gamesOwner')).toBe('other');
+  });
+
+  it('a failed owner stamp neither drops nor queues anything', async () => {
+    await StorageService.saveGames([serverKnownGame('a'), neverUploaded('b')]);
+    jest.spyOn(StorageService, 'saveGamesOwner').mockRejectedValue(new Error('full'));
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await SyncService.loadGames(UID);
+    await settle();
+    expect((await StorageService.loadGames()).map(g => g.id).sort()).toEqual(['a', 'b']);
+    expect(saveGameToFirestore).not.toHaveBeenCalled();
+    expect((await StorageService.loadPendingMutations()).saves).toEqual([]);
+  });
+
+  // F5
+  it('the last-opened game is dropped when it is completed', async () => {
+    await StorageService.saveGames([{ ...serverKnownGame('g1'), status: 'completed' } as Game]);
+    await StorageService.saveGamesOwner(UID);
+    await StorageService.saveActiveGameId('g1');
+    await SyncService.loadGames(UID);
+    await settle();
+    expect(await StorageService.loadGames()).toEqual([]);
+    expect(saveGameToFirestore).not.toHaveBeenCalled();
+  });
+
+  // F6
+  it('an ack on a game that already has syncedAt does not rewrite the games list', async () => {
+    const g = serverKnownGame('g1');
+    await StorageService.saveGames([g]);
+    const saveSpy = jest.spyOn(StorageService, 'saveGames');
+    await SyncService.saveGame(UID, g);
+    await settle();
+    expect(saveGameToFirestore).toHaveBeenCalledTimes(1);
+    expect(saveSpy).toHaveBeenCalledTimes(1); // saveGame's own local write only, no ack stamp
+  });
+
+  // F7
+  it('logs a count (no ids) when it drops games', async () => {
+    await StorageService.saveGames([serverKnownGame('secret-id')]);
+    await StorageService.saveGamesOwner(UID);
+    const info = jest.spyOn(console, 'info').mockImplementation(() => {});
+    await SyncService.loadGames(UID);
+    await settle();
+    expect(info).toHaveBeenCalledWith('SyncService: dropped 1 local game(s) the server no longer has');
   });
 });

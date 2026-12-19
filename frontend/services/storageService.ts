@@ -216,13 +216,13 @@ export class StorageService {
     }
   }
 
-  /** Uid the local games list belongs to; null when unstamped or on a read error. */
+  /** Uid the local games list belongs to; null only when unstamped. Throws on a read error. */
   static async loadGamesOwner(): Promise<string | null> {
     try {
       return (await AsyncStorage.getItem(GAMES_OWNER_KEY)) || null;
     } catch (error) {
       console.error('Error loading games owner:', error);
-      return null;
+      throw error;
     }
   }
 

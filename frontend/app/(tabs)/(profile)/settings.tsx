@@ -215,6 +215,10 @@ export default function SettingsScreen() {
     }
   };
   const [activeModal, setActiveModal] = useState<ActiveModal>('none');
+  const [storedUnsavedCount, setStoredUnsavedCount] = useState<number | null>(null);
+  const signOutCountRequestRef = useRef(0);
+  const gamesRef = useRef(games);
+  gamesRef.current = games;
   const [modalLoading, setModalLoading] = useState(false);
   const [modalError, setModalError] = useState('');
 
@@ -245,6 +249,15 @@ export default function SettingsScreen() {
     }
     if (modal === 'deleteAccountConfirm') setDeleteConfirmInput('');
     if (modal === 'deleteAccountReauth') setReauthPassword('');
+    if (modal === 'signOutConfirm') {
+      // The count comes from storage (the upload ack stamps serverKnown only there); until
+      // the read lands the dialog shows the state-based count, never a lower one.
+      const requestId = ++signOutCountRequestRef.current;
+      setStoredUnsavedCount(null);
+      SyncService.loadUnsavedGameCount(gamesRef.current).then(count => {
+        if (requestId === signOutCountRequestRef.current) setStoredUnsavedCount(count);
+      });
+    }
 
     setActiveModal(modal);
   }, [defaultBuyIn]);
@@ -946,7 +959,7 @@ export default function SettingsScreen() {
         />
         <Text style={appModalStyles.title}>Sign Out</Text>
         <Text style={styles.modalBody}>
-          {signOutBody(email, SyncService.unsavedGameCount(games))}
+          {signOutBody(email, storedUnsavedCount ?? SyncService.unsavedGameCount(games))}
         </Text>
 
         {modalError ? (

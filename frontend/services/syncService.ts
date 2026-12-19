@@ -318,14 +318,16 @@ function releasePending(map: Map<string, number>, id: string): Promise<void> {
  * how a game the server never had is told apart from one it had and lost), then release
  * one reference exactly as releasePending does. One locked op, so the stored-copy update
  * and the marker release cannot interleave with a merge. No-op write when the game is
- * gone or already known. A failed stamp never strands the marker: it is released anyway.
+ * gone or already server-known (syncedAt or serverKnown). A listsRepaired game is never
+ * stamped: saveGameToFirestore resolves without writing it, so its "ack" is not one.
+ * A failed stamp never strands the marker: it is released anyway.
  */
 function confirmSave(uid: string, id: string): Promise<void> {
   return withStorageLock(async () => {
     try {
       const current = await StorageService.loadGamesForWrite(uid);
       const game = current.find(g => g.id === id);
-      if (game && game.serverKnown !== true) {
+      if (game && !game.listsRepaired && !isServerKnown(game)) {
         await StorageService.saveGames(
           current.map(deserializeSyncedAt).map(g => (g.id === id ? { ...g, serverKnown: true as const } : g)),
         );
@@ -502,6 +504,9 @@ export class SyncService {
             let ownerOk = true;
             try {
               owner = await StorageService.loadGamesOwner();
+              // An abort after the owner read: sign-out already cleared the key, so
+              // stamping it now would claim the next session's list for this uid.
+              if (signal?.aborted) return null;
               if (owner === null) await StorageService.saveGamesOwner(uid);
             } catch (err) {
               console.warn('SyncService: could not stamp games owner; skipping device-only reconcile', err);
@@ -511,13 +516,27 @@ export class SyncService {
             if (ownerOk && owner !== null && owner !== uid) {
               console.warn('SyncService: stored games belong to another account; skipping device-only reconcile');
             } else if (ownerOk) {
-              const activeGameId = await StorageService.loadActiveGameId();
+              const lastOpenedId = await StorageService.loadActiveGameId();
+              // No module-state mutation (markers, outbox) for a merge that was aborted
+              // while it waited: clearPendingMutations has already run for the old uid.
+              if (signal?.aborted) return null;
+              // Only an unfinished open game is protected: the stored id is "last opened",
+              // completed games included, and a completed game deleted elsewhere must go.
+              const activeGameId =
+                lastOpenedId !== null && next.some(g => g.id === lastOpenedId && g.status !== 'completed')
+                  ? lastOpenedId
+                  : null;
+              // The drop trusts remote being a server snapshot (waitForServerSnapshot) that
+              // includes every write acknowledged before it resolved.
               const decision = reconcileDeviceOnly(
                 next,
                 new Set(remote.map(g => g.id)),
                 { activeGameId, pendingIds: new Set([...pendingSaves.keys(), ...pendingDeletes.keys()]) },
               );
               result = decision.games;
+              if (decision.dropped.length > 0) {
+                console.info(`SyncService: dropped ${decision.dropped.length} local game(s) the server no longer has`);
+              }
               if (decision.upload.length > 0) {
                 markerUid = uid;
                 for (const id of decision.upload) {
@@ -877,6 +896,21 @@ export class SyncService {
       if (!isServerKnown(g)) ids.add(g.id);
     }
     return ids.size;
+  }
+
+  /**
+   * unsavedGameCount over the STORED games. The upload ack stamps `serverKnown` only in
+   * storage, so React state can still hold the pre-ack copy and over-count. Markers are
+   * module-level and synchronous, so stored games + markers is exact. On a read error
+   * the in-memory count is returned (never lower than reality).
+   */
+  static async loadUnsavedGameCount(fallbackGames: Game[]): Promise<number> {
+    try {
+      return SyncService.unsavedGameCount(await StorageService.loadGamesForWrite());
+    } catch (err) {
+      console.warn('SyncService: could not read stored games for the unsaved count', err);
+      return SyncService.unsavedGameCount(fallbackGames);
+    }
   }
 
   /**

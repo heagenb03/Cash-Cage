@@ -436,9 +436,9 @@ describe('games owner key (bug-772)', () => {
     await expect(StorageService.loadGamesOwner()).resolves.toBeNull();
   });
 
-  it('is null when the read fails', async () => {
+  it('rejects when the read fails (a read error is not "no owner")', async () => {
     jest.spyOn(AsyncStorage, 'getItem').mockRejectedValueOnce(new Error('boom'));
-    await expect(StorageService.loadGamesOwner()).resolves.toBeNull();
+    await expect(StorageService.loadGamesOwner()).rejects.toThrow('boom');
   });
 
   it('saveGamesOwner throws on a write error', async () => {
