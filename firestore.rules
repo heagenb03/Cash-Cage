@@ -71,7 +71,8 @@ service cloud.firestore {
       // every batch silently.
       // Deliberately NO exists(/users/$(uid)) check (spec, Firestore rules): it
       // would add a billed read per write and refuse batches written before the
-      // user doc exists.
+      // user doc exists. The deletedUsers marker check (notDeleted) is intentional
+      // and costs one read per event batch write.
       match /events/{batchId} {
         allow create: if request.auth != null
           && request.auth.uid == uid

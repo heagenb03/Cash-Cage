@@ -82,4 +82,5 @@ Account-deletion marker (1.2 / 1.3), three scripts:
   when a later step throws.
 - `npm run test:reload` — `authReloadDeleted.test.js`, Auth emulator only (port 9099 in `../firebase.json`). Pins
   what the Auth SDK does after an Admin `deleteUser`: `reload()` throws `auth/user-token-expired` and the client is
-  signed out. Excluded from `npm test` by the jest `testPathIgnorePatterns`, like the other `node --test` files.
+  signed out. This is a jest file, excluded from the default `npm test` by `testPathIgnorePatterns`;
+  `test:reload` runs it by overriding `--testPathIgnorePatterns` under the Auth emulator.

@@ -358,6 +358,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (deletingRef.current) return;
         if (snapshot.exists()) {
           healingRef.current = false;
+          setGoneCheckUid(null);
           applyUserDocSnapshot(firebaseUser.uid, snapshot.data());
           setUserDocUid(firebaseUser.uid);
           setUserDocSettledUid(firebaseUser.uid);
@@ -465,6 +466,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const beginAccountDeletion = (): void => {
     setUnresolvedDeletionUid(null);
+    setGoneCheckUid(null);
     deletingRef.current = true;
     healingRef.current = true;
     userDocUnsubRef.current?.();

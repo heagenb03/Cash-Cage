@@ -528,6 +528,23 @@ describe('a second device whose account was deleted elsewhere', () => {
     expect(keys().purgeAccountLocalData).toHaveBeenCalledWith('A');
   });
 
+  it('cannot tell, then the doc comes back: the pending check is dropped, a reconnect does not ask', async () => {
+    await signedIn();
+    await fire();
+    fb().isAccountGone.mockClear();
+    const cb = (mockOnSnapshotFn as jest.Mock).mock.calls.at(-1)![1];
+    await act(async () => {
+      cb({ ...existing({}), metadata: { fromCache: false } });
+    });
+    await act(async () => {
+      mockSetOnline(false);
+    });
+    await act(async () => {
+      mockSetOnline(true);
+    });
+    expect(fb().isAccountGone).not.toHaveBeenCalled();
+  });
+
   it('cannot tell, then the account turns out to exist: heals via the re-fired listener', async () => {
     await signedIn();
     await fire();

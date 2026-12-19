@@ -16,6 +16,7 @@ const {
   createUserWithEmailAndPassword,
 } = require('firebase/auth');
 
+// Mirrors the gone-code set in isAccountGone (frontend/services/firebaseService.ts); keep the two in step.
 const GONE_CODES = ['auth/user-not-found', 'auth/user-token-expired'];
 
 describe('client reload() after admin deleteUser', () => {
