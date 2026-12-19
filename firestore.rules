@@ -1,6 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Account-deletion marker. deleteUserData writes /deletedUsers/{uid} before it
+    // deletes the account; while it exists no client may create or update anything
+    // under /users/{uid}/** or on its sharedGames (reads and deletes stay open).
+    // Costs one exists() access call per guarded document in a write batch
+    // (limit 10 per request, 20 per batch).
+    function notDeleted(uid) {
+      return !exists(/databases/$(database)/documents/deletedUsers/$(uid));
+    }
+
     match /users/{uid} {
       allow read: if request.auth != null && request.auth.uid == uid;
 
@@ -18,14 +27,16 @@ service cloud.firestore {
                     && request.resource.data.tier == "free"
                     && !('tierUpdatedAt' in request.resource.data.keys())
                     && request.resource.data.trialEndsAt is timestamp
-                    && request.resource.data.trialEndsAt <= request.time + duration.value(37, 'd');
+                    && request.resource.data.trialEndsAt <= request.time + duration.value(37, 'd')
+                    && notDeleted(uid);
 
       // Clients cannot directly modify tier, tierUpdatedAt, or trialEndsAt (Cloud Function is the only writer).
       allow update: if request.auth != null
                     && request.auth.uid == uid
                     && !('tier' in request.resource.data.diff(resource.data).affectedKeys())
                     && !('tierUpdatedAt' in request.resource.data.diff(resource.data).affectedKeys())
-                    && !('trialEndsAt' in request.resource.data.diff(resource.data).affectedKeys());
+                    && !('trialEndsAt' in request.resource.data.diff(resource.data).affectedKeys())
+                    && notDeleted(uid);
 
       match /games/{gameId} {
         allow read, delete: if request.auth != null && request.auth.uid == uid;
@@ -49,7 +60,8 @@ service cloud.firestore {
           && request.resource.data.name.size() <= 100
           && request.resource.data.status in ['active', 'completed']
           && request.resource.data.players is list
-          && request.resource.data.players.size() <= 100;
+          && request.resource.data.players.size() <= 100
+          && notDeleted(uid);
       }
 
       // Usage event batches: one create-only doc per batch, written by the app.
@@ -79,7 +91,8 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && request.resource.data.events is list
           && request.resource.data.events.size() >= 1
-          && request.resource.data.events.size() <= 200;
+          && request.resource.data.events.size() <= 200
+          && notDeleted(uid);
       }
 
       match /savedPlayers/{docId} {
@@ -88,7 +101,8 @@ service cloud.firestore {
         allow create, update: if request.auth != null
           && request.auth.uid == uid
           && request.resource.data.players is list
-          && request.resource.data.players.size() <= 200;
+          && request.resource.data.players.size() <= 200
+          && notDeleted(uid);
       }
     }
 
@@ -208,7 +222,8 @@ service cloud.firestore {
                     && request.resource.data.expiresAt > request.time
                     // One day of clock skew over the 30-day policy. Stops a
                     // client writing a snapshot that outlives the TTL window.
-                    && request.resource.data.expiresAt <= request.time + duration.value(31, 'd');
+                    && request.resource.data.expiresAt <= request.time + duration.value(31, 'd')
+                    && notDeleted(request.auth.uid);
 
       // Owner-only, NOT forbidden. The invariant that matters is "exactly one
       // writer, never a viewer" — which the ownerUid check gives in full, so the
@@ -237,13 +252,22 @@ service cloud.firestore {
                     && request.resource.data.ownerUid == resource.data.ownerUid
                     && hasRequiredKeys(request.resource.data)
                     && validSnapshot(request.resource.data)
-                    && request.resource.data.expiresAt <= request.time + duration.value(31, 'd');
+                    && request.resource.data.expiresAt <= request.time + duration.value(31, 'd')
+                    && notDeleted(request.auth.uid);
 
       // The owner's own revoke path: GameContext.deleteGame reads the game's
       // shareId and passes it to SyncService.deleteGame, which deletes this
       // document — and re-sends that delete from its outbox on the next launch
       // if the first attempt died with the process.
       allow delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // Account-deletion marker, written ONLY by the deleteUserData Cloud Function
+    // (Admin SDK bypasses rules). Clients can neither read nor write it: a readable
+    // marker would reveal which uids were deleted, and a writable one would let a
+    // client lock out any uid (see notDeleted, spec 1.2/1.3).
+    match /deletedUsers/{uid} {
+      allow read, write: if false;
     }
 
     // Public minimum-version doc read by the update gate before sign-in.

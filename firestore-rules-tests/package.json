@@ -8,6 +8,7 @@
     "test": "firebase emulators:exec --only firestore --project cashcage-app \"jest --runInBand\"",
     "test:notfound": "npm --prefix ../functions run build && firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand entitlementNotFound\"",
     "test:reports": "npm --prefix ../functions run build && firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand submitReport reports.rules\"",
+    "test:deletion": "firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand deletedUsers.rules\"",
     "test:config": "firebase emulators:exec --only firestore --project demo-cashcage \"jest --runInBand config.rules\"",
     "test:entitlement": "npm --prefix ../functions run build && node --test entitlement.test.js",
     "test:appcheck": "npm --prefix ../functions run build && node --test appCheckGate.test.js",
