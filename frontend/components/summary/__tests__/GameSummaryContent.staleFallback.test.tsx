@@ -9,6 +9,7 @@ import TestRenderer, { act } from 'react-test-renderer';
 (global as any).IS_REACT_ACT_ENVIRONMENT = true;
 
 const mockGetSettlements = jest.fn();
+const mockRepublish = jest.fn();
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), dismissAll: jest.fn() }),
@@ -42,6 +43,7 @@ jest.mock('@/services/sharedGameService', () => ({
   publishSharedGame: jest.fn(),
   mintShareId: jest.fn(),
   shareExpiryFrom: jest.fn(),
+  republishSharedGameInBackground: (...args: any[]) => mockRepublish(...args),
 }));
 jest.mock('@/components/HelpSheet', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/AppModal', () => ({
@@ -106,6 +108,7 @@ const hasBanner = (r: TestRenderer.ReactTestRenderer) =>
 
 beforeEach(() => {
   mockGetSettlements.mockReset();
+  mockRepublish.mockReset();
   jest.spyOn(GameService, 'getCachedSettlements').mockReturnValue(staleClient);
   jest.spyOn(GameService, 'cacheSettlements').mockImplementation(() => undefined);
 });
@@ -128,5 +131,47 @@ describe('GameSummaryContent cached fallback', () => {
     const r = await render(makeGame([30, 10]));
     expect(mockGetSettlements).not.toHaveBeenCalled();
     expect(hasBanner(r)).toBe(true);
+  });
+});
+
+describe('GameSummaryContent Retry republishes a shared link (bug-769)', () => {
+  const shared = (g: Game): Game => ({ ...g, shareId: 'abcdefghij0123456789', shareAcked: true });
+  const pressRetry = async (r: TestRenderer.ReactTestRenderer) => {
+    const btn = r.root.find(n => n.props.accessibilityLabel === 'Retry for optimal settlements' && n.props.onPress);
+    await act(async () => {
+      await btn.props.onPress();
+    });
+  };
+
+  it('republishes when Retry changes the settlements of an acked share', async () => {
+    const server = [{ from: 'Bob', to: 'Ann', amount: 10 }];
+    mockGetSettlements.mockResolvedValue({ settlements: server, algorithm: 'milp', source: 'server', generatedAt: 'x' });
+    const r = await render(shared(makeGame([30, 10])));
+    await pressRetry(r);
+    expect(mockRepublish).toHaveBeenCalledTimes(1);
+    expect(mockRepublish.mock.calls[0][0]).toMatchObject({
+      uid: 'u1',
+      settlements: server,
+      game: expect.objectContaining({ shareId: 'abcdefghij0123456789' }),
+    });
+  });
+
+  it('does not republish when Retry returns the settlements already shown', async () => {
+    mockGetSettlements.mockResolvedValue({ settlements: [], algorithm: 'milp', source: 'server', generatedAt: 'x' });
+    const r = await render(shared(makeGame([30, 10])));
+    await pressRetry(r);
+    expect(mockRepublish).not.toHaveBeenCalled();
+  });
+
+  it('does not republish a game that was never shared', async () => {
+    mockGetSettlements.mockResolvedValue({
+      settlements: [{ from: 'Bob', to: 'Ann', amount: 10 }],
+      algorithm: 'milp',
+      source: 'server',
+      generatedAt: 'x',
+    });
+    const r = await render(makeGame([30, 10]));
+    await pressRetry(r);
+    expect(mockRepublish).not.toHaveBeenCalled();
   });
 });
