@@ -430,7 +430,7 @@ export async function saveGameToFirestore(uid: string, game: Game): Promise<void
   }
   const gameRef = doc(db, 'users', uid, 'games', game.id);
   // Exclude ephemeral cache fields that don't belong in remote storage
-  const { cachedSettlements, transactionHash, syncedAt: _syncedAt, ...gameData } = game;
+  const { cachedSettlements, transactionHash, syncedAt: _syncedAt, serverKnown: _serverKnown, ...gameData } = game;
   // Firestore rejects `undefined` values — strip them recursively
   // (e.g. completedAt on active games/players, optional fields on new objects)
   await setDoc(gameRef, { ...stripUndefined(withLegacyPayment(gameData)), syncedAt: serverTimestamp() }, { merge: true });

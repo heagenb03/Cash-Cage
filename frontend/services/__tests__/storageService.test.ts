@@ -418,3 +418,51 @@ describe('StorageService game loaders — failed reads (bug 1.1)', () => {
     await expect(StorageService.loadGames()).resolves.toEqual([]);
   });
 });
+
+describe('games owner key (bug-772)', () => {
+  const OWNER_KEY = '@cashcage:gamesOwner';
+
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+    jest.restoreAllMocks();
+  });
+
+  it('round-trips the owner uid', async () => {
+    await StorageService.saveGamesOwner('u1');
+    await expect(StorageService.loadGamesOwner()).resolves.toBe('u1');
+  });
+
+  it('is null when nothing is stored', async () => {
+    await expect(StorageService.loadGamesOwner()).resolves.toBeNull();
+  });
+
+  it('is null when the read fails', async () => {
+    jest.spyOn(AsyncStorage, 'getItem').mockRejectedValueOnce(new Error('boom'));
+    await expect(StorageService.loadGamesOwner()).resolves.toBeNull();
+  });
+
+  it('saveGamesOwner throws on a write error', async () => {
+    jest.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('full'));
+    await expect(StorageService.saveGamesOwner('u1')).rejects.toThrow('full');
+  });
+
+  it('clearAll removes the owner key', async () => {
+    await StorageService.saveGamesOwner('u1');
+    await StorageService.clearAll();
+    await expect(StorageService.loadGamesOwner()).resolves.toBeNull();
+  });
+
+  it('clearAll removes the owner key last: a failed clear leaves the games gone', async () => {
+    await AsyncStorage.setItem(GAMES_KEY, '[]');
+    await StorageService.saveGamesOwner('u1');
+    const removeItem = AsyncStorage.removeItem as jest.Mock;
+    const real = removeItem.getMockImplementation()!;
+    removeItem.mockImplementation(async (key: string, ...rest: unknown[]) => {
+      if (key === OWNER_KEY) throw new Error('nope');
+      return real(key, ...rest);
+    });
+    await expect(StorageService.clearAll()).rejects.toThrow('nope');
+    removeItem.mockImplementation(real);
+    expect(await AsyncStorage.getItem(GAMES_KEY)).toBeNull();
+  });
+});

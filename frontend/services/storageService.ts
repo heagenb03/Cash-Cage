@@ -29,6 +29,8 @@ const ACTIVE_GAME_ID_KEY = '@cashcage:activeGameId';
 // SyncService keeps this in step with its in-memory maps; see the comment on
 // pendingSaves in syncService.ts for why the in-memory copy alone is not enough.
 const PENDING_MUTATIONS_KEY = '@cashcage:pendingMutations';
+// Uid whose games the local list holds; written with the list, removed last by clearAll.
+const GAMES_OWNER_KEY = '@cashcage:gamesOwner';
 
 /**
  * Game ids with an unconfirmed local write (saves) or delete (deletes), plus
@@ -214,6 +216,26 @@ export class StorageService {
     }
   }
 
+  /** Uid the local games list belongs to; null when unstamped or on a read error. */
+  static async loadGamesOwner(): Promise<string | null> {
+    try {
+      return (await AsyncStorage.getItem(GAMES_OWNER_KEY)) || null;
+    } catch (error) {
+      console.error('Error loading games owner:', error);
+      return null;
+    }
+  }
+
+  /** Stamp the local games list with its owner. Throws on a write error. */
+  static async saveGamesOwner(uid: string): Promise<void> {
+    try {
+      await AsyncStorage.setItem(GAMES_OWNER_KEY, uid);
+    } catch (error) {
+      console.error('Error saving games owner:', error);
+      throw error;
+    }
+  }
+
   static async clearAll(): Promise<void> {
     try {
       await AsyncStorage.removeItem(GAMES_KEY);
@@ -222,6 +244,8 @@ export class StorageService {
       // in-memory maps alone is what process death looks like, and that case must
       // keep its markers. A user switch is the one place both halves go.
       await AsyncStorage.removeItem(PENDING_MUTATIONS_KEY);
+      // Last, so a failed clear leaves an owner mismatch, not an unstamped list.
+      await AsyncStorage.removeItem(GAMES_OWNER_KEY);
     } catch (error) {
       console.error('Error clearing storage:', error);
       throw error;

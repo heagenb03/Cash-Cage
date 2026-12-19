@@ -22,6 +22,7 @@ import {
   applyPendingMutations,
   withStorageLock,
   unionRecoverablePlayerFields,
+  isServerKnown,
 } from '@/services/syncService';
 import { StorageService } from '@/services/storageService';
 import {
@@ -2109,5 +2110,32 @@ describe('a failed games read during an outbox flush keeps the retry (bug 1.1, f
     await advance(120_000);
     expect(saveGameToFirestore).toHaveBeenCalledTimes(2);
     expect((await StorageService.loadPendingMutations()).saves).toEqual([]);
+  });
+});
+
+describe('serverKnown flag (bug-772)', () => {
+  it('isServerKnown is true for syncedAt, true for serverKnown, false for neither', () => {
+    const base = { ...makeGame([]), syncedAt: undefined } as Game;
+    expect(isServerKnown({ ...base, syncedAt: new Date() })).toBe(true);
+    expect(isServerKnown({ ...base, serverKnown: true })).toBe(true);
+    expect(isServerKnown(base)).toBe(false);
+  });
+
+  it('syncedAt survives a local edit', async () => {
+    const game = makeGame([]);
+    await StorageService.saveGames([game]);
+    await SyncService.saveGame(UID, { ...game, name: 'Renamed' });
+    const [stored] = await StorageService.loadGames();
+    expect(stored.name).toBe('Renamed');
+    expect(stored.syncedAt).toBeDefined();
+  });
+
+  it('serverKnown survives a local edit', async () => {
+    const game = { ...makeGame([]), syncedAt: undefined, serverKnown: true } as Game;
+    await StorageService.saveGames([game]);
+    await SyncService.saveGame(UID, { ...game, name: 'Renamed' });
+    const [stored] = await StorageService.loadGames();
+    expect(stored.name).toBe('Renamed');
+    expect(stored.serverKnown).toBe(true);
   });
 });

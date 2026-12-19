@@ -328,6 +328,12 @@ describe('saveGameToFirestore — outbound legacy dual-write', () => {
     expect('handle' in payload.players[0].preferredPayment).toBe(false);
   });
 
+  it('never sends serverKnown (local-only flag)', async () => {
+    await saveGameToFirestore('uid1', { ...makeGame([]), serverKnown: true } as Game);
+    const payload = (setDoc as jest.Mock).mock.calls[0][1];
+    expect('serverKnown' in payload).toBe(false);
+  });
+
   // Ultra review 3.2: a game whose stored lists were missing is read with empty ones.
   // Pushing it (outbox flush, currency stamp, edit) would replace the intact remote
   // players/transactions with []. It resolves without writing, so the caller's pending

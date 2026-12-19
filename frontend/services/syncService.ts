@@ -131,6 +131,11 @@ function unmarkPending(map: Map<string, number>, id: string): void {
 // submission order; a rejected op is isolated so it can't deadlock the chain.
 let storageLock: Promise<unknown> = Promise.resolve();
 
+/** True when the server has (or had) this game: a Firestore stamp or a local upload ack. */
+export function isServerKnown(game: Game): boolean {
+  return !!game.syncedAt || game.serverKnown === true;
+}
+
 export function withStorageLock<T>(op: () => Promise<T>): Promise<T> {
   const run = storageLock.then(op, op);
   storageLock = run.then(() => {}, () => {});

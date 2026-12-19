@@ -10,11 +10,12 @@ const readTs = (rel) => readFileSync(join(FRONTEND, rel), 'utf8');
 
 // Checked 2026-12-16 against frontend/services/accountKeys.ts (per-account bases) and
 // storageService.ts (device-wide game keys). syncService has no keys of its own.
-test('localWipeKeys lists the 25 account and game keys for the uid', () => {
+test('localWipeKeys lists the 26 account and game keys for the uid', () => {
   assert.deepEqual(localWipeKeys('u1'), [
     '@cashcage:games',
     '@cashcage:activeGameId',
     '@cashcage:pendingMutations',
+    '@cashcage:gamesOwner',
     'saved_player_names:u1',
     'saved_player_names',
     'saved_player_tombstones:u1',

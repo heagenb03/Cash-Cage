@@ -113,6 +113,8 @@ export interface Game {
 
   // Cloud sync — set by Firestore serverTimestamp on each write
   syncedAt?: Date;
+  // Set locally on upload ack; never sent.
+  serverKnown?: true;
 }
 
 export interface PlayerBalance {
