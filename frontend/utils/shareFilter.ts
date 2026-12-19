@@ -59,3 +59,16 @@ export function filterSummaryInputs(params: {
     balances: balances.filter(b => b.playerName === selectedName),
   };
 }
+
+/**
+ * The chip selection to render with: the stored one only while it still names a
+ * chip. A refresh can replace the snapshot under the same shareId (bug-769), and
+ * a player renamed or removed by the host would otherwise leave a filter on a
+ * name with no chip to tap off, reading "<name> has nothing to settle".
+ */
+export function resolveSelectedChip(
+  selected: string | null,
+  chipNames: readonly string[],
+): string | null {
+  return selected !== null && chipNames.includes(selected) ? selected : null;
+}

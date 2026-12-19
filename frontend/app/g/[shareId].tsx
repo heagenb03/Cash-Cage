@@ -32,7 +32,7 @@ import { createCurrencyFormatters } from '@/utils/currencyFormat';
 import { groupSettlementsByRecipient } from '@/utils/settlementUtils';
 import { buildSummaryListData } from '@/utils/summaryListData';
 import { parseShareId } from '@/utils/shareLink';
-import { chipNamesFromBalances, filterSummaryInputs } from '@/utils/shareFilter';
+import { chipNamesFromBalances, filterSummaryInputs, resolveSelectedChip } from '@/utils/shareFilter';
 import { paymentMapFromSnapshot } from '@/utils/sharedGameSnapshot';
 import { formatSharedAgo } from '@/utils/sharedAgo';
 import { clearPendingShare, setPendingShare } from '@/services/pendingShare';
@@ -55,7 +55,7 @@ export default function SharedGameScreen() {
 
   // Initial load, plus refetch on return to the app and on pull (bug-769).
   const { state, refreshing, refresh } = useSharedGameDoc(shareId, canView);
-  const [selectedName, setSelectedName] = useState<string | null>(null);
+  const [storedSelectedName, setSelectedName] = useState<string | null>(null);
 
   // If the navigator ever reuses this instance across a /g/A -> /g/B transition,
   // a chip selected on game A must not survive into game B's render — the
@@ -112,6 +112,8 @@ export default function SharedGameScreen() {
     () => (snapshot ? chipNamesFromBalances(snapshot.balances) : []),
     [snapshot],
   );
+  // A refresh can drop or rename the selected player (bug-769): render unfiltered then.
+  const selectedName = resolveSelectedChip(storedSelectedName, chipNames);
 
   // Filtered inputs are kept separate from the built list data so Ruling 2
   // (below) can tell "the table is empty" apart from "this filter has nothing

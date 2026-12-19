@@ -1,4 +1,4 @@
-import { chipNamesFromBalances, filterSummaryInputs } from '@/utils/shareFilter';
+import { chipNamesFromBalances, filterSummaryInputs, resolveSelectedChip } from '@/utils/shareFilter';
 import { GroupedSettlement } from '@/utils/settlementUtils';
 import { PlayerBalance } from '@/types/game';
 
@@ -184,5 +184,21 @@ describe('filterSummaryInputs — immutability', () => {
     expect(grouped[0]).toBe(originalAdaGroup);
     expect(grouped[1]).toBe(originalBobGroup);
     expect(grouped[0].payments).toBe(originalAdaPayments);
+  });
+});
+
+describe('resolveSelectedChip', () => {
+  it('keeps a selection that is still a chip', () => {
+    expect(resolveSelectedChip('Dan', ['Ada', 'Dan'])).toBe('Dan');
+  });
+
+  it('drops a selection whose player left the refreshed snapshot (bug-769 refresh)', () => {
+    // Host renamed Dan to Daniel and re-completed; the page refetched under the
+    // same shareId. Keeping 'Dan' would read "Dan has nothing to settle".
+    expect(resolveSelectedChip('Dan', ['Ada', 'Daniel'])).toBeNull();
+  });
+
+  it('null stays null', () => {
+    expect(resolveSelectedChip(null, ['Ada'])).toBeNull();
   });
 });
