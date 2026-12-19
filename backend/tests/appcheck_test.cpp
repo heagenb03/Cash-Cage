@@ -176,12 +176,19 @@ int main() {
     // JwksCache with an injected fetch: unknown-kid refetch is throttled to once per 60 s.
     {
         int fetches = 0;
+        long lastTotal = 0;
         nlohmann::json jwks = {{"keys", {{{"kty", "RSA"}, {"kid", "test-kid"}, {"n", key.jwk.n}, {"e", key.jwk.e}}}}};
-        JwksCache cache([&](std::string& body) { ++fetches; body = jwks.dump(); return true; });
+        JwksCache cache([&](std::string& body, const FetchLimits& limits) {
+            ++fetches;
+            lastTotal = limits.totalMs;
+            body = jwks.dump();
+            return true;
+        });
         std::string validTok = makeToken(key, goodHeader(), goodPayload());
         // empty cache -> unknown_kid -> fetch -> re-verify -> valid
         checkResult(cache.verify(validTok, kNow), Verdict::Valid, "ok", "empty cache fetches then verifies");
         check(fetches == 1, "first verify fetches once");
+        check(lastTotal == 2000, "request-time fetch uses request limits");
 
         auto other = goodHeader();
         other["kid"] = "nope";
@@ -196,7 +203,7 @@ int main() {
         check(fetches == 2, "missing token does not fetch");
 
         int failFetches = 0;
-        JwksCache down([&](std::string&) { ++failFetches; return false; });
+        JwksCache down([&](std::string&, const FetchLimits&) { ++failFetches; return false; });
         checkResult(down.verify(validTok, kNow), Verdict::Invalid, "jwks_unavailable", "fetch down");
         checkResult(down.verify(validTok, kNow + 5), Verdict::Invalid, "jwks_unavailable", "fetch down throttled");
         check(failFetches == 1, "failed fetch also throttled");
@@ -205,7 +212,7 @@ int main() {
         // staleness refetch shares the 60 s throttle.
         int staleFetches = 0;
         bool staleOk = true;
-        JwksCache stale([&](std::string& body) {
+        JwksCache stale([&](std::string& body, const FetchLimits&) {
             ++staleFetches;
             if (!staleOk) return false;
             body = jwks.dump();
