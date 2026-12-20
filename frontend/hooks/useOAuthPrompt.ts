@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { summarizeOAuthResponse } from '@/utils/oauthResponseSummary';
+import { summarizeOAuthResponse, summarizePromptResult } from '@/utils/oauthResponseSummary';
 
 // expo-web-browser / expo-auth-session require a native module that is absent in
 // Expo Go, so load them via dynamic require and fall back to a no-op hook. OAuth
@@ -13,10 +13,11 @@ type GoogleAuthHook = (config: {
 }) => [
   unknown,
   { type: string; params: { id_token?: string } } | null,
-  () => Promise<void>,
+  // Resolves with the pre-exchange result (expo-auth-session AuthSessionResult); the Expo Go stub resolves undefined.
+  () => Promise<{ type: string; params?: Record<string, string> } | undefined>,
 ];
 
-let useGoogleAuth: GoogleAuthHook = (_config) => [null, null, async () => {}];
+let useGoogleAuth: GoogleAuthHook = (_config) => [null, null, async () => undefined];
 
 try {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -82,10 +83,14 @@ export function useOAuthPrompt(): OAuthPrompt {
   const promptGoogle = (): Promise<string> =>
     new Promise<string>((resolve, reject) => {
       googleResolver.current = { resolve, reject };
-      promptAsync().catch((err) => {
-        googleResolver.current = null;
-        reject(err);
-      });
+      promptAsync()
+        .then((result) => {
+          console.warn('[bug-776] Google promptAsync result', JSON.stringify(summarizePromptResult(result)));
+        })
+        .catch((err) => {
+          googleResolver.current = null;
+          reject(err);
+        });
     });
 
   const promptApple = async (): Promise<{ identityToken: string }> => {

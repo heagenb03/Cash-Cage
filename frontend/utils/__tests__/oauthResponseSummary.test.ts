@@ -1,4 +1,4 @@
-import { summarizeOAuthResponse } from '@/utils/oauthResponseSummary';
+import { summarizeOAuthResponse, summarizePromptResult } from '@/utils/oauthResponseSummary';
 
 describe('summarizeOAuthResponse', () => {
   it('returns null for success', () => {
@@ -33,6 +33,23 @@ describe('summarizeOAuthResponse', () => {
   it('summarizes dismiss', () => {
     expect(summarizeOAuthResponse({ type: 'dismiss' })).toEqual({
       type: 'dismiss',
+      errorCode: null,
+      error: null,
+      paramKeys: [],
+    });
+  });
+});
+
+describe('summarizePromptResult', () => {
+  it('summarizes a pre-exchange success by key names only', () => {
+    const result = summarizePromptResult({ type: 'success', params: { code: 'secret', state: 's' } });
+    expect(result).toEqual({ type: 'success', errorCode: null, error: null, paramKeys: ['code', 'state'] });
+    expect(JSON.stringify(result)).not.toContain('secret');
+  });
+
+  it('summarizes a missing result', () => {
+    expect(summarizePromptResult(undefined)).toEqual({
+      type: 'none',
       errorCode: null,
       error: null,
       paramKeys: [],
