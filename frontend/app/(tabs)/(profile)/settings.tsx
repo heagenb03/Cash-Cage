@@ -55,7 +55,7 @@ import { applyCurrencySelection, canChangeCurrency } from '@/utils/currencyChang
 import Colors from '@/constants/Colors';
 import {
   APPCHECK_SIGNIN_MESSAGE,
-  APPCHECK_UPDATE_MESSAGE,
+  appCheckUpdateMessage,
   isAuthAppCheckError,
   isCallableAppCheckRefusal,
 } from '@/utils/appCheckErrors';
@@ -70,7 +70,7 @@ const PICKER_CLOSE_DELAY_MS = 350;
 function friendlyFirebaseError(err: any): string {
   const code: string = err?.code ?? '';
   // Only deleteUserData can raise this (link paths are Auth calls), so mapping here is safe.
-  if (isCallableAppCheckRefusal(err)) return APPCHECK_UPDATE_MESSAGE;
+  if (isCallableAppCheckRefusal(err)) return appCheckUpdateMessage();
   if (isAuthAppCheckError(code)) return APPCHECK_SIGNIN_MESSAGE;
   switch (code) {
     case 'auth/requires-recent-login':

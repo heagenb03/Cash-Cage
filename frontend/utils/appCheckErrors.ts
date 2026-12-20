@@ -1,8 +1,17 @@
+import { Platform } from 'react-native';
+
 export const APPCHECK_SIGNIN_MESSAGE =
   "Couldn't verify this device. Check your connection and try again, or update Cash Cage.";
 
-export const APPCHECK_UPDATE_MESSAGE =
-  "Couldn't verify this version of Cash Cage. Update it from the App Store and try again.";
+/**
+ * Copy for a callable refused by App Check enforcement. Only iOS names the App Store: Android sends
+ * no App Check token, so an update can't fix a refusal there.
+ */
+export function appCheckUpdateMessage(os: string = Platform.OS): string {
+  return os === 'ios'
+    ? "Couldn't verify this version of Cash Cage. Update it from the App Store and try again."
+    : "Couldn't verify this device. Try again later, or contact support.";
+}
 
 /** Auth refusals for a missing/invalid App Check token carry an `auth/...app-check...` code. */
 export function isAuthAppCheckError(code: string): boolean {

@@ -23,7 +23,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SegmentedControl from '@/components/SegmentedControl';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
-import { APPCHECK_UPDATE_MESSAGE } from '@/utils/appCheckErrors';
+import { appCheckUpdateMessage } from '@/utils/appCheckErrors';
 import { REPORT_COPY, REPORT_TEXT_MAX, type ReportType } from '@/constants/report';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCurrency } from '@/contexts/CurrencyContext';
@@ -108,7 +108,7 @@ const FAILURE_COPY: Record<SendReportFailure, string> = {
   offline: REPORT_COPY.offline,
   'user-limit': REPORT_COPY.userLimit,
   'daily-limit': REPORT_COPY.dailyLimit,
-  'app-check': APPCHECK_UPDATE_MESSAGE,
+  'app-check': appCheckUpdateMessage(),
   failed: REPORT_COPY.failed,
 };
 

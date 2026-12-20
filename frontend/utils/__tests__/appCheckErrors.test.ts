@@ -1,6 +1,6 @@
 import {
   APPCHECK_SIGNIN_MESSAGE,
-  APPCHECK_UPDATE_MESSAGE,
+  appCheckUpdateMessage,
   isAuthAppCheckError,
   isCallableAppCheckRefusal,
 } from '@/utils/appCheckErrors';
@@ -10,8 +10,17 @@ describe('appCheckErrors', () => {
     expect(APPCHECK_SIGNIN_MESSAGE).toBe(
       "Couldn't verify this device. Check your connection and try again, or update Cash Cage.",
     );
-    expect(APPCHECK_UPDATE_MESSAGE).toBe(
+  });
+
+  it('names the App Store only on iOS', () => {
+    expect(appCheckUpdateMessage('ios')).toBe(
       "Couldn't verify this version of Cash Cage. Update it from the App Store and try again.",
+    );
+    expect(appCheckUpdateMessage('android')).toBe(
+      "Couldn't verify this device. Try again later, or contact support.",
+    );
+    expect(appCheckUpdateMessage('web')).toBe(
+      "Couldn't verify this device. Try again later, or contact support.",
     );
   });
 
