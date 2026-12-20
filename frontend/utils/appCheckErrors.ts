@@ -5,7 +5,8 @@ export const APPCHECK_SIGNIN_MESSAGE =
 
 /**
  * Copy for a callable refused by App Check enforcement. Only iOS names the App Store: Android sends
- * no App Check token, so an update can't fix a refusal there.
+ * no App Check token today (root CLAUDE.md, App Check line), so an update can't fix a refusal there.
+ * Revisit this copy when Android gets an App Check provider.
  */
 export function appCheckUpdateMessage(os: string = Platform.OS): string {
   return os === 'ios'

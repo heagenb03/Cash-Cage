@@ -67,8 +67,14 @@ export function useOAuthPrompt(): OAuthPrompt {
     const resolver = googleResolver.current;
     if (!resolver || response == null) return;
     googleResolver.current = null;
-    const summary = summarizeOAuthResponse(response);
-    if (summary) console.warn('[bug-776] Google auth response', JSON.stringify(summary));
+    // bug-776 diagnostics (remove when it closes). console.log, not warn: no LogBox toast. The
+    // try/catch keeps a logging failure from leaving the sign-in unsettled (the hang itself).
+    try {
+      const summary = summarizeOAuthResponse(response);
+      if (summary) console.log('[bug-776] Google auth response', JSON.stringify(summary));
+    } catch {
+      // Diagnostics only.
+    }
     if (response.type === 'success' && response.params.id_token) {
       resolver.resolve(response.params.id_token);
     } else if (response.type === 'success') {
@@ -85,7 +91,7 @@ export function useOAuthPrompt(): OAuthPrompt {
       googleResolver.current = { resolve, reject };
       promptAsync()
         .then((result) => {
-          console.warn('[bug-776] Google promptAsync result', JSON.stringify(summarizePromptResult(result)));
+          console.log('[bug-776] Google promptAsync result', JSON.stringify(summarizePromptResult(result)));
         })
         .catch((err) => {
           googleResolver.current = null;
