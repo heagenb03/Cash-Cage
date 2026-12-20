@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
+import { summarizeOAuthResponse } from '@/utils/oauthResponseSummary';
 
 // expo-web-browser / expo-auth-session require a native module that is absent in
 // Expo Go, so load them via dynamic require and fall back to a no-op hook. OAuth
@@ -65,6 +66,8 @@ export function useOAuthPrompt(): OAuthPrompt {
     const resolver = googleResolver.current;
     if (!resolver || response == null) return;
     googleResolver.current = null;
+    const summary = summarizeOAuthResponse(response);
+    if (summary) console.warn('[bug-776] Google auth response', JSON.stringify(summary));
     if (response.type === 'success' && response.params.id_token) {
       resolver.resolve(response.params.id_token);
     } else if (response.type === 'success') {
