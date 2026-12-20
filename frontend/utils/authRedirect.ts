@@ -102,8 +102,10 @@ export function resolveAuthGateNavigation(
 
   // Gated on `hydrated`, NOT just isLoading. hydratePendingShare is async, and
   // on a cold start after process death these two operations have similar
-  // latency and RACE: auth resolves, seg0 is '(auth)' (initialRouteName), so
-  // this branch could consume before the AsyncStorage read has landed. By
+  // latency and RACE. A cold start's seg0 is the launch URL's route ('(tabs)'
+  // for `/`, 'g' for a shared link; the root layout sets no anchor, bug-786).
+  // When the user is on login or verify-email as auth resolves, this branch
+  // could consume before the AsyncStorage read has landed. By
   // returning before calling consumePendingShareFn at all, the in-memory id
   // (if any) is left untouched — it survives until hydrate flips this to true
   // and the effect re-fires (segments/user/emailVerified are all unchanged by

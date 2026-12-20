@@ -34,10 +34,6 @@ export {
   ErrorBoundary,
 } from 'expo-router';
 
-export const unstable_settings = {
-  initialRouteName: '(auth)',
-};
-
 // Keep the native splash still up. On native the launch stage (components/LaunchStage)
 // covers the app and hides the still on its first layout; on web AuthNavigator hides it.
 SplashScreen.preventAutoHideAsync();
