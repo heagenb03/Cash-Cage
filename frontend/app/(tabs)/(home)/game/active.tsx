@@ -41,6 +41,8 @@ import PaymentEditorModal from '@/components/PaymentEditorModal';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { track } from '@/services/usageEvents';
+import ActivityIconButton from '@/components/activity/ActivityIconButton';
+import { hasActivity } from '@/utils/activityRows';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { republishSharedGameInBackground } from '@/services/sharedGameService';
 import { shouldRepublishOnSettle } from '@/utils/sharePublishGate';
@@ -490,6 +492,7 @@ function ActiveGameScreenBody() {
   };
 
   const handleCreateNewGameOnce = useSingleFlight(handleCreateNewGame);
+  const handleOpenActivityOnce = useSingleFlight(() => nav.push('/game/activity' as any), { navigates: true });
 
   const openPaymentEditor = useCallback((player: Player) => {
     setPaymentPlayer(player);
@@ -1725,12 +1728,17 @@ function ActiveGameScreenBody() {
             placeholderTextColor={Colors.dark.textMuted}
           />
         ) : (
-          <TouchableOpacity onPress={handleTitlePress} activeOpacity={0.7}>
-            <View style={styles.titleContainer}>
-              <Text style={styles.gameTitle}>{activeGame.name}</Text>
-              <Text style={styles.editIcon}>✎</Text>
-            </View>
-          </TouchableOpacity>
+          <View style={styles.titleRow}>
+            <TouchableOpacity onPress={handleTitlePress} activeOpacity={0.7} style={styles.titleTouch}>
+              <View style={styles.titleContainer}>
+                <Text style={styles.gameTitle}>{activeGame.name}</Text>
+                <Text style={styles.editIcon}>✎</Text>
+              </View>
+            </TouchableOpacity>
+            {hasActivity(activeGame.activity) && (
+              <ActivityIconButton onPress={handleOpenActivityOnce} />
+            )}
+          </View>
         )}
         <Text style={styles.gameInfo}>
           {new Date(activeGame.date).toLocaleDateString('en-US', {
@@ -2550,6 +2558,15 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 24,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    backgroundColor: 'transparent',
+  },
+  titleTouch: {
+    flexShrink: 1,
   },
   titleContainer: {
     flexDirection: 'row',

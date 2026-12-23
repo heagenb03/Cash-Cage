@@ -7,6 +7,8 @@ import Button from '@/components/Button';
 import PaywallModal from '@/components/PaywallModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTrackScreen } from '@/hooks/useTrackScreen';
+import { useGuardedRouter } from '@/hooks/useGuardedRouter';
+import { useSingleFlight } from '@/hooks/useSingleFlight';
 import { FREE_HISTORY_LIMIT, visibleHistoryIds } from '@/utils/tierLimits';
 import SummaryEmptyState from '@/components/summary/SummaryEmptyState';
 
@@ -22,6 +24,11 @@ export default function PlayedGameScreen() {
   const { games, loadedUid } = useGame();
   const { user, isPro, tierKnown } = useAuth();
   const navigation = useNavigation();
+  const nav = useGuardedRouter();
+  const openActivity = useSingleFlight(
+    () => nav.push({ pathname: '/played-game-activity', params: { gameId } } as any),
+    { navigates: true },
+  );
   useTrackScreen('played_game_viewed');
   const [showPaywall, setShowPaywall] = useState(false);
 
@@ -53,5 +60,5 @@ export default function PlayedGameScreen() {
       </View>
     );
   }
-  return <GameSummaryContent game={game} allowReopen={false} />;
+  return <GameSummaryContent game={game} allowReopen={false} onOpenActivity={openActivity} />;
 }

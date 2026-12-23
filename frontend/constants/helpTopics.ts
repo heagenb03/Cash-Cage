@@ -11,7 +11,8 @@ export type HelpTopicId =
   | 'summary-why-banker'
   | 'your-stats'
   | 'linking-past-games'
-  | 'exporting-games';
+  | 'exporting-games'
+  | 'activity-log';
 
 export interface HelpTopic {
   /** Stable id used for subset selection. */
@@ -75,6 +76,16 @@ export const HELP_TOPICS: HelpTopic[] = [
       'Swipe a player card to reveal their quick actions.',
       'Active players: tap to rename, swipe right to mark complete (cashed out and left), or swipe left to delete.',
       'Completed players: swipe right to reactivate them back into the game, or swipe left to delete.',
+    ],
+  },
+  {
+    id: 'activity-log',
+    title: 'Activity log',
+    icon: 'time-outline',
+    paragraphs: [
+      'Every game keeps a log of what was entered and when: players added, removed and renamed, each buy-in and cash-out change, and when the game was completed or reopened.',
+      "Tap the clock beside the game's name to open it. Tap a player's name to see only their changes. People you share the game with see the same log.",
+      'Games from before version 2.1.2 have no log.',
     ],
   },
   {
@@ -144,6 +155,7 @@ export const ACTIVE_GAME_TOPIC_IDS: HelpTopicId[] = [
   'imbalance-tolerance',
   'saved-players',
   'swipe-actions',
+  'activity-log',
 ];
 
 export type HelpContext = 'guide' | 'sheet';
@@ -165,7 +177,7 @@ export interface GuideSection {
 /** The full Guide, grouped by the order of a game night. */
 export const GUIDE_SECTIONS: GuideSection[] = [
   { label: 'Before the game', ids: ['saved-players'] },
-  { label: 'During the game', ids: ['swipe-actions', 'settlement-modes', 'rounding', 'imbalance-tolerance'] },
+  { label: 'During the game', ids: ['swipe-actions', 'settlement-modes', 'rounding', 'imbalance-tolerance', 'activity-log'] },
   { label: 'After the game', ids: ['sharing', 'your-stats', 'linking-past-games', 'exporting-games'] },
 ];
 
@@ -173,7 +185,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
 export function getSummaryTopicIds(mode?: 'optimal' | 'banker'): HelpTopicId[] {
   const why: HelpTopicId =
     mode === 'banker' ? 'summary-why-banker' : 'summary-why-direct';
-  return [why, 'rounding', 'sharing'];
+  return [why, 'rounding', 'sharing', 'activity-log'];
 }
 
 /** Resolve ids to topics, preserving order and dropping any unknown id. */

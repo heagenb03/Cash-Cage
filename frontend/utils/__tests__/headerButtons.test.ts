@@ -10,6 +10,11 @@ describe('showsHeaderHelp', () => {
     expect(showsHeaderHelp('/played-game')).toBe(true);
   });
 
+  it('hides on the activity pages, which register no help', () => {
+    expect(showsHeaderHelp('/game/activity')).toBe(false);
+    expect(showsHeaderHelp('/played-game-activity')).toBe(false);
+  });
+
   it('hides elsewhere', () => {
     expect(showsHeaderHelp('/settings')).toBe(false);
     expect(showsHeaderHelp(undefined)).toBe(false);

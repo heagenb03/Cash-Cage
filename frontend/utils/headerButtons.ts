@@ -5,5 +5,7 @@
  */
 export function showsHeaderHelp(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
+  // The activity pages sit under those paths but register no help handler.
+  if (pathname.includes('/game/activity') || pathname.includes('/played-game-activity')) return false;
   return pathname.includes('/game/') || pathname.includes('/played-game');
 }

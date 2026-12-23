@@ -116,6 +116,8 @@ function DynamicCashCageHeader() {
   }, [reduceMotion, scaleAnim]);
 
   const isGameScreen = pathname?.includes('/game/');
+  // The activity page is pushed over the game screen: its arrow goes back one screen, not home.
+  const isGameActivityScreen = pathname?.includes('/game/activity');
   const isSettingsScreen = pathname?.includes('/settings');
   const isAboutScreen = pathname?.includes('/about');
   const isSavedPlayersScreen = pathname?.includes('/saved-players');
@@ -143,7 +145,7 @@ function DynamicCashCageHeader() {
           {(isGameScreen || isSettingsScreen || isAboutScreen || isSavedPlayersScreen || isPlayedGameScreen || isReportScreen) && (
             <TouchableOpacity
               onPress={() => {
-                if (isGameScreen) {
+                if (isGameScreen && !isGameActivityScreen) {
                   nav.dismissAll();
                 } else {
                   nav.back();

@@ -29,6 +29,12 @@ export default function HomeLayout() {
         }}
       />
       <Stack.Screen
+        name="game/activity"
+        options={{
+          headerShown: false,
+        }}
+      />
+      <Stack.Screen
         name="game/summary"
         options={{
           headerShown: false,

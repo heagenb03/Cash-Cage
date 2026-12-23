@@ -33,6 +33,7 @@ export type UsageEventMap = {
   player_net_chart_viewed: undefined;
   locked_stat_tapped: { which: string };
   played_game_viewed: undefined;
+  activity_log_opened: { where: 'active' | 'summary' | 'played' | 'shared' };
   saved_players_viewed: undefined;
   saved_player_added: undefined;
   payment_method_saved: { method: PaymentMethod };

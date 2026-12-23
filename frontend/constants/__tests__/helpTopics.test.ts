@@ -29,11 +29,12 @@ describe('helpTopics', () => {
       'summary-why-banker',
       'rounding',
       'sharing',
+      'activity-log',
     ]);
   });
 
   it('getSummaryTopicIds returns the direct "why" topic for optimal or undefined', () => {
-    const direct = ['summary-why-direct', 'rounding', 'sharing'];
+    const direct = ['summary-why-direct', 'rounding', 'sharing', 'activity-log'];
     expect(getSummaryTopicIds('optimal')).toEqual(direct);
     expect(getSummaryTopicIds(undefined)).toEqual(direct);
   });
@@ -51,7 +52,7 @@ describe('helpTopics', () => {
   it('groups the guide into before, during and after the game', () => {
     expect(GUIDE_SECTIONS).toEqual([
       { label: 'Before the game', ids: ['saved-players'] },
-      { label: 'During the game', ids: ['swipe-actions', 'settlement-modes', 'rounding', 'imbalance-tolerance'] },
+      { label: 'During the game', ids: ['swipe-actions', 'settlement-modes', 'rounding', 'imbalance-tolerance', 'activity-log'] },
       { label: 'After the game', ids: ['sharing', 'your-stats', 'linking-past-games', 'exporting-games'] },
     ]);
   });
@@ -62,9 +63,9 @@ describe('helpTopics', () => {
     expect(ids).not.toContain('summary-why-banker');
   });
 
-  it('active-game and summary sheets are unchanged', () => {
+  it('active-game and summary sheets carry the activity-log topic', () => {
     expect(ACTIVE_GAME_TOPIC_IDS).toEqual([
-      'settlement-modes', 'rounding', 'imbalance-tolerance', 'saved-players', 'swipe-actions',
+      'settlement-modes', 'rounding', 'imbalance-tolerance', 'saved-players', 'swipe-actions', 'activity-log',
     ]);
   });
 

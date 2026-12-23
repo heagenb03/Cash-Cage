@@ -42,6 +42,8 @@ import { buildSummaryListData } from '@/utils/summaryListData';
 import SummaryEmptyState from '@/components/summary/SummaryEmptyState';
 import SummaryHudHeader from '@/components/summary/SummaryHudHeader';
 import SummaryView from '@/components/summary/SummaryView';
+import ActivityIconButton from '@/components/activity/ActivityIconButton';
+import { hasActivity } from '@/utils/activityRows';
 
 /**
  * Ceiling on how long the share sheet may be delayed by the share-document
@@ -138,6 +140,8 @@ interface GameSummaryContentProps {
   game: Game;
   /** Home reopens a completed game; the Account route shows it read-only (no Reopen). */
   allowReopen: boolean;
+  /** Opens the game's activity log. The icon shows only when the game has one. */
+  onOpenActivity?: () => void;
 }
 
 // The default export only installs the game's currency scope. It must not call
@@ -151,7 +155,7 @@ export default function GameSummaryContent(props: GameSummaryContentProps) {
   );
 }
 
-function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) {
+function GameSummaryContentBody({ game, allowReopen, onOpenActivity }: GameSummaryContentProps) {
   const { updateGame, games } = useGame();
   const { user, accountCreatedAt } = useAuth();
   const nav = useGuardedRouter();
@@ -646,16 +650,21 @@ function GameSummaryContentBody({ game, allowReopen }: GameSummaryContentProps) 
               {new Date(game.date).toLocaleDateString('en-US')}
             </Text>
           </View>
-          <TouchableOpacity
-            style={styles.shareIconButton}
-            onPress={handleShareOnce}
-            activeOpacity={0.6}
-            accessibilityLabel="Share game summary"
-            accessibilityHint="Opens share dialog to send summary via apps"
-            accessibilityRole="button"
-          >
-            <Ionicons name="share-outline" size={20} color="#B072BB" />
-          </TouchableOpacity>
+          <View style={styles.headerIcons}>
+            {onOpenActivity && hasActivity(game.activity) && (
+              <ActivityIconButton onPress={onOpenActivity} />
+            )}
+            <TouchableOpacity
+              style={styles.shareIconButton}
+              onPress={handleShareOnce}
+              activeOpacity={0.6}
+              accessibilityLabel="Share game summary"
+              accessibilityHint="Opens share dialog to send summary via apps"
+              accessibilityRole="button"
+            >
+              <Ionicons name="share-outline" size={20} color="#B072BB" />
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
 
@@ -794,6 +803,11 @@ const styles = StyleSheet.create({
   },
   titleColumn: {
     flex: 1,
+    backgroundColor: 'transparent',
+  },
+  headerIcons: {
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: 'transparent',
   },
   shareIconButton: {

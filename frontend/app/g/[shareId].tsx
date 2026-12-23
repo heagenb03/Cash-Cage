@@ -18,7 +18,8 @@
  * modules; the wiring is a device-QA item.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, RefreshControl, StyleSheet } from 'react-native';
+import { ActivityIndicator, BackHandler, RefreshControl, StyleSheet, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams } from 'expo-router';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { useSharedGameDoc } from '@/hooks/useSharedGameDoc';
@@ -44,6 +45,9 @@ import SummaryHudHeader from '@/components/summary/SummaryHudHeader';
 import SummaryEmptyState from '@/components/summary/SummaryEmptyState';
 import PlayerFilterChips from '@/components/summary/PlayerFilterChips';
 import SharedGameChrome from '@/components/summary/SharedGameChrome';
+import ActivityLogView from '@/components/activity/ActivityLogView';
+import ActivityIconButton from '@/components/activity/ActivityIconButton';
+import { hasActivity } from '@/utils/activityRows';
 
 export default function SharedGameScreen() {
   const params = useLocalSearchParams<{ shareId?: string }>();
@@ -58,6 +62,7 @@ export default function SharedGameScreen() {
   const { isOnline } = useNetwork();
   const { state, refreshing, refresh } = useSharedGameDoc(shareId, canView, isOnline);
   const [storedSelectedName, setSelectedName] = useState<string | null>(null);
+  const [showActivity, setShowActivity] = useState(false);
 
   // If the navigator ever reuses this instance across a /g/A -> /g/B transition,
   // a chip selected on game A must not survive into game B's render — the
@@ -65,6 +70,7 @@ export default function SharedGameScreen() {
   // viewed, over an empty balances section.
   useEffect(() => {
     setSelectedName(null);
+    setShowActivity(false);
   }, [shareId]);
 
   // Stash the id whenever this route cannot render yet, so the auth gate can
@@ -159,6 +165,24 @@ export default function SharedGameScreen() {
     return built;
   }, [snapshot, filtered, selectedName]);
 
+  // The log swaps in for the summary inside the same chrome; there is no route to push, so
+  // Android back has to return to the summary itself instead of leaving the shared game.
+  useEffect(() => {
+    if (!showActivity) return;
+    track('activity_log_opened', { where: 'shared' });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setShowActivity(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [showActivity]);
+
+  // Removed players are not in balances, so their rows keep the name stored in the entry.
+  const activityPlayers = useMemo(
+    () => (snapshot ? snapshot.balances.map(b => ({ id: b.playerId, name: b.playerName })) : []),
+    [snapshot],
+  );
+
   const handleClose = useCallback(() => {
     nav.withNavLock((r) => {
       if (r.canGoBack()) r.back();
@@ -205,7 +229,12 @@ export default function SharedGameScreen() {
   const listHeader = (
     <>
       <View style={styles.header}>
-        <Text style={styles.gameTitle}>{snapshot.gameName}</Text>
+        <View style={styles.titleRow}>
+          <Text style={styles.gameTitle}>{snapshot.gameName}</Text>
+          {hasActivity(snapshot.activity) && (
+            <ActivityIconButton onPress={() => setShowActivity(true)} />
+          )}
+        </View>
         {/* ONE Text node, not two on a row: filter-then-join is what keeps a missing
             sharedAt from leaving a dangling " · " behind the date, and a single node
             is one screen-reader announcement instead of two fragments. */}
@@ -239,6 +268,29 @@ export default function SharedGameScreen() {
       <SummaryHudHeader label={snapshot.settlementMode === 'banker' ? 'PAYOUTS' : 'SETTLEMENTS'} />
     </>
   );
+
+  if (showActivity && hasActivity(snapshot.activity)) {
+    return frame(
+      <View style={styles.activityPage}>
+        <TouchableOpacity
+          style={styles.activityBack}
+          onPress={() => setShowActivity(false)}
+          activeOpacity={0.6}
+          accessibilityRole="button"
+          accessibilityLabel="Back to summary"
+        >
+          <Ionicons name="arrow-back" size={22} color="#B072BB" />
+          <Text style={styles.activityBackLabel}>Summary</Text>
+        </TouchableOpacity>
+        <ActivityLogView
+          gameName={snapshot.gameName}
+          entries={snapshot.activity ?? []}
+          players={activityPlayers}
+          formatAmount={formatAmount}
+        />
+      </View>,
+    );
+  }
 
   return frame(
     <SummaryView
@@ -331,7 +383,23 @@ const styles = StyleSheet.create({
   },
   loadingLabel: { fontSize: 14, color: '#A0A0A0', marginTop: 12 },
   header: { marginBottom: 32, backgroundColor: 'transparent' },
-  gameTitle: { fontSize: 32, fontWeight: 'bold', color: '#B072BB', letterSpacing: 1 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    backgroundColor: 'transparent',
+  },
+  gameTitle: { flexShrink: 1, fontSize: 32, fontWeight: 'bold', color: '#B072BB', letterSpacing: 1 },
+  activityPage: { flex: 1, paddingTop: 20, backgroundColor: 'transparent' },
+  activityBack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 20,
+    backgroundColor: 'transparent',
+  },
+  activityBackLabel: { fontSize: 16, color: '#B072BB' },
   // Explicit colour, NOT `opacity: 0.5` on white. Opacity on a Text is applied
   // inconsistently across platforms, and the value it approximated (~#808080) is
   // 5.3:1 on #0A0A0A where #A0A0A0 is 8.9:1. Replaces the old gameDate + sharedAgo
