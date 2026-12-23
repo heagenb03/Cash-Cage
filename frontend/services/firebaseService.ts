@@ -1,4 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app';
+import { deviceCurrency } from '@/utils/regionCurrency';
 import {
   initializeAuth,
   getAuth,
@@ -181,7 +182,8 @@ export async function createUserDocument(user: User, attempt = 0): Promise<boole
       biggestPot: 0,
       proSince: null,
       trialEndsAt: new Date(Date.now() + TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000),
-      currency: 'USD',
+      // Region currency for a NEW account only; an existing doc returned above.
+      currency: deviceCurrency(),
       signupSource: signupCameFromShare() ? 'share' : 'direct',
     });
     clearSignupFromShare();

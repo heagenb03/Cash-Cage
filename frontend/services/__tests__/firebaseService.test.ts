@@ -49,6 +49,10 @@ jest.mock('firebase/functions', () => ({
   getFunctions: jest.fn(() => ({})),
   httpsCallable: jest.fn(),
 }));
+// Every other test in this file writes USD; the currency describe overrides it.
+jest.mock('@/utils/regionCurrency', () => ({
+  deviceCurrency: jest.fn(() => 'USD'),
+}));
 jest.mock('@/services/usageEvents', () => ({
   adoptPreAuthEvents: jest.fn(),
   dropPreAuthEvents: jest.fn(),
@@ -546,6 +550,40 @@ describe('OAuth sign-in creates the user document unconditionally', () => {
 
 // signupSource: a sticky device flag (set by setPendingShare, survives consume) decides
 // whether a NEW user doc says 'share' or 'direct'.
+describe('createUserDocument currency', () => {
+  const { deviceCurrency } = jest.requireMock('@/utils/regionCurrency') as { deviceCurrency: jest.Mock };
+  beforeEach(() => {
+    __resetPendingShareForTests();
+    (setDoc as jest.Mock).mockClear();
+    (setDoc as jest.Mock).mockResolvedValue(undefined);
+    (getDoc as jest.Mock).mockResolvedValue({ exists: () => false });
+    deviceCurrency.mockClear();
+    deviceCurrency.mockReturnValue('USD');
+    (signInWithCredential as jest.Mock).mockResolvedValue({
+      user: { uid: 'oauthUid', email: 'user@example.com', displayName: null, photoURL: null },
+    });
+  });
+
+  it('a new account gets the device region currency', async () => {
+    deviceCurrency.mockReturnValue('NOK');
+    await signInWithGoogleCredential('id-token');
+    expect((setDoc as jest.Mock).mock.calls[0][1].currency).toBe('NOK');
+  });
+
+  it('a new account in a USD region gets USD', async () => {
+    await signInWithGoogleCredential('id-token');
+    expect((setDoc as jest.Mock).mock.calls[0][1].currency).toBe('USD');
+  });
+
+  it('an existing account is not written and the region is not read', async () => {
+    deviceCurrency.mockReturnValue('NOK');
+    (getDoc as jest.Mock).mockResolvedValue({ exists: () => true });
+    await signInWithGoogleCredential('id-token');
+    expect(setDoc as jest.Mock).not.toHaveBeenCalled();
+    expect(deviceCurrency).not.toHaveBeenCalled();
+  });
+});
+
 describe('createUserDocument signupSource', () => {
   const SHARE_ID = 'aB3dEfGh1JkLmN0pQrSt';
   beforeEach(() => {
