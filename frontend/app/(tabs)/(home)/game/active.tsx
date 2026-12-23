@@ -2576,6 +2576,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   gameTitle: {
+    flexShrink: 1,
     fontSize: 32,
     fontWeight: 'bold',
     marginBottom: 4,
@@ -2595,6 +2596,7 @@ const styles = StyleSheet.create({
     minWidth: 200,
   },
   editIcon: {
+    flexShrink: 0,
     fontSize: 20,
     color: '#B072BB',
     opacity: 0.5,
