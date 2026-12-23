@@ -79,6 +79,7 @@ describe('compactThreshold', () => {
     const expected: Record<CurrencyCode, number> = {
       USD: 1000, EUR: 1000, GBP: 1000, CAD: 1000, AUD: 1000,
       JPY: 200000, INR: 10000, BRL: 2000, MXN: 10000, CHF: 2000,
+      ILS: 4000, NOK: 10000, SEK: 10000, DKK: 10000, PLN: 4000, TRY: 10000, AED: 4000,
     };
     for (const code of Object.keys(expected) as CurrencyCode[]) {
       expect(compactThreshold(getDefaultCashUnit(code))).toBe(expected[code]);

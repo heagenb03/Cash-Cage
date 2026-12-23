@@ -1,4 +1,6 @@
-export type CurrencyCode = 'USD' | 'EUR' | 'GBP' | 'CAD' | 'AUD' | 'JPY' | 'INR' | 'BRL' | 'MXN' | 'CHF';
+export type CurrencyCode =
+  | 'USD' | 'EUR' | 'GBP' | 'CAD' | 'AUD' | 'JPY' | 'INR' | 'BRL' | 'MXN' | 'CHF'
+  | 'ILS' | 'NOK' | 'SEK' | 'DKK' | 'PLN' | 'TRY' | 'AED';
 
 export interface CurrencyMeta {
   code: CurrencyCode;
@@ -19,6 +21,15 @@ export const SUPPORTED_CURRENCIES: Record<CurrencyCode, CurrencyMeta> = {
   BRL: { code: 'BRL', symbol: 'R$', name: 'Brazilian Real',     decimals: 2, locale: 'pt-BR' },
   MXN: { code: 'MXN', symbol: 'MX$', name: 'Mexican Peso',     decimals: 2, locale: 'es-MX' },
   CHF: { code: 'CHF', symbol: 'Fr', name: 'Swiss Franc',        decimals: 2, locale: 'de-CH' },
+  // 2.1.2. Locales are chosen for Latin digits and no bidi control marks in the
+  // output (he-IL and ar-AE insert RLM marks; ar-AE also gives Arabic digits).
+  ILS: { code: 'ILS', symbol: '₪',  name: 'Israeli New Shekel', decimals: 2, locale: 'en-IL' },
+  NOK: { code: 'NOK', symbol: 'kr', name: 'Norwegian Krone',    decimals: 2, locale: 'nb-NO' },
+  SEK: { code: 'SEK', symbol: 'kr', name: 'Swedish Krona',      decimals: 2, locale: 'sv-SE' },
+  DKK: { code: 'DKK', symbol: 'kr', name: 'Danish Krone',       decimals: 2, locale: 'da-DK' },
+  PLN: { code: 'PLN', symbol: 'zł', name: 'Polish Złoty',       decimals: 2, locale: 'pl-PL' },
+  TRY: { code: 'TRY', symbol: '₺',  name: 'Turkish Lira',       decimals: 2, locale: 'tr-TR' },
+  AED: { code: 'AED', symbol: 'AED', name: 'UAE Dirham',        decimals: 2, locale: 'en-AE' },
 };
 
 export const DEFAULT_CURRENCY: CurrencyCode = 'USD';

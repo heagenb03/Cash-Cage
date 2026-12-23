@@ -1,3 +1,4 @@
+import type { CurrencyCode } from '@/constants/Currencies';
 import {
   EXACT_CASH_UNIT,
   DEFAULT_CASH_UNIT,
@@ -68,5 +69,21 @@ describe('resolveCashUnit', () => {
   it('falls back to the currency default when the unit is undefined', () => {
     expect(resolveCashUnit(undefined, 'USD')).toBe(5);
     expect(resolveCashUnit(undefined, 'JPY')).toBe(1000);
+  });
+});
+
+describe('2.1.2 currencies', () => {
+  const NOTES: Array<[CurrencyCode, number[]]> = [
+    ['ILS', [20, 50, 100, 200]],
+    ['NOK', [50, 100, 200, 500]],
+    ['SEK', [50, 100, 200, 500]],
+    ['DKK', [50, 100, 200, 500]],
+    ['PLN', [20, 50, 100, 200]],
+    ['TRY', [50, 100, 200]],
+    ['AED', [20, 50, 100, 200]],
+  ];
+  it.each(NOTES)('%s uses its note presets', (code, notes) => {
+    expect(getDefaultCashUnit(code)).toBe(notes[0]);
+    expect(getCashUnitOptions(code)).toEqual([0, 1, ...notes]);
   });
 });

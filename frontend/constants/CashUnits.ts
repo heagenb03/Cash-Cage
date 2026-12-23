@@ -17,6 +17,14 @@ const NOTE_PRESETS: Record<CurrencyCode, number[]> = {
   BRL: [10, 20, 50, 100],
   INR: [50, 100, 200, 500],
   JPY: [1000, 5000, 10000],
+  ILS: [20, 50, 100, 200],
+  NOK: [50, 100, 200, 500],
+  SEK: [50, 100, 200, 500],
+  DKK: [50, 100, 200, 500],
+  PLN: [20, 50, 100, 200],
+  // TRY's largest note is 200 (~$4.50 in late 2026): these date fastest.
+  TRY: [50, 100, 200],
+  AED: [20, 50, 100, 200],
 };
 
 /**

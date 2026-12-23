@@ -1,3 +1,4 @@
+import type { CurrencyCode } from '@/constants/Currencies';
 import {
   EXACT_TOLERANCE,
   getToleranceOptions,
@@ -55,5 +56,21 @@ describe('Tolerances', () => {
     const opts = getToleranceOptions('USD');
     expect(opts[0]).toBe(0);
     expect(opts).toEqual([...opts].sort((a, b) => a - b));
+  });
+});
+
+describe('2.1.2 currencies', () => {
+  const PRESETS: Array<[CurrencyCode, number, number[]]> = [
+    ['ILS', 10, [5, 10, 20, 50, 100, 200]],
+    ['NOK', 25, [10, 25, 50, 100, 200, 500]],
+    ['SEK', 25, [10, 25, 50, 100, 200, 500]],
+    ['DKK', 20, [10, 20, 50, 100, 200, 500]],
+    ['PLN', 10, [5, 10, 20, 50, 100, 200]],
+    ['TRY', 100, [50, 100, 200, 500, 1000, 2000]],
+    ['AED', 10, [5, 10, 20, 50, 100, 200]],
+  ];
+  it.each(PRESETS)('%s uses its curated presets', (code, def, steps) => {
+    expect(getDefaultTolerance(code)).toBe(def);
+    expect(getToleranceOptions(code)).toEqual([0, ...steps]);
   });
 });

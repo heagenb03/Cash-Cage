@@ -23,6 +23,13 @@ const TOLERANCE_PRESETS: Record<CurrencyCode, TolerancePreset> = {
   INR: { default: 200, steps: [100, 200, 500, 1000, 2000, 5000] },
   BRL: { default: 10, steps: [5, 10, 25, 50, 100, 250] },
   MXN: { default: 40, steps: [20, 40, 100, 200, 500, 1000] },
+  ILS: { default: 10, steps: [5, 10, 20, 50, 100, 200] },
+  NOK: { default: 25, steps: [10, 25, 50, 100, 200, 500] },
+  SEK: { default: 25, steps: [10, 25, 50, 100, 200, 500] },
+  DKK: { default: 20, steps: [10, 20, 50, 100, 200, 500] },
+  PLN: { default: 10, steps: [5, 10, 20, 50, 100, 200] },
+  TRY: { default: 100, steps: [50, 100, 200, 500, 1000, 2000] },
+  AED: { default: 10, steps: [5, 10, 20, 50, 100, 200] },
 };
 
 function presetFor(currency: CurrencyCode): TolerancePreset {
