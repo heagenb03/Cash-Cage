@@ -10,6 +10,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { useGameDefaults } from '@/contexts/GameDefaultsContext';
 import { useCurrency } from '@/contexts/CurrencyContext';
+import { useForegroundRefresh } from '@/hooks/useForegroundRefresh';
+import { reuseUnchanged, sameGameContent } from '@/utils/gameContent';
 
 interface GameContextType {
   games: Game[];
@@ -73,6 +75,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
   // Debounce timer for re-sync on reconnect
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reconnectRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Signed-in loads whose background merge has not settled. A foreground refresh is
+  // skipped while this is above 0; the uid effect resets it (an aborted load never settles).
+  const remoteLoadsInFlightRef = useRef(0);
 
   // Keep refs in sync with state for reading in callbacks
   useEffect(() => { gamesRef.current = games; }, [games]);
@@ -95,28 +100,54 @@ export function GameProvider({ children }: { children: ReactNode }) {
     currentUid: string | null,
     signal?: AbortSignal,
     onServerAnswer?: () => void,
+    options?: { quiet?: boolean },
   ) => {
+    // Quiet (foreground refresh): no loading toggle, no re-apply of the local snapshot
+    // (state already holds it), and unchanged games keep their objects, so the open game
+    // and anything seeded from it stay as they are.
+    const quiet = options?.quiet === true;
+    let inFlight = false;
+    const releaseInFlight = () => {
+      if (!inFlight) return;
+      inFlight = false;
+      remoteLoadsInFlightRef.current = Math.max(0, remoteLoadsInFlightRef.current - 1);
+    };
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
 
       // Every load path passes this, so a reconnect load still settles the flag when the
       // first load's fetch hung offline. Ignored once the flag belongs to another uid.
       const onRemoteSettled = () => {
+        releaseInFlight();
         onServerAnswer?.();
         if (settledUidRef.current !== currentUid) return;
         clearSettleTimer();
         setRemoteSettled(true);
       };
 
+      if (currentUid) {
+        inFlight = true;
+        remoteLoadsInFlightRef.current += 1;
+      }
       const localGames = await SyncService.loadGames(currentUid, (mergedGames) => {
         // Background Firestore sync completed — refresh UI with merged data
+        if (quiet) {
+          setGames(prev => reuseUnchanged(prev, mergedGames));
+          setActiveGameState(prev => {
+            if (!prev) return null;
+            const merged = mergedGames.find(g => g.id === prev.id);
+            if (!merged) return null;
+            return sameGameContent(prev, merged) ? prev : merged;
+          });
+          return;
+        }
         setGames(mergedGames);
         setActiveGameState(prev =>
           prev ? (mergedGames.find(g => g.id === prev.id) ?? null) : null,
         );
       }, signal, onRemoteSettled);
 
-      if (signal?.aborted) return;
+      if (signal?.aborted || quiet) return;
 
       setGames(localGames);
       setLoadedUid(currentUid);
@@ -127,13 +158,17 @@ export function GameProvider({ children }: { children: ReactNode }) {
         setActiveGameState(active ?? null);
       }
     } catch (error) {
+      // SyncService.loadGames rejects only before its background merge starts, so that
+      // merge will never settle this load.
+      releaseInFlight();
       if (signal?.aborted) return;
       console.error('GameContext: error loading games', error);
+      if (quiet) return;
       // The load is over even though it failed: let loadedUid gates (played-game, Account)
       // show whatever games state exists instead of waiting forever.
       setLoadedUid(currentUid);
     } finally {
-      if (!signal?.aborted) {
+      if (!signal?.aborted && !quiet) {
         setLoading(false);
       }
     }
@@ -150,6 +185,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
     const prevUid = prevUidRef.current;
     prevUidRef.current = uid;
+    remoteLoadsInFlightRef.current = 0;
 
     // remoteSettled belongs to a uid. Signed out has no merge to wait for. A new uid
     // holds it false until its merge reports or the timeout releases it (a fetch that
@@ -254,6 +290,20 @@ export function GameProvider({ children }: { children: ReactNode }) {
       }
     };
   }, [isOnline, uid, loadGames]);
+
+  // Re-fetch games when the app returns from at least 30 s in the background, so a change
+  // made on another device shows without a Reload. Offline returns are left to the
+  // reconnect effect above. Spec 2026-12-23-games-foreground-refresh-design.
+  useForegroundRefresh({
+    enabled: !!uid && isOnline,
+    onRefresh: () => {
+      if (!uid || remoteLoadsInFlightRef.current > 0) return;
+      console.info('GameContext: foreground refresh');
+      const signal = abortRef.current?.signal;
+      loadGames(uid, signal, undefined, { quiet: true });
+      loadSavedPlayers(uid, undefined, signal).catch(() => {});
+    },
+  });
 
   // ---------------------------------------------------------------------------
   // CRUD operations — update React state immediately, then persist via

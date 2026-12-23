@@ -46,6 +46,7 @@ export function useForegroundRefresh(params: {
         if (enabledRef.current && elapsed >= minRef.current) onRefreshRef.current();
       }
     });
-    return () => sub.remove();
+    // react-native-web returns no subscription when AppState is unavailable (web, jest).
+    return () => sub?.remove();
   }, [appStateSource]);
 }
