@@ -605,6 +605,9 @@ export function deserializeFirestoreGame(data: Record<string, any>): Game {
       timestamp: toDate(t.timestamp),
     })),
     createdAt: toDate(data.createdAt),
+    activity: Array.isArray(data.activity)
+      ? data.activity.map((e: any) => ({ ...e, at: toDate(e.at) }))
+      : undefined,
     syncedAt: toOptDate(data.syncedAt),
     cashUnit: data.cashUnit,
     imbalanceTolerance: data.imbalanceTolerance,

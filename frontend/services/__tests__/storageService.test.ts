@@ -466,3 +466,25 @@ describe('games owner key (bug-772)', () => {
     expect(await AsyncStorage.getItem(GAMES_KEY)).toBeNull();
   });
 });
+
+describe('StorageService.loadGames — activity', () => {
+  it('loads activity with at as Date', async () => {
+    const at = new Date('2026-12-23T10:00:00Z');
+    await StorageService.saveGames([
+      makeGame({ activity: [{ id: 'a1', at, kind: 'buyin_set', playerId: 'p1', playerName: 'Ann', to: 50 }] }),
+    ]);
+    const [loaded] = await StorageService.loadGames();
+
+    expect(loaded.activity).toHaveLength(1);
+    expect(loaded.activity![0].at).toBeInstanceOf(Date);
+    expect(loaded.activity![0].at.getTime()).toBe(at.getTime());
+    expect(loaded.activity![0].playerName).toBe('Ann');
+  });
+
+  it('a game without activity loads with activity undefined', async () => {
+    await StorageService.saveGames([makeGame()]);
+    const [loaded] = await StorageService.loadGames();
+
+    expect(loaded.activity).toBeUndefined();
+  });
+});

@@ -1027,3 +1027,44 @@ describe('writeUsageEventBatch (R7: only the signed-in uid may write)', () => {
     expect(setDoc).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('activity persistence', () => {
+  const entry = { id: 'a1', kind: 'buyin_set', playerId: 'p1', playerName: 'Alice', to: 50 };
+  const baseDoc = {
+    id: 'g1',
+    name: 'G',
+    date: new Date('2026-07-01T00:00:00Z'),
+    status: 'active',
+    players: [],
+    transactions: [],
+    createdAt: new Date('2026-07-01T00:00:00Z'),
+  };
+
+  it('deserializeFirestoreGame converts activity Timestamps to Dates', () => {
+    const d = new Date('2026-12-23T10:00:00Z');
+    const game = deserializeFirestoreGame({
+      ...baseDoc,
+      activity: [{ ...entry, at: { toDate: () => d } }],
+    });
+    expect(game.activity).toHaveLength(1);
+    expect(game.activity![0].at).toBeInstanceOf(Date);
+    expect(game.activity![0].at.getTime()).toBe(d.getTime());
+    expect(game.activity![0].playerName).toBe('Alice');
+  });
+
+  it('missing activity stays undefined', () => {
+    expect(deserializeFirestoreGame(baseDoc).activity).toBeUndefined();
+  });
+
+  it('saveGameToFirestore writes activity', async () => {
+    (setDoc as jest.Mock).mockClear();
+    (setDoc as jest.Mock).mockResolvedValue(undefined);
+    const at = new Date('2026-12-23T10:00:00Z');
+    await saveGameToFirestore('uid1', { ...baseDoc, activity: [{ ...entry, at }] } as unknown as Game);
+    const payload = (setDoc as jest.Mock).mock.calls[0][1];
+    expect(payload.activity).toHaveLength(1);
+    expect(payload.activity[0].id).toBe('a1');
+    expect(payload.activity[0].at).toBeInstanceOf(Date);
+    expect(payload.activity[0].at.getTime()).toBe(at.getTime());
+  });
+});

@@ -124,6 +124,10 @@ export class StorageService {
           ...t,
           timestamp: new Date(t.timestamp),
         })),
+        // Absent stays undefined: a game from before the activity log has none.
+        ...(Array.isArray(game.activity)
+          ? { activity: game.activity.map((e: any) => ({ ...e, at: new Date(e.at) })) }
+          : {}),
       }));
   }
 
