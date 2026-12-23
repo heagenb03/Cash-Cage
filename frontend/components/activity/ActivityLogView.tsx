@@ -76,14 +76,14 @@ export default function ActivityLogView({
         selectedName={selectedName}
         onSelect={(name) => setSelectedPlayerId(name === null ? null : chips.idByName.get(name) ?? null)}
       />
+      <View style={styles.capTop} />
     </View>
   );
 
   const renderItem = ({ item, index }: { item: ActivityRow; index: number }) => {
     const first = index === 0;
-    const last = index === rows.length - 1;
     return (
-      <View style={[styles.cardRow, first && styles.cardFirst, last && styles.cardLast]}>
+      <View style={styles.cardRow}>
         <View style={[styles.rowInner, !first && styles.divider]}>
           {item.type === 'day' ? (
             <Text style={styles.dayLabel}>{item.label}</Text>
@@ -91,7 +91,9 @@ export default function ActivityLogView({
             <Text style={styles.fullText}>Activity log is full; later changes aren't listed</Text>
           ) : (
             <View style={styles.entryLine}>
-              <Text style={styles.time}>{item.time}</Text>
+              <Text style={styles.time} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                {item.time}
+              </Text>
               <Text style={styles.body}>
                 {item.name !== undefined ? <Text style={styles.name}>{item.name}  </Text> : null}
                 <Text style={styles.change}>{item.text}</Text>
@@ -109,6 +111,7 @@ export default function ActivityLogView({
       keyExtractor={(row) => row.key}
       renderItem={renderItem}
       ListHeaderComponent={header}
+      ListFooterComponent={rows.length > 0 ? <View style={styles.capBottom} /> : null}
       contentContainerStyle={styles.content}
     />
   );
@@ -128,23 +131,35 @@ const styles = StyleSheet.create({
     borderColor: border,
     paddingHorizontal: 14,
   },
-  cardFirst: {
+  // The rounded ends are separate caps so every entry row has identical straight side borders
+  // (per-row radii drew a stepped edge and a seam on Android).
+  capTop: {
+    height: 12,
+    backgroundColor: card,
     borderTopWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: border,
     borderTopLeftRadius: 12,
     borderTopRightRadius: 12,
-    paddingTop: 4,
   },
-  cardLast: {
+  capBottom: {
+    height: 12,
+    backgroundColor: card,
     borderBottomWidth: 1,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: border,
     borderBottomLeftRadius: 12,
     borderBottomRightRadius: 12,
-    paddingBottom: 4,
   },
   rowInner: { backgroundColor: 'transparent', paddingVertical: 12 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: border },
   entryLine: { backgroundColor: 'transparent', flexDirection: 'row', alignItems: 'flex-start' },
   time: {
-    width: 46,
+    // 8 SpaceMono-12 characters ("12:59 PM") at 0.6em = ~58pt; longer locale strings shrink to fit.
+    width: 60,
+    marginRight: 8,
     fontFamily: 'SpaceMono',
     fontSize: 12,
     color: textMuted,
