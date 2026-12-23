@@ -40,7 +40,10 @@ export default function CurrencyPickerModal({
                   activeOpacity={0.7}
                 >
                   <View style={styles.rowLeft}>
-                    <Text style={styles.symbol}>{item.symbol}</Text>
+                    {/* "AED" is wider than the 28pt column: shrink it, never wrap it. */}
+                    <Text style={styles.symbol} numberOfLines={1} adjustsFontSizeToFit>
+                      {item.symbol}
+                    </Text>
                     <View style={styles.rowLabels}>
                       <Text style={styles.code}>{item.code}</Text>
                       <Text style={styles.name}>{item.name}</Text>

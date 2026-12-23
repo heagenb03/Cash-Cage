@@ -46,6 +46,11 @@ export interface CurrencyFormatters {
   formatAmountCompactScaled: (value: number) => string;
 }
 
+/** Settings row value, e.g. "$ USD", "kr NOK"; "AED" once when the symbol is the code. */
+export function currencyRowLabel(meta: CurrencyMeta): string {
+  return meta.symbol === meta.code ? meta.code : `${meta.symbol} ${meta.code}`;
+}
+
 export function createCurrencyFormatters(code: CurrencyCode): CurrencyFormatters {
   const meta = SUPPORTED_CURRENCIES[code];
 

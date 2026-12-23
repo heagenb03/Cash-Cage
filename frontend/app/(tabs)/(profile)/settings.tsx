@@ -52,6 +52,7 @@ import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import { useOAuthPrompt, isOAuthCancel } from '@/hooks/useOAuthPrompt';
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { applyCurrencySelection, canChangeCurrency } from '@/utils/currencyChangeGate';
+import { currencyRowLabel } from '@/utils/currencyFormat';
 import Colors from '@/constants/Colors';
 import {
   APPCHECK_SIGNIN_MESSAGE,
@@ -504,7 +505,7 @@ export default function SettingsScreen() {
                 <Text style={styles.menuItemLabel}>Currency</Text>
               </View>
               <View style={styles.menuItemRight}>
-                <Text style={styles.menuItemValue}>{meta.symbol} {currency}</Text>
+                <Text style={styles.menuItemValue}>{currencyRowLabel(meta)}</Text>
                 <Ionicons name="chevron-forward" size={20} color="#666" />
               </View>
             </TouchableOpacity>
