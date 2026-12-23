@@ -11,7 +11,7 @@ import { useNetwork } from '@/contexts/NetworkContext';
 import { useGameDefaults } from '@/contexts/GameDefaultsContext';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { useForegroundRefresh } from '@/hooks/useForegroundRefresh';
-import { reuseUnchanged, sameGameContent } from '@/utils/gameContent';
+import { mergeQuietRefresh, sameGameContent } from '@/utils/gameContent';
 
 interface GameContextType {
   games: Game[];
@@ -100,12 +100,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
     currentUid: string | null,
     signal?: AbortSignal,
     onServerAnswer?: () => void,
-    options?: { quiet?: boolean },
+    options?: { quiet?: boolean; startGames?: readonly Game[] },
   ) => {
     // Quiet (foreground refresh): no loading toggle, no re-apply of the local snapshot
     // (state already holds it), and unchanged games keep their objects, so the open game
     // and anything seeded from it stay as they are.
     const quiet = options?.quiet === true;
+    // Games state when the quiet refresh began: anything whose object changed since is a
+    // local edit the merge may not have seen, and keeps the state copy (mergeQuietRefresh).
+    const startGames = options?.startGames ?? [];
     let inFlight = false;
     const releaseInFlight = () => {
       if (!inFlight) return;
@@ -132,9 +135,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const localGames = await SyncService.loadGames(currentUid, (mergedGames) => {
         // Background Firestore sync completed — refresh UI with merged data
         if (quiet) {
-          setGames(prev => reuseUnchanged(prev, mergedGames));
+          setGames(prev => mergeQuietRefresh(prev, mergedGames, startGames));
           setActiveGameState(prev => {
             if (!prev) return null;
+            if (startGames.find(g => g.id === prev.id) !== prev) return prev;
             const merged = mergedGames.find(g => g.id === prev.id);
             if (!merged) return null;
             return sameGameContent(prev, merged) ? prev : merged;
@@ -300,7 +304,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       if (!uid || remoteLoadsInFlightRef.current > 0) return;
       console.info('GameContext: foreground refresh');
       const signal = abortRef.current?.signal;
-      loadGames(uid, signal, undefined, { quiet: true });
+      loadGames(uid, signal, undefined, { quiet: true, startGames: gamesRef.current });
       loadSavedPlayers(uid, undefined, signal).catch(() => {});
     },
   });

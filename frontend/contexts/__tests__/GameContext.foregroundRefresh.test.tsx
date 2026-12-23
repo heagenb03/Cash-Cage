@@ -63,6 +63,7 @@ jest.mock('@/services/syncService', () => ({
       },
     ),
     clearPendingMutations: jest.fn(),
+    saveGame: jest.fn(() => Promise.resolve()),
   },
   withStorageLock: jest.fn(async (op: () => Promise<unknown>) => op()),
 }));
@@ -221,6 +222,32 @@ describe('GameContext foreground refresh', () => {
     expect(seen!.activeGame!.transactions[0].amount).toBe(40);
     expect(seen!.games[0].transactions[0].amount).toBe(40);
     expect(seen!.games[1]).toBe(g2Before);
+    r.unmount();
+  });
+
+  it('an edit made while the refresh fetch runs survives the merge landing', async () => {
+    const r = await mountSettled();
+    await refresh();
+    const edited = makeGame('g1', 70);
+    await act(async () => {
+      await seen!.updateGame(edited);
+    });
+    // The merge read storage before the edit's save took the lock: it carries the old buy-in.
+    await run(() => last().update([makeGame('g1', 20, 5), makeGame('g2', 20, 5)]));
+    expect(seen!.activeGame!.transactions[0].amount).toBe(70);
+    expect(seen!.games.find(g => g.id === 'g1')!.transactions[0].amount).toBe(70);
+    r.unmount();
+  });
+
+  it('a settlement cache written onto the open game does not count as a change', async () => {
+    const r = await mountSettled();
+    const activeBefore = seen!.activeGame!;
+    // GameService.cacheSettlements writes onto the state object itself.
+    (activeBefore as any).cachedSettlements = { settlements: [], metadata: {} };
+    (activeBefore as any).transactionHash = 'h';
+    await refresh();
+    await run(() => last().update([makeGame('g1', 20, 5), makeGame('g2', 20, 5)]));
+    expect(seen!.activeGame).toBe(activeBefore);
     r.unmount();
   });
 

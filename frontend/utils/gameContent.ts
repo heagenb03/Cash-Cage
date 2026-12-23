@@ -24,14 +24,22 @@ function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 /**
- * True when two copies of a game hold the same content. The top-level `syncedAt` is left
- * out: the local copy's is always one server ack stale (see syncService.ts), so it differs
- * from the server's after every confirmed write without any content change.
+ * True when two copies of a game hold the same content. Left out:
+ * - `syncedAt`: the local copy's is always one server ack stale (see syncService.ts), so it
+ *   differs from the server's after every confirmed write without any content change.
+ * - `cachedSettlements` / `transactionHash`: GameService.cacheSettlements writes them onto the
+ *   state object itself, and Firestore never stores them.
+ * - `serverKnown`: a storage-only marker (confirmSave), never on the server copy.
+ * `listsRepaired` stays in: keeping a flagged copy in state would write the flag back on the
+ * next save, and saveGameToFirestore skips flagged games.
  */
 export function sameGameContent(a: Game, b: Game): boolean {
-  const { syncedAt: _a, ...restA } = a;
-  const { syncedAt: _b, ...restB } = b;
-  return deepEqual(restA, restB);
+  return deepEqual(comparable(a), comparable(b));
+}
+
+function comparable(g: Game): Record<string, unknown> {
+  const { syncedAt: _s, cachedSettlements: _c, transactionHash: _h, serverKnown: _k, ...rest } = g;
+  return rest;
 }
 
 /**
@@ -40,16 +48,35 @@ export function sameGameContent(a: Game, b: Game): boolean {
  * reused in the same order.
  */
 export function reuseUnchanged(prev: Game[], next: Game[]): Game[] {
-  const byId = new Map(prev.map(g => [g.id, g]));
-  let allReused = next.length === prev.length;
-  const out = next.map((g, i) => {
-    const old = byId.get(g.id);
-    if (old && sameGameContent(old, g)) {
-      if (prev[i] !== old) allReused = false;
-      return old;
+  return mergeQuietRefresh(prev, next, prev);
+}
+
+/**
+ * The games state after a quiet refresh's merge lands. `start` is the state when the refresh
+ * began. A game whose state object changed since then (edited or created here) keeps the
+ * state copy: the merge read storage inside the lock, possibly before that edit's save got the
+ * lock, so its copy can be the pre-edit one. A game deleted here since `start` is not brought
+ * back. Otherwise: unchanged games keep their objects, changed ones take the merged copy, new
+ * server games are added, and games the merge dropped go. Returns `prev` itself when nothing
+ * differs.
+ */
+export function mergeQuietRefresh(prev: Game[], merged: Game[], start: readonly Game[]): Game[] {
+  const startById = new Map(start.map(g => [g.id, g]));
+  const prevById = new Map(prev.map(g => [g.id, g]));
+  const mergedIds = new Set(merged.map(g => g.id));
+  const out: Game[] = [];
+  for (const m of merged) {
+    const p = prevById.get(m.id);
+    if (!p) {
+      if (!startById.has(m.id)) out.push(m);
+      continue;
     }
-    allReused = false;
-    return g;
-  });
-  return allReused ? prev : out;
+    if (startById.get(m.id) !== p) out.push(p);
+    else out.push(sameGameContent(p, m) ? p : m);
+  }
+  for (const p of prev) {
+    if (!mergedIds.has(p.id) && startById.get(p.id) !== p) out.push(p);
+  }
+  const unchanged = out.length === prev.length && out.every((g, i) => g === prev[i]);
+  return unchanged ? prev : out;
 }
