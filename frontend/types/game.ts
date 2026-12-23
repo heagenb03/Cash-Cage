@@ -38,6 +38,28 @@ export interface Transaction {
   timestamp: Date;
 }
 
+export type ActivityKind =
+  | 'player_added' | 'player_removed' | 'player_renamed'
+  | 'buyin_set' | 'cashout_set' | 'game_completed' | 'game_reopened';
+
+export interface ActivityEntry {
+  id: string;
+  at: Date;
+  kind: ActivityKind;
+  /** Absent on game_completed / game_reopened. */
+  playerId?: string;
+  /** Name at the moment of the entry (the new name for player_renamed). */
+  playerName?: string;
+  /** Previous total; absent on a first buy-in / first cash-out. */
+  from?: number;
+  /** New total; player_added: starting buy-in; player_removed: buy-in total at removal. */
+  to?: number;
+  /** player_removed only: cash-out total at removal, when > 0. */
+  cashOut?: number;
+  /** player_renamed only. */
+  previousName?: string;
+}
+
 export interface Game {
   id: string;
   name: string;
@@ -46,6 +68,9 @@ export interface Game {
   players: Player[];
   transactions: Transaction[];
   createdAt: Date;
+
+  /** Per-game activity log in append order (newest last). Absent on games from before 2.1.2. */
+  activity?: ActivityEntry[];
 
   /** Currency the game was created in (defaults to user preference at game time) */
   currency?: string;
