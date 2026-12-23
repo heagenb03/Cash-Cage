@@ -3,7 +3,7 @@ import {
   buildSharedGameSnapshot,
   paymentMapFromSnapshot,
 } from '@/utils/sharedGameSnapshot';
-import { Game, PlayerBalance, Settlement } from '@/types/game';
+import { ActivityEntry, Game, PlayerBalance, Settlement } from '@/types/game';
 
 const balances: PlayerBalance[] = [
   { playerId: 'p1', playerName: 'Ada', totalBuyins: 100, totalCashouts: 140, netBalance: 40 },
@@ -214,6 +214,65 @@ describe('buildSharedGameSnapshot — frozen (no aliasing of caller-owned state)
     expect(snap.balances[0].playerName).toBe('Ada');
     expect(snap.settlements[0].amount).toBe(40);
     expect(snap.date).toEqual(new Date('2026-08-19T00:00:00.000Z'));
+  });
+});
+
+describe('buildSharedGameSnapshot — activity', () => {
+  const at = new Date('2026-08-19T01:00:00.000Z');
+  const entry = (over: Partial<ActivityEntry> = {}): ActivityEntry => ({
+    id: 'a1',
+    at,
+    kind: 'buyin_set',
+    playerId: 'p2',
+    playerName: 'Bob',
+    to: 100,
+    ...over,
+  });
+
+  it('includes activity with current names', () => {
+    const game = makeGame({
+      players: [
+        { id: 'p1', name: 'Ada', methods: {} },
+        { id: 'p2', name: 'Robert', methods: {} },
+      ],
+      activity: [entry(), entry({ id: 'a2', kind: 'game_completed', playerId: undefined, playerName: undefined })],
+    });
+    const snap = buildSharedGameSnapshot({ game, ...inputs });
+    expect(snap.activity).toHaveLength(2);
+    expect(snap.activity![0].playerName).toBe('Robert');
+    expect(snap.activity![0].playerId).toBe('p2');
+    expect(snap.activity![1].kind).toBe('game_completed');
+  });
+
+  it('removed player keeps the stored name', () => {
+    const game = makeGame({ activity: [entry({ playerId: 'gone', playerName: 'Carl' })] });
+    const snap = buildSharedGameSnapshot({ game, ...inputs });
+    expect(snap.activity![0].playerName).toBe('Carl');
+    expect(snap.activity![0].playerId).toBe('gone');
+  });
+
+  it('no activity key when the game has none or it is empty', () => {
+    expect('activity' in buildSharedGameSnapshot({ game: makeGame(), ...inputs })).toBe(false);
+    expect(
+      'activity' in buildSharedGameSnapshot({ game: makeGame({ activity: [] }), ...inputs }),
+    ).toBe(false);
+  });
+
+  it('entries are copies', () => {
+    const game = makeGame({ activity: [entry({ at: new Date(at.getTime()) })] });
+    const snap = buildSharedGameSnapshot({ game, ...inputs });
+    game.activity![0].to = 999;
+    game.activity![0].at.setFullYear(1999);
+    expect(snap.activity![0].to).toBe(100);
+    expect(snap.activity![0].at).toEqual(at);
+  });
+
+  it('never carries an undefined field (Firestore rejects them)', () => {
+    const game = makeGame({
+      activity: [entry({ from: undefined, cashOut: undefined, previousName: undefined })],
+    });
+    const snap = buildSharedGameSnapshot({ game, ...inputs });
+    expect(Object.values(snap.activity![0]).includes(undefined)).toBe(false);
   });
 });
 

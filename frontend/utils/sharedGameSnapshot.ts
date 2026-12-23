@@ -12,7 +12,7 @@
  *
  * No react-native import — this stays unit-testable under jest-expo/node.
  */
-import { Game, PlayerBalance, PreferredPayment, Settlement } from '@/types/game';
+import { ActivityEntry, Game, PlayerBalance, PreferredPayment, Settlement } from '@/types/game';
 import {
   CurrencyCode,
   DEFAULT_CURRENCY,
@@ -47,6 +47,12 @@ export interface SharedGameSnapshot {
    * Firestore cannot store a Map. paymentMapFromSnapshot is the adapter.
    */
   payments: Record<string, PreferredPayment>;
+  /**
+   * The game's activity log in append order. Present only when the game's list is
+   * non-empty. playerName is the player's CURRENT name while they are still in the
+   * game; a removed player keeps the name stored on the entry.
+   */
+  activity?: ActivityEntry[];
 }
 
 function resolveCurrency(code: string | undefined): CurrencyCode {
@@ -94,6 +100,23 @@ export function buildSharedGameSnapshot(params: {
         : { method: pref.method, handle: pref.handle };
   }
 
+  // Copy each entry (and its Date) so the snapshot stays frozen, take the current
+  // name from the roster by playerId, and drop undefined fields: Firestore rejects them.
+  const activity = (game.activity ?? []).map(entry => {
+    const copy: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(entry)) {
+      if (value !== undefined) copy[key] = value;
+    }
+    const current = entry.playerId
+      ? game.players.find(p => p.id === entry.playerId)
+      : undefined;
+    return {
+      ...copy,
+      at: new Date(entry.at.getTime()),
+      ...(current ? { playerName: current.name } : {}),
+    } as unknown as ActivityEntry;
+  });
+
   return {
     gameName: game.name,
     // Copy, not alias: game.date is a mutable Date reference. "Frozen" below
@@ -112,6 +135,7 @@ export function buildSharedGameSnapshot(params: {
     balances: balances.map(b => ({ ...b })),
     settlements: settlements.map(s => ({ ...s })),
     payments,
+    ...(activity.length > 0 ? { activity } : {}),
   };
 }
 

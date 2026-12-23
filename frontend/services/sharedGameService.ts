@@ -12,7 +12,14 @@
  */
 import { doc, collection, getDoc, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '@/services/firebaseService';
-import { Game, PlayerBalance, Settlement } from '@/types/game';
+import {
+  ACTIVITY_KINDS,
+  ActivityEntry,
+  ActivityKind,
+  Game,
+  PlayerBalance,
+  Settlement,
+} from '@/types/game';
 import {
   CurrencyCode,
   DEFAULT_CURRENCY,
@@ -117,6 +124,44 @@ function resolveSettlementMode(mode: any): 'optimal' | 'banker' {
   return mode === 'banker' ? 'banker' : 'optimal';
 }
 
+const ACTIVITY_KIND_SET: ReadonlySet<string> = new Set(ACTIVITY_KINDS);
+
+/**
+ * Parse one stored activity entry, or null when it cannot be shown. An entry with
+ * an unknown kind or an unparseable `at` is dropped rather than defaulted: a
+ * made-up time or kind would put a false line in the host's log.
+ */
+function parseActivityEntry(raw: any, index: number): ActivityEntry | null {
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.kind !== 'string' || !ACTIVITY_KIND_SET.has(raw.kind)) return null;
+  if (raw.at === undefined || raw.at === null) return null;
+  const at = toDate(raw.at);
+  if (Number.isNaN(at.getTime())) return null;
+  const entry: ActivityEntry = {
+    id: toNonEmptyString(raw.id, `activity-${index}`),
+    at,
+    kind: raw.kind as ActivityKind,
+  };
+  if (typeof raw.playerId === 'string') entry.playerId = raw.playerId;
+  if (typeof raw.playerName === 'string') entry.playerName = raw.playerName;
+  if (typeof raw.previousName === 'string') entry.previousName = raw.previousName;
+  if (typeof raw.from === 'number' && Number.isFinite(raw.from)) entry.from = raw.from;
+  if (typeof raw.to === 'number' && Number.isFinite(raw.to)) entry.to = raw.to;
+  if (typeof raw.cashOut === 'number' && Number.isFinite(raw.cashOut)) entry.cashOut = raw.cashOut;
+  return entry;
+}
+
+/** A valid-entries array, or undefined when absent, malformed or left empty. */
+function parseActivity(raw: any): ActivityEntry[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const entries: ActivityEntry[] = [];
+  raw.forEach((item, index) => {
+    const entry = parseActivityEntry(item, index);
+    if (entry) entries.push(entry);
+  });
+  return entries.length > 0 ? entries : undefined;
+}
+
 /**
  * Rebuild a typed document from raw Firestore data.
  *
@@ -157,6 +202,7 @@ export function deserializeSharedGame(data: Record<string, any>): SharedGameDoc 
         snapshot.payments && typeof snapshot.payments === 'object' && !Array.isArray(snapshot.payments)
           ? snapshot.payments
           : {},
+      activity: parseActivity(snapshot.activity),
     },
   };
 }

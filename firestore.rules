@@ -61,6 +61,12 @@ service cloud.firestore {
           && request.resource.data.status in ['active', 'completed']
           && request.resource.data.players is list
           && request.resource.data.players.size() <= 100
+          // activity: the app stops appending at 1,000 entries (ACTIVITY_LOG_CAP in
+          // frontend/utils/activityLog.ts); the rules allow 2,000. Same one-way door
+          // as players 50/100: never lower this below what installed builds can write.
+          && (!('activity' in request.resource.data)
+              || (request.resource.data.activity is list
+                  && request.resource.data.activity.size() <= 2000))
           && notDeleted(uid);
       }
 
@@ -155,13 +161,19 @@ service cloud.firestore {
       function validSnapshot(data) {
         return data.snapshot.keys().hasOnly(
                  ['gameName', 'date', 'currency', 'settlementMode', 'bankerName',
-                  'bankerPlayerId', 'totalPot', 'balances', 'settlements', 'payments'])
+                  'bankerPlayerId', 'totalPot', 'balances', 'settlements', 'payments',
+                  'activity'])
                && data.snapshot.balances is list
                && data.snapshot.balances.size() <= 100
                && data.snapshot.settlements is list
                && data.snapshot.settlements.size() <= 500
                && data.snapshot.gameName is string
-               && data.snapshot.gameName.size() <= 100;
+               && data.snapshot.gameName.size() <= 100
+               // activity: app cap 1,000 (ACTIVITY_LOG_CAP), rules 2,000; a one-way
+               // door like players 50/100. Optional: absent on games with no log.
+               && (!('activity' in data.snapshot)
+                   || (data.snapshot.activity is list
+                       && data.snapshot.activity.size() <= 2000));
       }
 
       // Required-shape guard, applied to create AND update alike. hasAll

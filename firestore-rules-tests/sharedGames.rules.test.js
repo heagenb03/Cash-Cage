@@ -297,6 +297,31 @@ describe('create', () => {
   });
 });
 
+describe('create — snapshot activity', () => {
+  const entry = { id: 'a1', at: new Date(), kind: 'buyin_set', playerId: 'p1', playerName: 'Ada', to: 100 };
+  const withActivity = (activity) =>
+    setDoc(
+      doc(testEnv.authenticatedContext(OWNER).firestore(), 'sharedGames', SHARE_ID),
+      sharedGame({ snapshot: snapshot({ activity }) }),
+    );
+
+  it('allows a snapshot with 2 activity entries', async () => {
+    await assertSucceeds(withActivity([entry, { ...entry, id: 'a2' }]));
+  });
+
+  it('allows exactly 2000 activity entries', async () => {
+    await assertSucceeds(withActivity(Array.from({ length: 2000 }, () => ({ kind: 'buyin_set' }))));
+  });
+
+  it('denies 2001 activity entries', async () => {
+    await assertFails(withActivity(Array.from({ length: 2001 }, () => ({ kind: 'buyin_set' }))));
+  });
+
+  it('denies activity that is not a list', async () => {
+    await assertFails(withActivity('junk'));
+  });
+});
+
 describe('create — document ID format (Ruling 2)', () => {
   // The URL IS the credential at ~119 bits. An unconstrained document id would
   // let a client create (and an attacker then enumerate) a short, guessable

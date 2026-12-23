@@ -297,6 +297,66 @@ describe('deserializeSharedGame', () => {
   });
 });
 
+describe('deserializeSharedGame — activity', () => {
+  const ts = (d: Date) => ({ toDate: () => d });
+  const at = new Date('2026-08-19T01:00:00.000Z');
+  const base = {
+    ownerUid: 'u1',
+    createdAt: ts(NOW),
+    expiresAt: ts(new Date(NOW.getTime() + 30 * DAY)),
+    schema: 1,
+  };
+  const withActivity = (activity: any) =>
+    deserializeSharedGame({ ...base, snapshot: { ...snapshot, date: ts(NOW), activity } });
+  const good = { id: 'a1', at: ts(at), kind: 'buyin_set', playerId: 'p1', playerName: 'Ada', from: 50, to: 100 };
+
+  it('valid activity parses with Date at', () => {
+    const out = withActivity([good]).snapshot.activity!;
+    expect(out).toHaveLength(1);
+    expect(out[0].at).toBeInstanceOf(Date);
+    expect(out[0].at).toEqual(at);
+    expect(out[0]).toMatchObject({ id: 'a1', kind: 'buyin_set', playerId: 'p1', playerName: 'Ada', from: 50, to: 100 });
+  });
+
+  it('absent activity stays undefined (a pre-2.1.2 snapshot)', () => {
+    expect(deserializeSharedGame({ ...base, snapshot: { ...snapshot, date: ts(NOW) } }).snapshot.activity).toBeUndefined();
+  });
+
+  it('a non-array activity parses to undefined', () => {
+    expect(withActivity('junk').snapshot.activity).toBeUndefined();
+    expect(withActivity({ 0: good }).snapshot.activity).toBeUndefined();
+  });
+
+  it('drops entries with a missing or unknown kind or an unparseable at, keeps the rest', () => {
+    const out = withActivity([
+      { ...good, id: 'k1', kind: undefined },
+      { ...good, id: 'k2', kind: 'teleport' },
+      { ...good, id: 'k3', at: 'not a date' },
+      { ...good, id: 'k4', at: undefined },
+      null,
+      'junk',
+      { ...good, id: 'ok' },
+    ]).snapshot.activity!;
+    expect(out.map(e => e.id)).toEqual(['ok']);
+  });
+
+  it('an array with no valid entries parses to undefined', () => {
+    expect(withActivity([{ kind: 'nope' }]).snapshot.activity).toBeUndefined();
+    expect(withActivity([]).snapshot.activity).toBeUndefined();
+  });
+
+  it('keeps numeric fields only when finite and strings only when strings', () => {
+    const out = withActivity([
+      { ...good, from: 'x', to: Infinity, cashOut: 20, playerName: 5, previousName: 'Old' },
+    ]).snapshot.activity![0];
+    expect(out.from).toBeUndefined();
+    expect(out.to).toBeUndefined();
+    expect(out.cashOut).toBe(20);
+    expect(out.playerName).toBeUndefined();
+    expect(out.previousName).toBe('Old');
+  });
+});
+
 describe('mintShareId', () => {
   // The shared mockDoc's default 1-arg (auto-ID) branch returns a FIXED
   // string ('abcdefghij0123456789...') so publishSharedGame's tests below can

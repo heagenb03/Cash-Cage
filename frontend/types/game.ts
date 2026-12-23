@@ -38,9 +38,13 @@ export interface Transaction {
   timestamp: Date;
 }
 
-export type ActivityKind =
-  | 'player_added' | 'player_removed' | 'player_renamed'
-  | 'buyin_set' | 'cashout_set' | 'game_completed' | 'game_reopened';
+/** The one list of activity kinds; the shared-snapshot parser validates against it. */
+export const ACTIVITY_KINDS = [
+  'player_added', 'player_removed', 'player_renamed',
+  'buyin_set', 'cashout_set', 'game_completed', 'game_reopened',
+] as const;
+
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 
 export interface ActivityEntry {
   id: string;
