@@ -1094,7 +1094,11 @@ function ActiveGameScreenBody() {
 
     addingPlayerRef.current = true;
     try {
-      const player = GameService.addPlayer(activeGame, name);
+      const player = GameService.addPlayer(
+        activeGame,
+        name,
+        !isNaN(buyInAmount) && buyInAmount > 0 ? buyInAmount : undefined,
+      );
 
       let savedId: string | undefined = bound?.id;
       // Set only when THIS add created the saved player (never a bound one).
@@ -1130,10 +1134,6 @@ function ActiveGameScreenBody() {
             ...(savedId ? { savedPlayerId: savedId } : {}),
           };
         }
-      }
-
-      if (!isNaN(buyInAmount) && buyInAmount > 0) {
-        GameService.addTransaction(activeGame, player.id, 'buyin', buyInAmount);
       }
 
       const wasBanker = activeGame.settlementMode === 'banker';

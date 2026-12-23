@@ -10,6 +10,7 @@ import {
 } from '@/types/game';
 import { calculateOptimalSettlements, validateSettlements } from './settlementService';
 import { hashTransactions } from '@/utils/hashUtils';
+import { appendActivity } from '@/utils/activityLog';
 
 export class GameService {
   static calculateBalances(game: Game): PlayerBalance[] {
@@ -89,6 +90,21 @@ export class GameService {
       this.clearSettlementCache(game);
     }
 
+    const existing = game.transactions.filter(
+      transaction => transaction.playerId === playerId && transaction.type === type
+    );
+    const previousTotal = existing.reduce((sum, transaction) => sum + transaction.amount, 0);
+    const newTotal = totalAmount <= 0 ? 0 : totalAmount;
+    if (newTotal !== previousTotal) {
+      appendActivity(game, {
+        kind: type === 'buyin' ? 'buyin_set' : 'cashout_set',
+        playerId,
+        playerName: game.players.find(p => p.id === playerId)?.name,
+        to: newTotal,
+        ...(existing.length > 0 ? { from: previousTotal } : {}),
+      });
+    }
+
     const filteredTransactions = game.transactions.filter(
       transaction => !(transaction.playerId === playerId && transaction.type === type)
     );
@@ -112,13 +128,26 @@ export class GameService {
     return transaction;
   }
   
-  static addPlayer(game: Game, name: string): Player {
+  static addPlayer(game: Game, name: string, startingBuyIn?: number): Player {
     const player: Player = {
       id: `player_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       name,
     };
 
     game.players.push(player);
+
+    const buyIn = startingBuyIn !== undefined && startingBuyIn > 0 ? startingBuyIn : undefined;
+    if (buyIn !== undefined) {
+      // Same record addTransaction builds; not routed through
+      // setPlayerTransactionTotal, which would add a second (buyin_set) entry.
+      this.addTransaction(game, player.id, 'buyin', buyIn);
+    }
+    appendActivity(game, {
+      kind: 'player_added',
+      playerId: player.id,
+      playerName: name,
+      to: buyIn,
+    });
     return player;
   }
 
@@ -126,6 +155,22 @@ export class GameService {
     // Clear settlement cache when modifying completed games
     if (game.status === 'completed') {
       this.clearSettlementCache(game);
+    }
+
+    const removed = game.players.find(player => player.id === playerId);
+    if (removed) {
+      const totalOf = (type: 'buyin' | 'cashout') =>
+        game.transactions
+          .filter(t => t.playerId === playerId && t.type === type)
+          .reduce((sum, t) => sum + t.amount, 0);
+      const cashOut = totalOf('cashout');
+      appendActivity(game, {
+        kind: 'player_removed',
+        playerId,
+        playerName: removed.name,
+        to: totalOf('buyin'),
+        ...(cashOut > 0 ? { cashOut } : {}),
+      });
     }
 
     // Remove player from players array
@@ -222,7 +267,16 @@ export class GameService {
   static renamePlayer(game: Game, playerId: string, newName: string): void {
     const index = game.players.findIndex(p => p.id === playerId);
     if (index !== -1) {
+      const oldName = game.players[index].name;
       game.players[index] = { ...game.players[index], name: newName };
+      if (newName.trim() !== oldName) {
+        appendActivity(game, {
+          kind: 'player_renamed',
+          playerId,
+          playerName: newName,
+          previousName: oldName,
+        });
+      }
     }
   }
 
@@ -238,6 +292,7 @@ export class GameService {
   
   static completeGame(game: Game): void {
     game.status = 'completed';
+    appendActivity(game, { kind: 'game_completed' });
   }
 
   /**
@@ -280,6 +335,7 @@ export class GameService {
     game.statsCounted = false;
     game.reopened = true;
     GameService.clearSettlementCache(game);
+    appendActivity(game, { kind: 'game_reopened' });
   }
 
   static createGame(

@@ -361,8 +361,8 @@ describe('GameService.completeGame', () => {
     const game = createTestGame();
     const keysBefore = Object.keys(game);
     GameService.completeGame(game);
-    // status is updated in-place, no new keys should be added
-    expect(Object.keys(game)).toEqual(keysBefore);
+    // status is updated in-place; the only new key is the activity log
+    expect(Object.keys(game)).toEqual([...keysBefore, 'activity']);
   });
 });
 
@@ -728,5 +728,134 @@ describe('GameService.currencyChangeStamps', () => {
     const result = GameService.currencyChangeStamps(games, 'USD', 'GBP');
     expect(result).toHaveLength(12);
     expect(result.map(g => g.id)).toEqual(expect.arrayContaining(['g10', 'g11']));
+  });
+});
+
+// ---- activity log ----
+
+describe('GameService activity log', () => {
+  it('addPlayer without a buy-in records player_added with no amount', () => {
+    const game = createTestGame();
+    const player = GameService.addPlayer(game, 'Ann');
+    expect(game.activity).toHaveLength(1);
+    expect(game.activity![0]).toMatchObject({ kind: 'player_added', playerId: player.id, playerName: 'Ann' });
+    expect('to' in game.activity![0]).toBe(false);
+    expect(game.transactions).toHaveLength(0);
+  });
+
+  it('addPlayer with startingBuyIn 100 records one player_added with to 100 and one buy-in transaction of 100', () => {
+    const game = createTestGame();
+    const player = GameService.addPlayer(game, 'Ann', 100);
+    expect(game.activity).toHaveLength(1);
+    expect(game.activity![0]).toMatchObject({ kind: 'player_added', playerId: player.id, to: 100 });
+    expect(game.transactions).toHaveLength(1);
+    expect(game.transactions[0]).toMatchObject({ playerId: player.id, type: 'buyin', amount: 100 });
+  });
+
+  it('addPlayer with startingBuyIn 0 adds no transaction and no amount', () => {
+    const game = createTestGame();
+    GameService.addPlayer(game, 'Ann', 0);
+    expect(game.transactions).toHaveLength(0);
+    expect('to' in game.activity![0]).toBe(false);
+  });
+
+  it('first buy-in set records buyin_set with to and no from', () => {
+    const game = createTestGame();
+    const p = GameService.addPlayer(game, 'Ann');
+    GameService.setPlayerTransactionTotal(game, p.id, 'buyin', 100);
+    const entry = game.activity![1];
+    expect(entry).toMatchObject({ kind: 'buyin_set', playerId: p.id, playerName: 'Ann', to: 100 });
+    expect('from' in entry).toBe(false);
+  });
+
+  it('buy-in change records from and to; lowering to 0 records to 0', () => {
+    const game = createTestGame();
+    const p = GameService.addPlayer(game, 'Ann', 100);
+    GameService.setPlayerTransactionTotal(game, p.id, 'buyin', 300);
+    expect(game.activity![1]).toMatchObject({ kind: 'buyin_set', from: 100, to: 300 });
+    GameService.setPlayerTransactionTotal(game, p.id, 'buyin', 0);
+    expect(game.activity![2]).toMatchObject({ kind: 'buyin_set', from: 300, to: 0 });
+  });
+
+  it('setting the same total records nothing', () => {
+    const game = createTestGame();
+    const p = GameService.addPlayer(game, 'Ann', 100);
+    GameService.setPlayerTransactionTotal(game, p.id, 'buyin', 100);
+    GameService.setPlayerTransactionTotal(game, p.id, 'cashout', 0);
+    expect(game.activity).toHaveLength(1);
+  });
+
+  it('first cash-out has no from; a later change has from', () => {
+    const game = createTestGame();
+    const p = GameService.addPlayer(game, 'Ann');
+    GameService.setPlayerTransactionTotal(game, p.id, 'cashout', 450);
+    GameService.setPlayerTransactionTotal(game, p.id, 'cashout', 400);
+    expect(game.activity![1]).toMatchObject({ kind: 'cashout_set', to: 450 });
+    expect('from' in game.activity![1]).toBe(false);
+    expect(game.activity![2]).toMatchObject({ kind: 'cashout_set', from: 450, to: 400 });
+  });
+
+  it('removePlayer records buy-in and cash-out totals', () => {
+    const game = createTestGame();
+    const p = GameService.addPlayer(game, 'Ann', 200);
+    GameService.setPlayerTransactionTotal(game, p.id, 'cashout', 50);
+    GameService.removePlayer(game, p.id);
+    expect(game.activity![game.activity!.length - 1]).toMatchObject({
+      kind: 'player_removed', playerId: p.id, playerName: 'Ann', to: 200, cashOut: 50,
+    });
+  });
+
+  it('removePlayer omits cashOut when there is none; unknown id records nothing', () => {
+    const game = createTestGame();
+    const p = GameService.addPlayer(game, 'Ann', 200);
+    GameService.removePlayer(game, 'nope');
+    expect(game.activity).toHaveLength(1);
+    GameService.removePlayer(game, p.id);
+    expect(game.activity![1]).toMatchObject({ kind: 'player_removed', to: 200 });
+    expect('cashOut' in game.activity![1]).toBe(false);
+  });
+
+  it('renamePlayer records previousName; same name records nothing', () => {
+    const game = createTestGame();
+    const p = GameService.addPlayer(game, 'Ann');
+    GameService.renamePlayer(game, p.id, 'Ann');
+    expect(game.activity).toHaveLength(1);
+    GameService.renamePlayer(game, p.id, 'Anna');
+    expect(game.activity![1]).toMatchObject({
+      kind: 'player_renamed', playerId: p.id, playerName: 'Anna', previousName: 'Ann',
+    });
+  });
+
+  it('completeGame and reopenGame record game rows', () => {
+    const game = createTestGame();
+    GameService.completeGame(game);
+    GameService.reopenGame(game);
+    expect(game.activity!.map(e => e.kind)).toEqual(['game_completed', 'game_reopened']);
+    expect('playerId' in game.activity![0]).toBe(false);
+  });
+
+  it('a game with activity undefined starts a log on its first change', () => {
+    const game = createTestGame();
+    expect(game.activity).toBeUndefined();
+    GameService.completeGame(game);
+    expect(game.activity).toHaveLength(1);
+  });
+
+  it('replaces the activity array instead of mutating it', () => {
+    const game = createTestGame();
+    GameService.addPlayer(game, 'Ann');
+    const before = game.activity;
+    GameService.addPlayer(game, 'Bob');
+    expect(game.activity).not.toBe(before);
+    expect(before).toHaveLength(1);
+  });
+
+  it('markPlayerAsCompleted, markPlayerAsActive and setSettlementMode record nothing', () => {
+    const game = createTestGame();
+    const p = GameService.addPlayer(game, 'Ann');
+    GameService.markPlayerAsCompleted(game, p.id);
+    GameService.markPlayerAsActive(game, p.id);
+    GameService.setSettlementMode(game, 'banker', p.id);
+    expect(game.activity).toHaveLength(1);
   });
 });
