@@ -364,6 +364,14 @@ describe('GameService.completeGame', () => {
     // status is updated in-place; the only new key is the activity log
     expect(Object.keys(game)).toEqual([...keysBefore, 'activity']);
   });
+
+  it('does not log game_completed again for an already-completed game', () => {
+    const game = createTestGame();
+    GameService.completeGame(game);
+    GameService.completeGame(game);
+    const completed = (game.activity ?? []).filter(e => e.kind === 'game_completed');
+    expect(completed).toHaveLength(1);
+  });
 });
 
 // ---- reopenGame ----

@@ -3,7 +3,8 @@
  * utils/activityRows.ts; this file only renders and owns the chip selection.
  *
  * One scroll: title, subline and chips are the FlatList's ListHeaderComponent;
- * the card look (side borders, first/last radius) is drawn per row so the
+ * the card look is drawn by a top cap in the list header and a bottom cap in the
+ * footer (both only when there are rows), with side borders on each row, so the
  * virtualized list still reads as a single card.
  */
 import React, { useMemo, useState } from 'react';
@@ -76,7 +77,7 @@ export default function ActivityLogView({
         selectedName={selectedName}
         onSelect={(name) => setSelectedPlayerId(name === null ? null : chips.idByName.get(name) ?? null)}
       />
-      <View style={styles.capTop} />
+      {rows.length > 0 ? <View style={styles.capTop} /> : null}
     </View>
   );
 

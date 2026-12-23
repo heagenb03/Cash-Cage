@@ -20,7 +20,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, RefreshControl, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useGuardedRouter } from '@/hooks/useGuardedRouter';
 import { useSharedGameDoc } from '@/hooks/useSharedGameDoc';
 
@@ -52,6 +52,7 @@ import { hasActivity } from '@/utils/activityRows';
 export default function SharedGameScreen() {
   const params = useLocalSearchParams<{ shareId?: string }>();
   const nav = useGuardedRouter();
+  const navigation = useNavigation();
   const reduceMotion = useReduceMotion();
   const { user, emailVerified, isLoading: authLoading } = useAuth();
 
@@ -176,6 +177,18 @@ export default function SharedGameScreen() {
     });
     return () => sub.remove();
   }, [showActivity]);
+
+  // A refresh can drop the log; never keep swallowing back with no log on screen.
+  const logAvailable = hasActivity(snapshot?.activity);
+  useEffect(() => {
+    if (showActivity && !logAvailable) setShowActivity(false);
+  }, [showActivity, logAvailable]);
+
+  // The iOS edge swipe would pop the whole shared game; while the log is up, leave only the back row.
+  useEffect(() => {
+    navigation.setOptions({ gestureEnabled: !showActivity });
+    return () => navigation.setOptions({ gestureEnabled: true });
+  }, [navigation, showActivity]);
 
   // Removed players are not in balances, so their rows keep the name stored in the entry.
   const activityPlayers = useMemo(

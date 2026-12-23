@@ -291,8 +291,10 @@ export class GameService {
   }
   
   static completeGame(game: Game): void {
+    // A retried completion (e.g. after a failed settlement solve) must not log twice.
+    const alreadyCompleted = game.status === 'completed';
     game.status = 'completed';
-    appendActivity(game, { kind: 'game_completed' });
+    if (!alreadyCompleted) appendActivity(game, { kind: 'game_completed' });
   }
 
   /**
