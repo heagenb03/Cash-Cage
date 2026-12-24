@@ -2,8 +2,7 @@ import React from 'react';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import Colors from '@/constants/Colors';
-
-export const APP_STORE_URL = 'https://apps.apple.com/app/id6759301097';
+import { updateStoreLink } from '@/utils/updateStoreLink';
 
 /**
  * Full-screen blocker shown when /config/app demands a newer build. It owns every
@@ -11,6 +10,7 @@ export const APP_STORE_URL = 'https://apps.apple.com/app/id6759301097';
  * untouched; the only way out is the store.
  */
 export default function UpdateRequiredScreen(): React.ReactElement {
+  const { url, label } = updateStoreLink();
   return (
     <View style={styles.root} accessibilityViewIsModal>
       <Text style={styles.title} accessibilityRole="header">
@@ -23,12 +23,12 @@ export default function UpdateRequiredScreen(): React.ReactElement {
       <Pressable
         style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
         onPress={() => {
-          Linking.openURL(APP_STORE_URL).catch(() => undefined);
+          Linking.openURL(url).catch(() => undefined);
         }}
         accessibilityRole="button"
-        accessibilityLabel="Update in the App Store"
+        accessibilityLabel={label}
       >
-        <Text style={styles.buttonLabel}>Update in the App Store</Text>
+        <Text style={styles.buttonLabel}>{label}</Text>
       </Pressable>
     </View>
   );
