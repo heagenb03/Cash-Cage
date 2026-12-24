@@ -207,7 +207,7 @@ export default function PaywallModal({ visible, onClose, trigger }: PaywallModal
     setError('');
     try {
       const customerInfo = await restorePurchases();
-      if (customerInfo?.entitlements?.active?.[PRO_ENTITLEMENT_ID]) {
+      if (customerInfo?.entitlements?.active?.[PRO_ENTITLEMENT_ID] !== undefined) {
         if (opening.current) opening.current.converted = true;
         track('paywall_restored', { trigger: opening.current?.trigger ?? proTriggerId(trigger) });
         if (user?.uid) {

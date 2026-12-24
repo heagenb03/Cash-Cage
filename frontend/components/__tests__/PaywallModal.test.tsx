@@ -193,6 +193,30 @@ describe('Pro shows before the paywall closes (2.3)', () => {
     });
     expect(mockRefreshEntitlements).toHaveBeenCalledWith(true);
   });
+
+  const pressRestore = async (r: TestRenderer.ReactTestRenderer) => {
+    await act(async () => {
+      r.root
+        .findAll((n: any) => n.props.accessibilityLabel === 'Restore purchases' && typeof n.props.onPress === 'function')[0]
+        .props.onPress();
+    });
+  };
+
+  it('shows not-found when restore has no Pro entitlement', async () => {
+    (restorePurchases as jest.Mock).mockResolvedValueOnce({ entitlements: { active: {} } });
+    const r = await openReady();
+    await pressRestore(r);
+    expect(texts(r.root)).toContain('No active Pro subscription found to restore.');
+    expect(mockRefreshEntitlements).not.toHaveBeenCalled();
+  });
+
+  it('shows not-found when restore returns no customer info', async () => {
+    (restorePurchases as jest.Mock).mockResolvedValueOnce(null);
+    const r = await openReady();
+    await pressRestore(r);
+    expect(texts(r.root)).toContain('No active Pro subscription found to restore.');
+    expect(mockRefreshEntitlements).not.toHaveBeenCalled();
+  });
 });
 
 it('resets the selected plan to Annual when reopened', async () => {
