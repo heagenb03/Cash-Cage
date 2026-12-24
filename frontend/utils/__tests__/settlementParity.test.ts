@@ -119,6 +119,10 @@ describe('absorbCentResidual (port of the server Exact step)', () => {
     expect(nets(balances)).toEqual([10.04, 10.01, 10.01, 10.01, 10.01, 10.01, 10.01, -70.1]);
   });
 
+  it('rounds negative half-cents away from zero like the server llround', () => {
+    expect(nets(absorbCentResidual([bal('A', 0.125), bal('B', -0.125)]))).toEqual([0.13, -0.13]);
+  });
+
   it('does not mutate input', () => {
     const input = [bal('A', 10.01), bal('B', -10)];
     absorbCentResidual(input);

@@ -81,6 +81,11 @@ int main() {
     check(netsEqual(absorbCentResidual(table({{"A", 5.00}, {"B", -4.99}, {"C", -0.01}})), {4.99, -4.99, 0}),
           "one_cent_player_zeroed");
 
+    // llround rounds half away from zero: 12.5 -> 13 and -12.5 -> -13 (the app port must match).
+    check(netsEqual(absorbCentResidual(table({{"A", 0.125}, {"B", -0.125}})), {0.13, -0.13}), "absorb_negative_half");
+    // Values too large for integer cents are left alone rather than overflowing llround.
+    check(netsEqual(absorbCentResidual(table({{"A", 1e300}, {"B", -1e300}})), {1e300, -1e300}), "absorb_huge_unchanged");
+
     // solveMILP, Exact mode
     {
         auto r = solveExact(table({{"A", 10.01}, {"B", -10.00}}));

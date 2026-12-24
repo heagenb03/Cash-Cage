@@ -113,7 +113,8 @@ export function roundAndAbsorb(balances: PlayerBalance[], unit: number): ParityS
  */
 export function absorbCentResidual(balances: PlayerBalance[]): PlayerBalance[] {
   const cents = balances.map(b => {
-    const c = Math.round(b.netBalance * 100);
+    // Half away from zero, like the server's std::llround (Math.round sends -12.5 to -12).
+    const c = Math.sign(b.netBalance) * Math.round(Math.abs(b.netBalance) * 100);
     return Math.abs(c) <= 1 ? 0 : c;
   });
   const residual = cents.reduce((s, c) => s + c, 0);

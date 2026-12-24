@@ -169,6 +169,11 @@ std::vector<PlayerBalance> roundBalancesToDollars(
 // integer cents so float noise around a single cent cannot skip it.
 std::vector<PlayerBalance> absorbCentResidual(const std::vector<PlayerBalance>& balances) {
     std::vector<PlayerBalance> out = balances;
+    // A public request can carry any double. Past ~1e13 the cent count no longer fits a long long
+    // safely (llround overflow is undefined), and no real table is that large: leave it alone.
+    for (const auto& b : out) {
+        if (!(std::abs(b.netBalance) <= 1e13)) return out;
+    }
     std::vector<long long> cents(out.size());
     long long residual = 0;
     for (size_t i = 0; i < out.size(); ++i) {
