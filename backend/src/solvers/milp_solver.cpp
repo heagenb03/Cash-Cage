@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <map>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <iomanip>
@@ -162,6 +163,37 @@ std::vector<PlayerBalance> roundBalancesToDollars(
     return rounded;
 }
 
+// Exact-mode counterpart of roundBalancesToDollars at the cent: the spread step rounds each share
+// to the cent and can leave the total a few cents off, and a 1-cent mismatch skips the spread
+// entirely. Either way the solver's equality rows could not all hold (finding 1.4). Works in
+// integer cents so float noise around a single cent cannot skip it.
+std::vector<PlayerBalance> absorbCentResidual(const std::vector<PlayerBalance>& balances) {
+    std::vector<PlayerBalance> out = balances;
+    std::vector<long long> cents(out.size());
+    long long residual = 0;
+    for (size_t i = 0; i < out.size(); ++i) {
+        long long c = std::llround(out[i].netBalance * 100);
+        // The solver ignores balances within 1 cent of zero, so they must not count toward the residual.
+        cents[i] = std::llabs(c) <= 1 ? 0 : c;
+        residual += cents[i];
+    }
+    if (residual != 0) {
+        long long maxWin = 0;
+        size_t winner = out.size();
+        for (size_t i = 0; i < out.size(); ++i) {
+            if (cents[i] > maxWin) {
+                maxWin = cents[i];
+                winner = i;
+            }
+        }
+        if (winner < out.size()) cents[winner] -= residual;
+    }
+    for (size_t i = 0; i < out.size(); ++i) {
+        out[i].netBalance = static_cast<double>(cents[i]) / 100.0;
+    }
+    return out;
+}
+
 MILPResult solveMILP(
     const std::vector<PlayerBalance>& balances,
     std::optional<int> maxTransfersPerPlayer,
@@ -207,7 +239,8 @@ MILPResult solveMILP(
             result.warnings.push_back(oss.str());
         }
     } else {
-        roundedBalances = adjustmentResult.adjustedBalances;  // Exact: no rounding
+        // Exact: no unit rounding, but the leftover cents go to the biggest winner.
+        roundedBalances = absorbCentResidual(adjustmentResult.adjustedBalances);
     }
 
     const auto& adjustedBalances = roundedBalances;
@@ -356,7 +389,8 @@ MILPResult solveMILP(
     for (int d : debtorIdx) {
         for (int c : creditorIdx) {
             double amount = x[{d, c}]->solution_value();
-            if (amount > 0.01) {
+            // Half a cent, not 0.01: a 1-cent payment can solve to 0.00999... and must be kept.
+            if (amount > 0.005) {
                 result.settlements.push_back({
                     adjustedBalances[d].playerName,
                     adjustedBalances[c].playerName,

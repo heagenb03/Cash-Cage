@@ -12,6 +12,14 @@ struct MILPResult {
     std::vector<std::string> warnings;
 };
 
+/**
+ * Exact-mode pre-solve step: balances become whole cents, any balance of 1 cent or less
+ * becomes 0, and the first player with the strictly largest positive balance absorbs whatever
+ * the total is off by, so the solver's equality constraints can hold. With nobody positive the
+ * leftover stays.
+ */
+std::vector<PlayerBalance> absorbCentResidual(const std::vector<PlayerBalance>& balances);
+
 MILPResult solveMILP(
     const std::vector<PlayerBalance>& balances,
     std::optional<int> maxTransfersPerPlayer = std::nullopt,

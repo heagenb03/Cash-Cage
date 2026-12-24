@@ -123,3 +123,21 @@ if(BUILD_APPCHECK_TESTS)
         target_compile_options(appcheck_tests PRIVATE -Wall -Wextra -pedantic)
     endif()
 endif()
+
+# Solver tests (need OR-Tools; run in the Docker builder image): cmake -DBUILD_SOLVER_TESTS=ON, make solver_tests
+option(BUILD_SOLVER_TESTS "Build the settlement solver tests" OFF)
+
+if(BUILD_SOLVER_TESTS)
+    add_executable(solver_tests
+        tests/solver_test.cpp
+        src/solvers/milp_solver.cpp
+    )
+
+    target_link_libraries(solver_tests PRIVATE
+        ortools::ortools
+    )
+
+    if(NOT MSVC)
+        target_compile_options(solver_tests PRIVATE -Wall -Wextra -pedantic)
+    endif()
+endif()
