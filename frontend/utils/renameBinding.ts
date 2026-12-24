@@ -39,3 +39,18 @@ export function resolveRenameBinding(
   }
   return matches.length === 1 ? { kind: 'rebind', saved: matches[0] } : { kind: 'unbind' };
 }
+
+/**
+ * A slot renamed with "Just this game" keeps its saved-player link (bug-791), so its game
+ * name can differ from the saved name. If it was really a different person, a payment edit
+ * must not reach the saved entry silently (the harm bug-181 fixed): a 'silent' write-back
+ * becomes 'confirm' whenever the names differ (trimmed, case-insensitive).
+ */
+export function confirmWhenRenamed(
+  action: 'skip' | 'silent' | 'confirm',
+  slotName: string,
+  savedName: string,
+): 'skip' | 'silent' | 'confirm' {
+  if (action !== 'silent') return action;
+  return slotName.trim().toLowerCase() === savedName.trim().toLowerCase() ? 'silent' : 'confirm';
+}

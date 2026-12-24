@@ -24,7 +24,7 @@ import { Player, PlayerBalance, Validation, PaymentCarrier } from '@/types/game'
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { stepBuyInTotal } from '@/utils/buyInStep';
 import { SavedPlayer, savedCapFor, canAddMoreSavedPlayers, getSavedPlayersByName, getSavedPlayerById, createSavedPlayer, updateSavedPlayer, renameSavedPlayer } from '@/services/savedPlayersService';
-import { resolveRenameBinding } from '@/utils/renameBinding';
+import { resolveRenameBinding, confirmWhenRenamed } from '@/utils/renameBinding';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PlayerCardActive from '@/components/PlayerCardActive';
 import PlayerCardCompleted from '@/components/PlayerCardCompleted';
@@ -522,7 +522,9 @@ function ActiveGameScreenBody() {
     if (uid && sid) {
       const saved = await getSavedPlayerById(uid, sid);
       if (saved) {
-        const action = paymentWriteBackAction(saved, payment);
+        // A slot renamed with "Just this game" may be someone else: ask, never write silently.
+        const slotName = (idx !== -1 ? activeGame.players[idx]?.name : undefined) ?? paymentPlayer.name;
+        const action = confirmWhenRenamed(paymentWriteBackAction(saved, payment), slotName, saved.name);
         // updateSavedPlayer's whole-map-replace treats an ABSENT `methods` key as "don't
         // touch payment" (its recency-bump convention) — so a fully-cleared editor result
         // (payment = {}, no `methods` key) must NOT be passed through as-is, or a confirmed

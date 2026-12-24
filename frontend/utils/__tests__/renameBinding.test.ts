@@ -1,4 +1,4 @@
-import { resolveRenameBinding } from '../renameBinding';
+import { resolveRenameBinding, confirmWhenRenamed } from '../renameBinding';
 import type { SavedPlayer } from '@/services/savedPlayersService';
 
 const fin = { id: 's-fin', name: 'Fin' } as SavedPlayer;
@@ -36,5 +36,20 @@ describe('resolveRenameBinding (bug-791)', () => {
   it('treats a binding to a deleted saved player as unlinked', () => {
     // the caller passes undefined when getSavedPlayerById finds nothing
     expect(resolveRenameBinding(undefined, 'Finn', [])).toEqual({ kind: 'unbind' });
+  });
+});
+
+describe('confirmWhenRenamed (bug-791 review)', () => {
+  it('turns a silent payment write-back into a confirm when the slot name differs from the saved name', () => {
+    expect(confirmWhenRenamed('silent', 'Zed', 'Fin')).toBe('confirm');
+  });
+
+  it('keeps silent when the names match ignoring case and spaces', () => {
+    expect(confirmWhenRenamed('silent', ' fin ', 'Fin')).toBe('silent');
+  });
+
+  it('never changes skip or confirm', () => {
+    expect(confirmWhenRenamed('skip', 'Zed', 'Fin')).toBe('skip');
+    expect(confirmWhenRenamed('confirm', 'Fin', 'Fin')).toBe('confirm');
   });
 });
