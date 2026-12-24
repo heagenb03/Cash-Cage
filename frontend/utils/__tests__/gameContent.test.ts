@@ -1,4 +1,4 @@
-import { mergeQuietRefresh, reuseUnchanged, sameGameContent } from '@/utils/gameContent';
+import { mergeRemoteGames, pickActiveGame, reuseUnchanged, sameGameContent } from '@/utils/gameContent';
 import type { Game } from '@/types/game';
 
 function makeGame(id: string, overrides: Partial<Game> = {}): Game {
@@ -142,52 +142,78 @@ describe('reuseUnchanged', () => {
   });
 });
 
-describe('mergeQuietRefresh', () => {
+const none = new Set<string>();
+
+describe('mergeRemoteGames', () => {
   it('returns prev itself when nothing changed', () => {
     const prev = [makeGame('g1'), makeGame('g2')];
     const merged = prev.map(g => ({ ...copyOf(g), syncedAt: new Date(9) }));
-    expect(mergeQuietRefresh(prev, merged, prev)).toBe(prev);
+    expect(mergeRemoteGames(prev, merged, none)).toBe(prev);
   });
 
-  it('keeps a game edited locally since the refresh started over the merged copy', () => {
-    const start = [makeGame('g1'), makeGame('g2')];
+  it('keeps the state copy of a game edited locally since the load started', () => {
     const edited = makeGame('g1', { name: 'Edited' });
-    const prev = [edited, start[1]];
-    const merged = [copyOf(start[0]), copyOf(start[1])];
-    const out = mergeQuietRefresh(prev, merged, start);
+    const g2 = makeGame('g2');
+    const merged = [makeGame('g1'), copyOf(g2)];
+    const out = mergeRemoteGames([edited, g2], merged, new Set(['g1']));
     expect(out[0]).toBe(edited);
-    expect(out[1]).toBe(start[1]);
+    expect(out[1]).toBe(g2);
   });
 
-  it('keeps a game created locally since the refresh started', () => {
-    const start = [makeGame('g1')];
+  it('keeps a game created locally since the load started', () => {
+    const g1 = makeGame('g1');
     const created = makeGame('new');
-    const prev = [created, start[0]];
-    const out = mergeQuietRefresh(prev, [copyOf(start[0])], start);
+    const out = mergeRemoteGames([created, g1], [copyOf(g1)], new Set(['new']));
     expect(out.map(g => g.id).sort()).toEqual(['g1', 'new']);
     expect(out.find(g => g.id === 'new')).toBe(created);
   });
 
-  it('does not bring back a game deleted locally since the refresh started', () => {
-    const start = [makeGame('g1'), makeGame('g2')];
-    const prev = [start[0]];
-    const out = mergeQuietRefresh(prev, [copyOf(start[0]), copyOf(start[1])], start);
+  it('does not bring back a game deleted locally since the load started', () => {
+    const g1 = makeGame('g1');
+    const out = mergeRemoteGames([g1], [copyOf(g1), makeGame('g2')], new Set(['g2']));
     expect(out.map(g => g.id)).toEqual(['g1']);
   });
 
-  it('adds a game that only the server has and drops one the merge removed', () => {
-    const start = [makeGame('g1'), makeGame('g2')];
+  it('adds a game only the server has and drops one the merge removed', () => {
+    const prev = [makeGame('g1'), makeGame('g2')];
     const remoteNew = makeGame('g3');
-    const out = mergeQuietRefresh(start, [copyOf(start[0]), remoteNew], start);
+    const out = mergeRemoteGames(prev, [copyOf(prev[0]), remoteNew], none);
     expect(out.map(g => g.id)).toEqual(['g1', 'g3']);
-    expect(out[0]).toBe(start[0]);
+    expect(out[0]).toBe(prev[0]);
     expect(out[1]).toBe(remoteNew);
   });
 
-  it('takes a changed merged copy for a game not edited locally', () => {
-    const start = [makeGame('g1')];
-    const changed = { ...copyOf(start[0]), currency: 'EUR' } as Game;
-    const out = mergeQuietRefresh(start, [changed], start);
+  it('takes a changed merged copy for a game not edited locally, whatever object state holds', () => {
+    // Identity does not matter: an overlapping load may have replaced the state objects.
+    const prev = [copyOf(makeGame('g1'))];
+    const changed = { ...copyOf(prev[0]), currency: 'EUR' } as Game;
+    const out = mergeRemoteGames(prev, [changed], none);
     expect(out[0]).toBe(changed);
+  });
+});
+
+describe('pickActiveGame', () => {
+  it('is null when nothing is active', () => {
+    expect(pickActiveGame(null, [makeGame('g1')], none)).toBeNull();
+  });
+
+  it('keeps the active game when it was edited locally since the load started', () => {
+    const active = makeGame('g1', { name: 'Edited' });
+    expect(pickActiveGame(active, [makeGame('g1')], new Set(['g1']))).toBe(active);
+  });
+
+  it('keeps the active object when its content is unchanged', () => {
+    const active = makeGame('g1');
+    expect(pickActiveGame(active, [{ ...copyOf(active), syncedAt: new Date(9) }], none)).toBe(active);
+  });
+
+  it('takes the merged copy when it changed', () => {
+    const active = makeGame('g1');
+    const changed = { ...copyOf(active), currency: 'EUR' } as Game;
+    expect(pickActiveGame(active, [changed], none)).toBe(changed);
+  });
+
+  it('is null when the merge no longer has it', () => {
+    expect(pickActiveGame(makeGame('g1'), [makeGame('g2')], none)).toBeNull();
   });
 });

@@ -3,7 +3,7 @@ import { Game } from '@/types/game';
 import { GameService } from '@/services/gameService';
 import { StorageService } from '@/services/storageService';
 import { loadSavedPlayers } from '@/services/savedPlayersService';
-import { restartFirestoreNetwork } from '@/services/firebaseService';
+import { restartFirestoreNetwork, restartFirestoreNetworkIfIdle } from '@/services/firebaseService';
 import { SyncService, withStorageLock, LinkReceipt } from '@/services/syncService';
 import type { EntryRef } from '@/utils/linkPastGames';
 import { useAuth } from '@/contexts/AuthContext';
@@ -11,7 +11,7 @@ import { useNetwork } from '@/contexts/NetworkContext';
 import { useGameDefaults } from '@/contexts/GameDefaultsContext';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { useForegroundRefresh } from '@/hooks/useForegroundRefresh';
-import { mergeQuietRefresh, sameGameContent } from '@/utils/gameContent';
+import { mergeRemoteGames, pickActiveGame } from '@/utils/gameContent';
 
 interface GameContextType {
   games: Game[];
@@ -40,6 +40,8 @@ interface GameContextType {
   undoLinkPastEntries: (receipt: LinkReceipt) => Promise<number>;
   deleteGame: (gameId: string) => Promise<void>;
   refreshGames: () => Promise<void>;
+  /** Bumped each time a server merge changed the games list (reminders recompute on it). */
+  remoteMergeCount: number;
 }
 
 /** Upper bound on how long the profile waits for the first merge when the fetch hangs. */
@@ -78,6 +80,18 @@ export function GameProvider({ children }: { children: ReactNode }) {
   // Signed-in loads whose background merge has not settled. A foreground refresh is
   // skipped while this is above 0; the uid effect resets it (an aborted load never settles).
   const remoteLoadsInFlightRef = useRef(0);
+  // Bumped on every uid change: a load from an earlier uid never touches the count above.
+  const loadEpochRef = useRef(0);
+  // Per-game count of local edits (create, update, delete, currency stamp, link/undo). A load
+  // snapshots it when it starts; a game edited since keeps its state copy when that load
+  // applies its local snapshot or its merge (it read storage before the edit's write).
+  const localEditsRef = useRef(new Map<string, number>());
+  const foregroundRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [remoteMergeCount, setRemoteMergeCount] = useState(0);
+
+  const markLocalEdit = useCallback((id: string) => {
+    localEditsRef.current.set(id, (localEditsRef.current.get(id) ?? 0) + 1);
+  }, []);
 
   // Keep refs in sync with state for reading in callbacks
   useEffect(() => { gamesRef.current = games; }, [games]);
@@ -100,19 +114,25 @@ export function GameProvider({ children }: { children: ReactNode }) {
     currentUid: string | null,
     signal?: AbortSignal,
     onServerAnswer?: () => void,
-    options?: { quiet?: boolean; startGames?: readonly Game[] },
+    options?: { quiet?: boolean },
   ) => {
-    // Quiet (foreground refresh): no loading toggle, no re-apply of the local snapshot
-    // (state already holds it), and unchanged games keep their objects, so the open game
-    // and anything seeded from it stay as they are.
+    // Quiet (foreground refresh): no loading toggle and no re-apply of the local snapshot
+    // (state already holds it).
     const quiet = options?.quiet === true;
-    // Games state when the quiet refresh began: anything whose object changed since is a
-    // local edit the merge may not have seen, and keeps the state copy (mergeQuietRefresh).
-    const startGames = options?.startGames ?? [];
+    const editsAtStart = new Map(localEditsRef.current);
+    const editedSinceStart = (): Set<string> => {
+      const ids = new Set<string>();
+      localEditsRef.current.forEach((n, id) => {
+        if (editsAtStart.get(id) !== n) ids.add(id);
+      });
+      return ids;
+    };
+    const epoch = loadEpochRef.current;
     let inFlight = false;
     const releaseInFlight = () => {
       if (!inFlight) return;
       inFlight = false;
+      if (epoch !== loadEpochRef.current) return;
       remoteLoadsInFlightRef.current = Math.max(0, remoteLoadsInFlightRef.current - 1);
     };
     try {
@@ -133,33 +153,30 @@ export function GameProvider({ children }: { children: ReactNode }) {
         remoteLoadsInFlightRef.current += 1;
       }
       const localGames = await SyncService.loadGames(currentUid, (mergedGames) => {
-        // Background Firestore sync completed — refresh UI with merged data
-        if (quiet) {
-          setGames(prev => mergeQuietRefresh(prev, mergedGames, startGames));
-          setActiveGameState(prev => {
-            if (!prev) return null;
-            if (startGames.find(g => g.id === prev.id) !== prev) return prev;
-            const merged = mergedGames.find(g => g.id === prev.id);
-            if (!merged) return null;
-            return sameGameContent(prev, merged) ? prev : merged;
-          });
-          return;
+        // Background Firestore sync completed — refresh UI with merged data. Games edited
+        // here since this load began keep their state copy; unchanged games keep their objects.
+        const edited = editedSinceStart();
+        if (mergeRemoteGames(gamesRef.current, mergedGames, edited) !== gamesRef.current) {
+          setRemoteMergeCount(c => c + 1);
         }
-        setGames(mergedGames);
-        setActiveGameState(prev =>
-          prev ? (mergedGames.find(g => g.id === prev.id) ?? null) : null,
-        );
+        setGames(prev => mergeRemoteGames(prev, mergedGames, edited));
+        setActiveGameState(prev => pickActiveGame(prev, mergedGames, edited));
       }, signal, onRemoteSettled);
 
       if (signal?.aborted || quiet) return;
 
-      setGames(localGames);
+      const editedBeforeLocal = editedSinceStart();
+      setGames(prev => mergeRemoteGames(prev, localGames, editedBeforeLocal));
       setLoadedUid(currentUid);
 
       const activeGameId = await StorageService.loadActiveGameId();
       if (activeGameId) {
-        const active = localGames.find(g => g.id === activeGameId);
-        setActiveGameState(active ?? null);
+        const edited = editedSinceStart();
+        setActiveGameState(prev =>
+          prev?.id === activeGameId
+            ? pickActiveGame(prev, localGames, edited)
+            : (localGames.find(g => g.id === activeGameId) ?? null),
+        );
       }
     } catch (error) {
       // SyncService.loadGames rejects only before its background merge starts, so that
@@ -190,6 +207,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const prevUid = prevUidRef.current;
     prevUidRef.current = uid;
     remoteLoadsInFlightRef.current = 0;
+    loadEpochRef.current += 1;
+    localEditsRef.current = new Map();
+    if (foregroundRestartTimerRef.current) {
+      clearTimeout(foregroundRestartTimerRef.current);
+      foregroundRestartTimerRef.current = null;
+    }
 
     // remoteSettled belongs to a uid. Signed out has no merge to wait for. A new uid
     // holds it false until its merge reports or the timeout releases it (a fetch that
@@ -241,6 +264,10 @@ export function GameProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => {
     clearSettleTimer();
     settledUidRef.current = undefined;
+    if (foregroundRestartTimerRef.current) {
+      clearTimeout(foregroundRestartTimerRef.current);
+      foregroundRestartTimerRef.current = null;
+    }
   }, [clearSettleTimer]);
 
   // Re-sync from Firestore when connectivity is restored after an offline period.
@@ -301,11 +328,24 @@ export function GameProvider({ children }: { children: ReactNode }) {
   useForegroundRefresh({
     enabled: !!uid && isOnline,
     onRefresh: () => {
-      if (!uid || remoteLoadsInFlightRef.current > 0) return;
+      // A pending reconnect load covers this return (offline -> online while backgrounded).
+      if (!uid || remoteLoadsInFlightRef.current > 0 || reconnectTimerRef.current) return;
       console.info('GameContext: foreground refresh');
       const signal = abortRef.current?.signal;
-      loadGames(uid, signal, undefined, { quiet: true, startGames: gamesRef.current });
+      let serverAnswered = false;
+      loadGames(uid, signal, () => {
+        serverAnswered = true;
+      }, { quiet: true });
       loadSavedPlayers(uid, undefined, signal).catch(() => {});
+      // After a long suspension Firestore's stream can sit in its retry backoff (10-44 s).
+      // The connection was live all along, so a write may be unacknowledged: restart only
+      // when none is (restartFirestoreNetworkIfIdle), never resending an increment().
+      if (foregroundRestartTimerRef.current) clearTimeout(foregroundRestartTimerRef.current);
+      foregroundRestartTimerRef.current = setTimeout(() => {
+        foregroundRestartTimerRef.current = null;
+        if (serverAnswered || signal?.aborted) return;
+        void restartFirestoreNetworkIfIdle();
+      }, RECONNECT_RESTART_AFTER_MS);
     },
   });
 
@@ -325,12 +365,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
       // account currency at read time.
       currency: currencyReady ? currency : undefined,
     });
+    markLocalEdit(newGame.id);
     setGames(prev => [...prev, newGame]);
     await SyncService.saveGame(uid, newGame);
     setActiveGameState(newGame);
     await StorageService.saveActiveGameId(newGame.id);
     return newGame;
-  }, [uid, defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, currency, currencyReady]);
+  }, [uid, defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, currency, currencyReady, markLocalEdit]);
 
   const setActiveGame = useCallback(async (gameId: string | null) => {
     if (gameId) {
@@ -344,12 +385,13 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const updateGame = useCallback(async (updatedGame: Game) => {
     const freshGame = { ...updatedGame };
+    markLocalEdit(updatedGame.id);
     setGames(prev => prev.map(g => (g.id === updatedGame.id ? freshGame : g)));
     setActiveGameState(prev =>
       prev?.id === updatedGame.id ? freshGame : prev,
     );
     await SyncService.saveGame(uid, freshGame);
-  }, [uid]);
+  }, [uid, markLocalEdit]);
 
   // Called before the account currency changes: active games take the NEW
   // currency, other unstamped games the OLD one (GameService.currencyAfterChange).
@@ -361,6 +403,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     const stamped = await SyncService.stampCurrencyForChange(uid, oldCurrency, newCurrency);
     if (stamped.length === 0) return 0;
     const ids = new Set(stamped.map(g => g.id));
+    ids.forEach(markLocalEdit);
     const apply = (g: Game): Game => {
       if (!ids.has(g.id)) return g;
       const currency = GameService.currencyAfterChange(g, oldCurrency, newCurrency);
@@ -369,7 +412,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setGames(prev => prev.map(apply));
     setActiveGameState(prev => (prev ? apply(prev) : prev));
     return stamped.length;
-  }, [uid]);
+  }, [uid, markLocalEdit]);
 
   // Folds a link or an undo into state per entry, with functional updaters: only the
   // named entries' savedPlayerId changes, so an in-memory edit made while the locked
@@ -381,6 +424,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       m.set(c.ref.playerId, c.value);
       byGame.set(c.ref.gameId, m);
     }
+    byGame.forEach((_m, id) => markLocalEdit(id));
     const apply = (g: Game): Game => {
       const m = byGame.get(g.id);
       if (!m) return g;
@@ -399,7 +443,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
     };
     setGames(prev => prev.map(apply));
     setActiveGameState(prev => (prev ? apply(prev) : prev));
-  }, []);
+  }, [markLocalEdit]);
 
   const linkPastEntries = useCallback(async (
     savedPlayerId: string,
@@ -433,13 +477,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
     // file keeps both refs in sync precisely so callbacks can read them without
     // taking a dependency that rebuilds the callback on every game edit.
     const shareId = gamesRef.current.find(g => g.id === gameId)?.shareId;
+    markLocalEdit(gameId);
     setGames(prev => prev.filter(g => g.id !== gameId));
     if (activeGameRef.current?.id === gameId) {
       setActiveGameState(null);
       await StorageService.saveActiveGameId(null);
     }
     await SyncService.deleteGame(uid, gameId, shareId);
-  }, [uid]);
+  }, [uid, markLocalEdit]);
 
   const refreshGames = useCallback(async () => {
     await loadGames(uid, abortRef.current?.signal);
@@ -461,6 +506,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
         undoLinkPastEntries,
         deleteGame,
         refreshGames,
+        remoteMergeCount,
       }}
     >
       {children}

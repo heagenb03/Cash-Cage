@@ -8,13 +8,13 @@ import { useReminderSync } from '@/hooks/useReminderSync';
 /** Renders nothing: keeps reminders synced and sends a notification tap to Home. */
 export default function ReminderSync() {
   const { user } = useAuth();
-  const { games, loading, loadedUid } = useGame();
+  const { games, loading, loadedUid, remoteMergeCount } = useGame();
   const uid = user?.uid ?? null;
   const pathname = usePathname();
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
   // loadedUid tells the previous account's games from the current one's (loading lags a uid change).
-  useReminderSync({ uid, gamesLoaded: !loading && loadedUid === uid, games });
+  useReminderSync({ uid, gamesLoaded: !loading && loadedUid === uid, games, refreshKey: remoteMergeCount });
 
   useEffect(() => {
     try {

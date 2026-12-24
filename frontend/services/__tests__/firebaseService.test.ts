@@ -44,6 +44,7 @@ jest.mock('firebase/firestore', () => ({
   runTransaction: jest.fn(),
   disableNetwork: jest.fn(),
   enableNetwork: jest.fn(),
+  waitForPendingWrites: jest.fn(),
 }));
 jest.mock('firebase/functions', () => ({
   getFunctions: jest.fn(() => ({})),
@@ -79,9 +80,11 @@ import {
   linkGoogleCredential,
   linkAppleCredential,
   restartFirestoreNetwork,
+  restartFirestoreNetworkIfIdle,
   db,
 } from '@/services/firebaseService';
 import {
+  waitForPendingWrites,
   disableNetwork,
   enableNetwork,
   doc,
@@ -1104,5 +1107,34 @@ describe('activity persistence', () => {
     expect(payload.activity[0].id).toBe('a1');
     expect(payload.activity[0].at).toBeInstanceOf(Date);
     expect(payload.activity[0].at.getTime()).toBe(at.getTime());
+  });
+});
+
+describe('restartFirestoreNetworkIfIdle', () => {
+  beforeEach(() => {
+    (disableNetwork as jest.Mock).mockReset().mockResolvedValue(undefined);
+    (enableNetwork as jest.Mock).mockReset().mockResolvedValue(undefined);
+    (waitForPendingWrites as jest.Mock).mockReset();
+  });
+
+  it('restarts when no write is waiting for the server', async () => {
+    (waitForPendingWrites as jest.Mock).mockResolvedValue(undefined);
+    await expect(restartFirestoreNetworkIfIdle(50)).resolves.toBe(true);
+    expect(waitForPendingWrites).toHaveBeenCalledWith(db);
+    expect(disableNetwork).toHaveBeenCalledTimes(1);
+    expect(enableNetwork).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not restart while a write is unacknowledged (a restart would resend it)', async () => {
+    (waitForPendingWrites as jest.Mock).mockReturnValue(new Promise(() => {}));
+    await expect(restartFirestoreNetworkIfIdle(50)).resolves.toBe(false);
+    expect(disableNetwork).not.toHaveBeenCalled();
+    expect(enableNetwork).not.toHaveBeenCalled();
+  });
+
+  it('does not restart when the pending-writes check rejects', async () => {
+    (waitForPendingWrites as jest.Mock).mockRejectedValue(new Error('terminated'));
+    await expect(restartFirestoreNetworkIfIdle(50)).resolves.toBe(false);
+    expect(disableNetwork).not.toHaveBeenCalled();
   });
 });

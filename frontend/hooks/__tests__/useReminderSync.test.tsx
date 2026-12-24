@@ -62,13 +62,14 @@ function makeSource(initial = 'active') {
   return source;
 }
 
-type Props = { uid: string | null; gamesLoaded: boolean; games: Game[]; src: AppStateLike };
+type Props = { uid: string | null; gamesLoaded: boolean; games: Game[]; src: AppStateLike; refreshKey?: number };
 function Harness(p: Props) {
   useReminderSync({
     uid: p.uid,
     gamesLoaded: p.gamesLoaded,
     games: p.games,
     appStateSource: p.src,
+    refreshKey: p.refreshKey,
   });
   return null;
 }
@@ -190,6 +191,29 @@ describe('useReminderSync', () => {
     m.update({ uid: 'A', gamesLoaded: true, games: [], src });
     await flush();
     expect(mockRebuild).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes again when refreshKey changes (a server merge changed games)', async () => {
+    const src = makeSource();
+    const later = [game('completed', new Date('2026-12-20T22:00:00Z'))];
+    const m = mount({ uid: 'A', gamesLoaded: true, games: [], src, refreshKey: 0 });
+    await flush();
+    mockRebuild.mockClear();
+    m.update({ uid: 'A', gamesLoaded: true, games: later, src, refreshKey: 0 });
+    await flush();
+    expect(mockRebuild).not.toHaveBeenCalled(); // a games change alone does not rebuild
+    m.update({ uid: 'A', gamesLoaded: true, games: later, src, refreshKey: 1 });
+    await flush();
+    expect(mockRebuild).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refreshKey change before games load does not rebuild', async () => {
+    const src = makeSource();
+    const m = mount({ uid: 'A', gamesLoaded: false, games: [], src, refreshKey: 0 });
+    await flush();
+    m.update({ uid: 'A', gamesLoaded: false, games: [], src, refreshKey: 1 });
+    await flush();
+    expect(mockRebuild).not.toHaveBeenCalled();
   });
 
   it('refreshes on background to active', async () => {

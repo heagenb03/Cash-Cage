@@ -26,7 +26,11 @@ jest.mock('@/services/storageService', () => ({
     saveActiveGameId: jest.fn(() => Promise.resolve()),
   },
 }));
-jest.mock('@/services/firebaseService', () => ({ restartFirestoreNetwork: jest.fn(() => Promise.resolve()) }));
+const mockRestartIfIdle = jest.fn(() => Promise.resolve(true));
+jest.mock('@/services/firebaseService', () => ({
+  restartFirestoreNetwork: jest.fn(() => Promise.resolve()),
+  restartFirestoreNetworkIfIdle: () => mockRestartIfIdle(),
+}));
 jest.mock('@/services/savedPlayersService', () => ({
   loadSavedPlayers: jest.fn(() => Promise.resolve([])),
 }));
@@ -139,7 +143,12 @@ async function mountSettled() {
   return r;
 }
 
+afterEach(() => {
+  jest.useRealTimers();
+});
+
 beforeEach(() => {
+  mockRestartIfIdle.mockClear();
   calls.length = 0;
   loadingLog.length = 0;
   mockLocal = [];
@@ -289,6 +298,143 @@ describe('GameContext foreground refresh', () => {
     expect(last()).not.toBe(u2Load);
     await run(() => u1Refresh.update([makeGame('g1'), makeGame('g2')]));
     expect(seen!.games.map(g => g.id)).toEqual(['b1']);
+    r.unmount();
+  });
+
+  it("an old uid's load that rejects after a switch does not release the new uid's fetch", async () => {
+    const r = await mountSettled();
+    let rejectOld!: (e: Error) => void;
+    mockLoadGames.mockImplementationOnce(
+      () => new Promise<Game[]>((_res, rej) => {
+        rejectOld = rej;
+      }),
+    );
+    await refresh(); // u1 quiet refresh, hydrate still pending
+    mockUser = { uid: 'u2' };
+    mockLocal = [];
+    await run(() => r.update(tree())); // u2's first load starts, not settled
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    await act(async () => {
+      rejectOld(new Error('hydrate failed'));
+    });
+    errSpy.mockRestore();
+    const before = mockLoadGames.mock.calls.length;
+    await refresh();
+    expect(mockLoadGames.mock.calls.length).toBe(before); // u2's fetch is still in flight
+    r.unmount();
+  });
+
+  it('restarts the network, idle-only, when the refresh has no server answer after 1 s', async () => {
+    const r = await mountSettled();
+    jest.useFakeTimers();
+    await refresh();
+    await act(async () => {
+      jest.advanceTimersByTime(999);
+    });
+    expect(mockRestartIfIdle).not.toHaveBeenCalled();
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(mockRestartIfIdle).toHaveBeenCalledTimes(1);
+    r.unmount();
+  });
+
+  it('does not restart when the refresh got a server answer within 1 s', async () => {
+    const r = await mountSettled();
+    jest.useFakeTimers();
+    await refresh();
+    await run(() => last().settle());
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(mockRestartIfIdle).not.toHaveBeenCalled();
+    r.unmount();
+  });
+
+  it('skips the refresh while the reconnect load is about to run', async () => {
+    const r = await mountSettled();
+    jest.useFakeTimers();
+    mockOnline = false;
+    await run(() => r.update(tree()));
+    mockOnline = true;
+    await run(() => r.update(tree())); // reconnect timer armed (2 s debounce)
+    const before = calls.length;
+    await refresh();
+    expect(calls.length).toBe(before);
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+    expect(calls.length).toBe(before + 1); // only the reconnect load
+    r.unmount();
+  });
+
+  it('counts merges that changed games, for reminder recompute', async () => {
+    const r = await mountSettled();
+    const start = seen!.remoteMergeCount;
+    await refresh();
+    await run(() => last().update([makeGame('g1', 20, 5), makeGame('g2', 20, 5)]));
+    await run(() => last().settle());
+    expect(seen!.remoteMergeCount).toBe(start);
+    await refresh();
+    await run(() => last().update([makeGame('g1', 20, 6), makeGame('g2', 90, 6)]));
+    expect(seen!.remoteMergeCount).toBe(start + 1);
+    r.unmount();
+  });
+
+  it("full reload: an edit made while its merge runs survives the merge landing", async () => {
+    const r = await mountSettled();
+    await act(async () => {
+      await seen!.refreshGames();
+    });
+    await act(async () => {
+      await seen!.updateGame(makeGame('g1', 70));
+    });
+    await run(() => last().update([makeGame('g1', 20, 5), makeGame('g2', 20, 5)]));
+    expect(seen!.activeGame!.transactions[0].amount).toBe(70);
+    expect(seen!.games.find(g => g.id === 'g1')!.transactions[0].amount).toBe(70);
+    r.unmount();
+  });
+
+  it('full reload: an edit made before its local snapshot lands is not reverted by it', async () => {
+    const r = await mountSettled();
+    let resolveLocal!: (games: Game[]) => void;
+    mockLoadGames.mockImplementationOnce(
+      (uid: string | null, onUpdate: (g: Game[]) => void, signal?: AbortSignal, onSettled?: () => void) => {
+        calls.push({ uid, signal, update: g => onUpdate(g), settle: () => onSettled?.() });
+        return new Promise<Game[]>(res => {
+          resolveLocal = res;
+        });
+      },
+    );
+    let pending!: Promise<void>;
+    await run(() => {
+      pending = seen!.refreshGames();
+    });
+    await act(async () => {
+      await seen!.updateGame(makeGame('g1', 70));
+    });
+    await act(async () => {
+      resolveLocal([makeGame('g1'), makeGame('g2')]); // read before the edit's write
+      await pending;
+    });
+    expect(seen!.activeGame!.transactions[0].amount).toBe(70);
+    expect(seen!.games.find(g => g.id === 'g1')!.transactions[0].amount).toBe(70);
+    r.unmount();
+  });
+
+  it("overlapping full reloads: the first merge's server change still lands", async () => {
+    const r = await mountSettled();
+    await act(async () => {
+      await seen!.refreshGames();
+    });
+    const first = last();
+    await act(async () => {
+      await seen!.refreshGames();
+    });
+    await run(() => first.update([{ ...makeGame('g1', 20, 5), currency: 'EUR' } as Game, makeGame('g2', 20, 5)]));
+    // The second load's own fetch never answers.
+    expect(seen!.games.find(g => g.id === 'g1')!.currency).toBe('EUR');
+    expect(seen!.activeGame!.currency).toBe('EUR');
     r.unmount();
   });
 

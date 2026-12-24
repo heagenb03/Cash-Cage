@@ -44,39 +44,53 @@ function comparable(g: Game): Record<string, unknown> {
 
 /**
  * `next`, with each game replaced by the `prev` object of the same id when its content is
- * unchanged, so React state keeps its references. Returns `prev` itself when every game was
- * reused in the same order.
+ * unchanged, so React state keeps its references. Returns `prev` itself when nothing differs.
  */
 export function reuseUnchanged(prev: Game[], next: Game[]): Game[] {
-  return mergeQuietRefresh(prev, next, prev);
+  return mergeRemoteGames(prev, next, new Set());
 }
 
 /**
- * The games state after a quiet refresh's merge lands. `start` is the state when the refresh
- * began. A game whose state object changed since then (edited or created here) keeps the
- * state copy: the merge read storage inside the lock, possibly before that edit's save got the
- * lock, so its copy can be the pre-edit one. A game deleted here since `start` is not brought
- * back. Otherwise: unchanged games keep their objects, changed ones take the merged copy, new
- * server games are added, and games the merge dropped go. Returns `prev` itself when nothing
- * differs.
+ * The games state after a load applies `incoming` (its local snapshot or its server merge).
+ * `editedSince` holds the ids edited here (created, changed, deleted) since that load began:
+ * the load read storage before those edits' writes, so its copy can be the pre-edit one.
+ * - An edited id keeps the state copy, or stays gone when state no longer has it.
+ * - Otherwise unchanged games keep their objects, changed ones take the incoming copy, new
+ *   ones are added, and games missing from `incoming` go.
+ * Returns `prev` itself when nothing differs.
  */
-export function mergeQuietRefresh(prev: Game[], merged: Game[], start: readonly Game[]): Game[] {
-  const startById = new Map(start.map(g => [g.id, g]));
+export function mergeRemoteGames(
+  prev: Game[],
+  incoming: Game[],
+  editedSince: ReadonlySet<string>,
+): Game[] {
   const prevById = new Map(prev.map(g => [g.id, g]));
-  const mergedIds = new Set(merged.map(g => g.id));
+  const incomingIds = new Set(incoming.map(g => g.id));
   const out: Game[] = [];
-  for (const m of merged) {
+  for (const m of incoming) {
     const p = prevById.get(m.id);
-    if (!p) {
-      if (!startById.has(m.id)) out.push(m);
+    if (editedSince.has(m.id)) {
+      if (p) out.push(p);
       continue;
     }
-    if (startById.get(m.id) !== p) out.push(p);
-    else out.push(sameGameContent(p, m) ? p : m);
+    out.push(p && sameGameContent(p, m) ? p : m);
   }
   for (const p of prev) {
-    if (!mergedIds.has(p.id) && startById.get(p.id) !== p) out.push(p);
+    if (!incomingIds.has(p.id) && editedSince.has(p.id)) out.push(p);
   }
   const unchanged = out.length === prev.length && out.every((g, i) => g === prev[i]);
   return unchanged ? prev : out;
+}
+
+/** The active game after a load applies `incoming`, by the same rule as mergeRemoteGames. */
+export function pickActiveGame(
+  prev: Game | null,
+  incoming: Game[],
+  editedSince: ReadonlySet<string>,
+): Game | null {
+  if (!prev) return null;
+  if (editedSince.has(prev.id)) return prev;
+  const m = incoming.find(g => g.id === prev.id);
+  if (!m) return null;
+  return sameGameContent(prev, m) ? prev : m;
 }

@@ -133,8 +133,10 @@ export function useReminderSync(params: {
   games: Game[];
   appStateSource?: AppStateLike;
   deps?: Partial<NotifDeps>;
+  /** Changes when a server merge changed games (GameContext remoteMergeCount): rebuild then. */
+  refreshKey?: number;
 }): void {
-  const { uid, gamesLoaded, games, appStateSource = AppState, deps } = params;
+  const { uid, gamesLoaded, games, appStateSource = AppState, deps, refreshKey } = params;
 
   const uidRef = useRef(uid);
   const gamesRef = useRef(games);
@@ -171,6 +173,16 @@ export function useReminderSync(params: {
     if (uid && gamesLoaded) enqueueRefresh(uid);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, gamesLoaded]);
+
+  // A merge that lands after the load or foreground rebuild (games from another device) would
+  // otherwise leave reminders computed from the pre-merge games until the next return.
+  const refreshKeyRef = useRef(refreshKey);
+  useEffect(() => {
+    if (refreshKeyRef.current === refreshKey) return;
+    refreshKeyRef.current = refreshKey;
+    if (uid && loadedRef.current) enqueueRefresh(uid);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]);
 
   const wasBackgroundedRef = useRef(appStateSource.currentState === 'background');
   useEffect(() => {

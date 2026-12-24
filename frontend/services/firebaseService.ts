@@ -42,6 +42,7 @@ import {
   runTransaction,
   disableNetwork,
   enableNetwork,
+  waitForPendingWrites,
   type DocumentReference,
   type DocumentSnapshot,
   type Query,
@@ -570,6 +571,29 @@ export function restartFirestoreNetwork(): Promise<void> {
     }
   })();
   return restartInFlight;
+}
+
+/**
+ * restartFirestoreNetwork, but only when no write is waiting for the server, so the restart
+ * has nothing to resend (an `increment()` resent would double-count). waitForPendingWrites
+ * resolves at once when the local mutation queue is empty (SDK:
+ * syncEngineRegisterPendingWritesCallback, "Trigger the callback right away if there is no
+ * pending writes"); a queued write keeps it open, and `waitMs` bounds the wait. Resolves true
+ * when it restarted. For a connection that was live all along (a foreground return), where
+ * "no server answer yet" cannot tell a slow connection from a stuck one.
+ */
+export async function restartFirestoreNetworkIfIdle(waitMs = 250): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const idle = await Promise.race([
+    waitForPendingWrites(db).then(() => true, () => false),
+    new Promise<boolean>(resolve => {
+      timer = setTimeout(() => resolve(false), waitMs);
+    }),
+  ]);
+  if (timer) clearTimeout(timer);
+  if (!idle) return false;
+  await restartFirestoreNetwork();
+  return true;
 }
 
 /**
