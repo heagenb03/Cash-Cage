@@ -23,7 +23,8 @@ import { getSettlements, calculateBankerSettlements } from '@/services/settlemen
 import { Player, PlayerBalance, Validation, PaymentCarrier } from '@/types/game';
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { stepBuyInTotal } from '@/utils/buyInStep';
-import { SavedPlayer, savedCapFor, canAddMoreSavedPlayers, getSavedPlayersByName, getSavedPlayerById, createSavedPlayer, updateSavedPlayer } from '@/services/savedPlayersService';
+import { SavedPlayer, savedCapFor, canAddMoreSavedPlayers, getSavedPlayersByName, getSavedPlayerById, createSavedPlayer, updateSavedPlayer, renameSavedPlayer } from '@/services/savedPlayersService';
+import { resolveRenameBinding } from '@/utils/renameBinding';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import PlayerCardActive from '@/components/PlayerCardActive';
 import PlayerCardCompleted from '@/components/PlayerCardCompleted';
@@ -1551,16 +1552,18 @@ function ActiveGameScreenBody() {
     }
     if (trimmedName !== selectedPlayer.name) {
       GameService.renamePlayer(activeGame!, selectedPlayer.id, trimmedName);
-      // Re-resolve preferred payment for the new name so a renamed player doesn't
-      // keep the previous person's payment info. Mirrors the Add Player autofill:
-      // apply the new name's saved payment, or clear the badge if it has none.
-      // Re-resolve the saved-pool binding for the NEW name. Keep savedPlayerId + payment only
-      // when the new name uniquely matches one saved entry; if it matches 0 or 2+ (ambiguous),
-      // drop the stale binding so a later payment edit can't write back to the wrong entry.
-      const matches = uid ? await getSavedPlayersByName(uid, trimmedName) : [];
-      const saved = matches.length === 1 ? matches[0] : undefined;
+      // A rename usually fixes the spelling of the same person (bug-791): the leaderboard
+      // counts a game only through savedPlayerId, so a linked slot KEEPS its binding and
+      // payment unless the new name belongs to another saved player (then it rebinds to
+      // that entry, with its payment). An unlinked slot, or one whose saved entry was
+      // deleted, binds only to a unique name match, as before. resolveRenameBinding decides.
       const i = activeGame!.players.findIndex(p => p.id === selectedPlayer.id);
-      if (i !== -1) {
+      const sid = i !== -1 ? activeGame!.players[i].savedPlayerId : undefined;
+      const current = uid && sid ? await getSavedPlayerById(uid, sid) : undefined;
+      const matches = uid ? await getSavedPlayersByName(uid, trimmedName) : [];
+      const binding = resolveRenameBinding(current, trimmedName, matches);
+      const saved = binding.kind === 'rebind' ? binding.saved : undefined;
+      if (i !== -1 && binding.kind !== 'keep') {
         // Drop the OLD name's binding and payment wholesale — preferredPayment is derived
         // only at the storage serialize boundary (never carried in memory, so there is no
         // such field on Player to drop here), and methods/defaultMethod/savedPlayerId all
@@ -1579,6 +1582,18 @@ function ActiveGameScreenBody() {
           : rest;
       }
       await updateGame(activeGame!);
+      // Same shape as the payment write-back prompt in handleSavePayment. A failed rename
+      // (e.g. another device saved that name first) is ignored: the game stays linked.
+      if (binding.kind === 'keep' && binding.offerRename && uid && current) {
+        Alert.alert(
+          'Update saved player?',
+          `Also rename ${current.name} to ${trimmedName} in your saved players?`,
+          [
+            { text: 'Just this game', style: 'cancel' },
+            { text: 'Rename saved', onPress: () => { renameSavedPlayer(uid, current.id, trimmedName).catch(() => {}); } },
+          ],
+        );
+      }
     }
     setShowRenameModal(false);
     setSelectedPlayer(null);
