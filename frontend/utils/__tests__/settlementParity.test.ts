@@ -1,5 +1,5 @@
 import { PlayerBalance } from '@/types/game';
-import { spreadImbalance, roundAndAbsorb } from '@/utils/settlementParity';
+import { spreadImbalance, roundAndAbsorb, absorbCentResidual } from '@/utils/settlementParity';
 
 const bal = (playerName: string, netBalance: number): PlayerBalance => ({
   playerId: playerName,
@@ -72,14 +72,62 @@ describe('roundAndAbsorb (port of roundBalancesToDollars)', () => {
     expect(nets(balances)).toEqual([-5, 0]);
   });
 
-  it('Exact unit is a no-op', () => {
-    const { balances, warning } = roundAndAbsorb(phil(), 0);
-    expect(nets(balances)).toEqual(nets(phil()));
+  it('Exact unit only absorbs the cent residual', () => {
+    // Balanced table: nothing to absorb. (Exact always runs after spreadImbalance, so the absorb
+    // only ever sees a few cents; phil() is $60 off and is not a valid input here.)
+    const table = [bal('A', 50), bal('B', -20), bal('C', -30)];
+    const { balances, warning } = roundAndAbsorb(table, 0);
+    expect(nets(balances)).toEqual([50, -20, -30]);
     expect(warning).toBeUndefined();
   });
 
   it('negative half rounds away from zero', () => {
     const { balances } = roundAndAbsorb([bal('A', 12.5), bal('B', -12.5)], 5);
     expect(nets(balances)).toEqual([15, -15]);
+  });
+});
+
+// Port of the server's Exact-mode step (backend absorbCentResidual, finding 1.4). Same tables as
+// backend/tests/solver_test.cpp.
+describe('absorbCentResidual (port of the server Exact step)', () => {
+  it('absorbs a 1-cent table', () => {
+    expect(nets(absorbCentResidual([bal('A', 10.01), bal('B', -10)]))).toEqual([10, -10]);
+  });
+
+  it('first of tied winners absorbs', () => {
+    expect(
+      nets(absorbCentResidual([bal('A', 10), bal('B', 10), bal('C', 10), bal('D', -30.01)])),
+    ).toEqual([10.01, 10, 10, -30.01]);
+  });
+
+  it('zeroes a 1-cent player before summing', () => {
+    expect(nets(absorbCentResidual([bal('A', 5), bal('B', -4.99), bal('C', -0.01)]))).toEqual([
+      4.99, -4.99, 0,
+    ]);
+  });
+
+  it('leaves the leftover with no winner', () => {
+    expect(nets(absorbCentResidual([bal('A', -0.5), bal('B', 0.01)]))).toEqual([-0.5, 0]);
+  });
+
+  it('matches the server on the multi-cent table', () => {
+    const table = [
+      ...['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(n => bal(n, 10)),
+      bal('H', -70.21),
+    ];
+    const { balances } = roundAndAbsorb(spreadImbalance(table).balances, 0);
+    expect(nets(balances)).toEqual([10.04, 10.01, 10.01, 10.01, 10.01, 10.01, 10.01, -70.1]);
+  });
+
+  it('does not mutate input', () => {
+    const input = [bal('A', 10.01), bal('B', -10)];
+    absorbCentResidual(input);
+    expect(nets(input)).toEqual([10.01, -10]);
+  });
+
+  it('spread then absorb matches the server on RESIDUAL', () => {
+    const table = [bal('A', 10), bal('B', 10), bal('C', 10), bal('D', -30.03)];
+    const { balances } = roundAndAbsorb(spreadImbalance(table).balances, 0);
+    expect(nets(balances)).toEqual([10.01, 10, 10, -30.01]);
   });
 });

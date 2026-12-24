@@ -63,11 +63,12 @@ export function spreadImbalance(balances: PlayerBalance[]): ParityStep {
  * Port of `roundBalancesToDollars` plus the server's "was rounded" warning. Rounds
  * every balance to `unit`, then the first player with the strictly largest positive
  * balance absorbs whatever the rounding left over. With nobody positive, the
- * leftover stays (same as the server). `unit <= 0` (Exact) changes nothing.
+ * leftover stays (same as the server). `unit <= 0` (Exact) only absorbs the cent residual
+ * (`absorbCentResidual`).
  */
 export function roundAndAbsorb(balances: PlayerBalance[], unit: number): ParityStep {
   if (!(unit > 0)) {
-    return { balances: balances.map(b => ({ ...b })) };
+    return { balances: absorbCentResidual(balances) };
   }
 
   const rounded = balances.map(b => ({
@@ -102,4 +103,31 @@ export function roundAndAbsorb(balances: PlayerBalance[], unit: number): ParityS
       ? `Balances rounded to $${unit} increments for easier cash payments`
       : undefined,
   };
+}
+
+/**
+ * Port of the server's Exact-mode `absorbCentResidual` (finding 1.4). Balances become whole cents,
+ * any balance of 1 cent or less becomes 0 (the solver ignores those), and the first player with the
+ * strictly largest positive balance absorbs whatever the total is off by. With nobody positive the
+ * leftover stays. Integer cents, so float noise around one cent cannot skip it.
+ */
+export function absorbCentResidual(balances: PlayerBalance[]): PlayerBalance[] {
+  const cents = balances.map(b => {
+    const c = Math.round(b.netBalance * 100);
+    return Math.abs(c) <= 1 ? 0 : c;
+  });
+  const residual = cents.reduce((s, c) => s + c, 0);
+  if (residual !== 0) {
+    let winner = -1;
+    let maxWin = 0;
+    cents.forEach((c, i) => {
+      if (c > maxWin) {
+        maxWin = c;
+        winner = i;
+      }
+    });
+    if (winner >= 0) cents[winner] -= residual;
+  }
+  // `|| 0` turns -0 into 0.
+  return balances.map((b, i) => ({ ...b, netBalance: cents[i] / 100 || 0 }));
 }
