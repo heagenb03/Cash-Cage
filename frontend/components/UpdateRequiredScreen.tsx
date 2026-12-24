@@ -58,7 +58,8 @@ const styles = StyleSheet.create({
   },
   button: {
     minHeight: 52,
-    alignSelf: 'stretch',
+    alignSelf: 'center',
+    width: '100%',
     maxWidth: 420,
     borderRadius: 14,
     backgroundColor: '#B072BB',
