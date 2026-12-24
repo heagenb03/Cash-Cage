@@ -68,6 +68,7 @@ jest.mock('@/services/syncService', () => ({
     ),
     clearPendingMutations: jest.fn(),
     saveGame: jest.fn(() => Promise.resolve()),
+    deleteGame: jest.fn(() => Promise.resolve()),
   },
   withStorageLock: jest.fn(async (op: () => Promise<unknown>) => op()),
 }));
@@ -435,6 +436,94 @@ describe('GameContext foreground refresh', () => {
     // The second load's own fetch never answers.
     expect(seen!.games.find(g => g.id === 'g1')!.currency).toBe('EUR');
     expect(seen!.activeGame!.currency).toBe('EUR');
+    r.unmount();
+  });
+
+  it("full reload: an edit whose save is still queued when the load starts is not reverted", async () => {
+    const r = await mountSettled();
+    let releaseSave!: () => void;
+    (SyncService.saveGame as jest.Mock).mockImplementationOnce(
+      () => new Promise<void>(res => {
+        releaseSave = res;
+      }),
+    );
+    let saving!: Promise<void>;
+    await run(() => {
+      saving = seen!.updateGame(makeGame('g1', 70));
+    });
+    // The load starts after the edit, but storage still holds the pre-edit copy.
+    await act(async () => {
+      await seen!.refreshGames();
+    });
+    expect(seen!.games.find(g => g.id === 'g1')!.transactions[0].amount).toBe(70);
+    expect(seen!.activeGame!.transactions[0].amount).toBe(70);
+    await act(async () => {
+      releaseSave();
+      await saving;
+    });
+    r.unmount();
+  });
+
+  it('full reload: deleting the open game while the load runs does not bring it back as active', async () => {
+    const r = await mountSettled();
+    let resolveLocal!: (games: Game[]) => void;
+    mockLoadGames.mockImplementationOnce(
+      (uid: string | null, onUpdate: (g: Game[]) => void, signal?: AbortSignal, onSettled?: () => void) => {
+        calls.push({ uid, signal, update: g => onUpdate(g), settle: () => onSettled?.() });
+        return new Promise<Game[]>(res => {
+          resolveLocal = res;
+        });
+      },
+    );
+    let pending!: Promise<void>;
+    await run(() => {
+      pending = seen!.refreshGames();
+    });
+    await act(async () => {
+      await seen!.deleteGame('g1');
+    });
+    await act(async () => {
+      resolveLocal([makeGame('g1'), makeGame('g2')]); // read before the delete; stored active id still g1
+      await pending;
+    });
+    expect(seen!.activeGame).toBeNull();
+    expect(seen!.games.map(g => g.id)).toEqual(['g2']);
+    r.unmount();
+  });
+
+  it('full reload: switching the active game while the load runs is kept', async () => {
+    const r = await mountSettled();
+    let resolveLocal!: (games: Game[]) => void;
+    mockLoadGames.mockImplementationOnce(
+      (uid: string | null, onUpdate: (g: Game[]) => void, signal?: AbortSignal, onSettled?: () => void) => {
+        calls.push({ uid, signal, update: g => onUpdate(g), settle: () => onSettled?.() });
+        return new Promise<Game[]>(res => {
+          resolveLocal = res;
+        });
+      },
+    );
+    let pending!: Promise<void>;
+    await run(() => {
+      pending = seen!.refreshGames();
+    });
+    await act(async () => {
+      await seen!.setActiveGame('g2');
+    });
+    await act(async () => {
+      resolveLocal([makeGame('g1'), makeGame('g2')]); // stored active id read as g1
+      await pending;
+    });
+    expect(seen!.activeGame!.id).toBe('g2');
+    r.unmount();
+  });
+
+  it('full reload: an unedited game that storage no longer has is dropped', async () => {
+    const r = await mountSettled();
+    mockLocal = [makeGame('g1')];
+    await act(async () => {
+      await seen!.refreshGames();
+    });
+    expect(seen!.games.map(g => g.id)).toEqual(['g1']);
     r.unmount();
   });
 

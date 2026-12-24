@@ -581,6 +581,10 @@ export function restartFirestoreNetwork(): Promise<void> {
  * pending writes"); a queued write keeps it open, and `waitMs` bounds the wait. Resolves true
  * when it restarted. For a connection that was live all along (a foreground return), where
  * "no server answer yet" cannot tell a slow connection from a stuck one.
+ * Trade-off: an edit made in the first second after the return is queued behind the stuck
+ * stream and blocks the restart, so that case still waits out Firestore's own backoff. A write
+ * issued between this check and disableNetwork could still be cut and resent; that window is a
+ * few event-loop turns.
  */
 export async function restartFirestoreNetworkIfIdle(waitMs = 250): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;

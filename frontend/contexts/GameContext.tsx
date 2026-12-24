@@ -89,8 +89,27 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const foregroundRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [remoteMergeCount, setRemoteMergeCount] = useState(0);
 
+  // Ids whose local save/delete has not reached storage yet: a load that starts meanwhile reads
+  // the pre-edit copy (its storage read takes no lock), so these count as edited for it too.
+  const savesInFlightRef = useRef(new Map<string, number>());
+  // Bumped whenever the active game changes here (open, create, delete): a load that read the
+  // stored active id before that change must not put the old one back.
+  const activeChangesRef = useRef(0);
+
   const markLocalEdit = useCallback((id: string) => {
     localEditsRef.current.set(id, (localEditsRef.current.get(id) ?? 0) + 1);
+  }, []);
+
+  const trackSave = useCallback(async (id: string, save: Promise<void>) => {
+    const inFlight = savesInFlightRef.current;
+    inFlight.set(id, (inFlight.get(id) ?? 0) + 1);
+    try {
+      await save;
+    } finally {
+      const n = (inFlight.get(id) ?? 1) - 1;
+      if (n > 0) inFlight.set(id, n);
+      else inFlight.delete(id);
+    }
   }, []);
 
   // Keep refs in sync with state for reading in callbacks
@@ -120,8 +139,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
     // (state already holds it).
     const quiet = options?.quiet === true;
     const editsAtStart = new Map(localEditsRef.current);
+    const activeChangesAtStart = activeChangesRef.current;
     const editedSinceStart = (): Set<string> => {
-      const ids = new Set<string>();
+      const ids = new Set<string>(savesInFlightRef.current.keys());
       localEditsRef.current.forEach((n, id) => {
         if (editsAtStart.get(id) !== n) ids.add(id);
       });
@@ -172,11 +192,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const activeGameId = await StorageService.loadActiveGameId();
       if (activeGameId) {
         const edited = editedSinceStart();
-        setActiveGameState(prev =>
-          prev?.id === activeGameId
+        // The active game changed here after this load read storage: the stored id is stale.
+        const activeChanged = activeChangesRef.current !== activeChangesAtStart;
+        setActiveGameState(prev => {
+          if (activeChanged || edited.has(activeGameId) || (prev && edited.has(prev.id))) return prev;
+          return prev?.id === activeGameId
             ? pickActiveGame(prev, localGames, edited)
-            : (localGames.find(g => g.id === activeGameId) ?? null),
-        );
+            : (localGames.find(g => g.id === activeGameId) ?? null);
+        });
       }
     } catch (error) {
       // SyncService.loadGames rejects only before its background merge starts, so that
@@ -209,6 +232,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     remoteLoadsInFlightRef.current = 0;
     loadEpochRef.current += 1;
     localEditsRef.current = new Map();
+    savesInFlightRef.current = new Map();
+    activeChangesRef.current += 1;
     if (foregroundRestartTimerRef.current) {
       clearTimeout(foregroundRestartTimerRef.current);
       foregroundRestartTimerRef.current = null;
@@ -367,13 +392,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
     });
     markLocalEdit(newGame.id);
     setGames(prev => [...prev, newGame]);
-    await SyncService.saveGame(uid, newGame);
+    await trackSave(newGame.id, SyncService.saveGame(uid, newGame));
+    activeChangesRef.current += 1;
     setActiveGameState(newGame);
     await StorageService.saveActiveGameId(newGame.id);
     return newGame;
-  }, [uid, defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, currency, currencyReady, markLocalEdit]);
+  }, [uid, defaultCashUnit, defaultSettlementMode, defaultTolerance, defaultBuyIn, currency, currencyReady, markLocalEdit, trackSave]);
 
   const setActiveGame = useCallback(async (gameId: string | null) => {
+    activeChangesRef.current += 1;
     if (gameId) {
       const game = gamesRef.current.find(g => g.id === gameId) ?? null;
       setActiveGameState(game);
@@ -390,8 +417,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
     setActiveGameState(prev =>
       prev?.id === updatedGame.id ? freshGame : prev,
     );
-    await SyncService.saveGame(uid, freshGame);
-  }, [uid, markLocalEdit]);
+    await trackSave(updatedGame.id, SyncService.saveGame(uid, freshGame));
+  }, [uid, markLocalEdit, trackSave]);
 
   // Called before the account currency changes: active games take the NEW
   // currency, other unstamped games the OLD one (GameService.currencyAfterChange).
@@ -480,11 +507,12 @@ export function GameProvider({ children }: { children: ReactNode }) {
     markLocalEdit(gameId);
     setGames(prev => prev.filter(g => g.id !== gameId));
     if (activeGameRef.current?.id === gameId) {
+      activeChangesRef.current += 1;
       setActiveGameState(null);
       await StorageService.saveActiveGameId(null);
     }
-    await SyncService.deleteGame(uid, gameId, shareId);
-  }, [uid, markLocalEdit]);
+    await trackSave(gameId, SyncService.deleteGame(uid, gameId, shareId));
+  }, [uid, markLocalEdit, trackSave]);
 
   const refreshGames = useCallback(async () => {
     await loadGames(uid, abortRef.current?.signal);
