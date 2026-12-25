@@ -323,6 +323,7 @@ function GameSummaryContentBody({ game, allowReopen, onOpenActivity }: GameSumma
   }, [summary?.game.id, game?.settlementMode, game?.bankerPlayerId]);
 
   const handleRetry = async () => {
+    console.log('[bug-811] handleRetry start', { hasSummary: !!summary, hasGame: !!game });
     if (!summary || !game) return;
     // What the host sees now, so a retry that lands the same settlements does not
     // rewrite the shared doc (and its "shared at") for nothing.
@@ -345,11 +346,13 @@ function GameSummaryContentBody({ game, allowReopen, onOpenActivity }: GameSumma
           ),
         },
       });
+      console.log('[bug-811] getSettlements resolved', { source: result.source });
       setSettlementResult(result);
 
       // Cache the new result
       GameService.cacheSettlements(game, result);
       await updateGame(game);
+      console.log('[bug-811] updateGame resolved');
 
       // bug-769: a link already sent must match the settlements the host now sees.
       if (
@@ -384,6 +387,7 @@ function GameSummaryContentBody({ game, allowReopen, onOpenActivity }: GameSumma
         }
       );
     } finally {
+      console.log('[bug-811] handleRetry settled');
       setIsLoadingSettlements(false);
     }
   };
