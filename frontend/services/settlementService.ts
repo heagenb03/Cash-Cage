@@ -10,6 +10,7 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { getAppCheckTokenFor } from '@/services/appCheck';
 import { roundToUnit } from '@/utils/roundingUtils';
+import { roundCents } from '@/utils/roundCents';
 import { roundAndAbsorb, spreadImbalance } from '@/utils/settlementParity';
 
 /**
@@ -392,7 +393,7 @@ export function validateSettlements(
 
   validation.totalBuyins = balances.reduce((sum, b) => sum + b.totalBuyins, 0);
   validation.totalCashouts = balances.reduce((sum, b) => sum + b.totalCashouts, 0);
-  validation.netDifference = Math.abs(validation.totalBuyins - validation.totalCashouts);
+  validation.netDifference = roundCents(Math.abs(validation.totalBuyins - validation.totalCashouts));
 
   if (validation.netDifference > tolerance) {
     const buyinsHigher = validation.totalBuyins > validation.totalCashouts;

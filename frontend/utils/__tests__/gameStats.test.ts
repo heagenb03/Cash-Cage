@@ -108,4 +108,19 @@ describe('computeGameStats', () => {
     );
     expect(s.money).toEqual({ kind: 'balanced' });
   });
+
+  it('float-noise zero difference mid-game → toCashOut 0, never -0', () => {
+    const s = computeGameStats(
+      game(
+        [player('a', true), player('b', true), player('c', true), player('d')],
+        [
+          ['a', 'buyin', 20], ['b', 'buyin', 20], ['c', 'buyin', 20],
+          ['a', 'cashout', 20.53], ['b', 'cashout', 25.09], ['c', 'cashout', 14.38],
+        ],
+      ),
+      2.5,
+    );
+    expect(s.money).toEqual({ kind: 'toCashOut', amount: 0 });
+    expect(Object.is((s.money as { amount: number }).amount, -0)).toBe(false);
+  });
 });

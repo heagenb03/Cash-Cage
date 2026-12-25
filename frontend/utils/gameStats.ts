@@ -1,5 +1,6 @@
 import type { Game } from '@/types/game';
 import { calculateBuyinTotal } from '@/utils/gamePot';
+import { roundCents } from '@/utils/roundCents';
 
 export type MoneyState =
   | { kind: 'toCashOut'; amount: number } // amount >= 0
@@ -15,8 +16,6 @@ export interface GameStats {
   allDone: boolean; // isCompleted || (playerCount > 0 && stillIn === 0)
   money: MoneyState;
 }
-
-const roundCents = (n: number): number => Math.round(n * 100) / 100;
 
 /**
  * Header stats for the active screen. Recomputed on every call (no memo): the

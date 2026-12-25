@@ -216,6 +216,16 @@ describe('validateSettlements', () => {
     expect(result.netDifference).toBe(2.5);
   });
 
+  it('rounds the difference to cents before the tolerance test (float noise)', () => {
+    const balances = [
+      makeBalance('Alice', 10.1, 0),
+      makeBalance('Bob', 20.2, 30.3),
+    ];
+    const result = validateSettlements(balances, undefined, undefined, undefined, 0);
+    expect(result.warnings).toHaveLength(0);
+    expect(result.netDifference).toBe(0);
+  });
+
   it('honors a custom (looser) tolerance — no warning under it', () => {
     const balances = [
       makeBalance('Alice', 100, 100),
