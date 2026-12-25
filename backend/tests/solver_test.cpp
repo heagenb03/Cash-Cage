@@ -125,6 +125,28 @@ int main() {
               "rounded_unchanged");
     }
 
+    // bug-811: an imbalance equal to the tolerance passes even when float sums land a hair above it.
+    // Nets are computed as cash-out minus buy-in (0.30 - 2.70 = -2.4000000000000004), as the app sends them.
+    {
+        auto r = solveMILP(table({{"A", 0.30 - 2.70}, {"B", -0.10}, {"C", 1.00}}),
+                           std::nullopt, std::nullopt, 0.0, 1.5);
+        check(!r.rejected, "at_tolerance_with_winner not rejected");
+        check(!r.settlements.empty(), "at_tolerance_with_winner has settlements");
+        bool exceeds = false;
+        for (const auto& w : r.warnings) exceeds = exceeds || w.find("exceeds tolerance") != std::string::npos;
+        check(!exceeds, "at_tolerance_with_winner no exceeds warning");
+    }
+    {
+        auto r = solveMILP(table({{"A", 0.30 - 2.70}, {"B", -0.10}}), std::nullopt, std::nullopt, 5.0, 2.5);
+        check(!r.rejected, "at_tolerance_no_winner not rejected");
+        check(r.settlements.empty(), "at_tolerance_no_winner nothing to pay");
+    }
+    {
+        auto r = solveMILP(table({{"A", -2.60}, {"B", 0.0}}), std::nullopt, std::nullopt, 5.0, 2.5);
+        check(r.rejected, "over_tolerance rejected");
+        check(r.settlements.empty(), "over_tolerance no settlements");
+    }
+
     if (failures == 0) std::cout << "ALL PASS" << std::endl;
     return failures == 0 ? 0 : 1;
 }

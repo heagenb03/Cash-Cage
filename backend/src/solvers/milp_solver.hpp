@@ -10,6 +10,8 @@ namespace cashcage {
 struct MILPResult {
     std::vector<Settlement> settlements;
     std::vector<std::string> warnings;
+    /** True when the imbalance step refused the table (over tolerance); the response says so as "rejected". */
+    bool rejected = false;
 };
 
 /**

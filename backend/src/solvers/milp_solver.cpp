@@ -64,7 +64,9 @@ BalanceAdjustmentResult adjustBalancesForSolver(
         }
     }
 
-    double imbalance = totalDebts - totalCredits;
+    // Whole cents, so float noise (0.30 - 2.70 = -2.4000000000000004) cannot push an imbalance
+    // equal to the tolerance over it; the app rounds the same way (bug-811).
+    double imbalance = std::round((totalDebts - totalCredits) * 100.0) / 100.0;
 
     // If imbalance is within rounding error, no adjustment needed
     if (std::abs(imbalance) <= ROUNDING_THRESHOLD) {
@@ -215,6 +217,7 @@ MILPResult solveMILP(
 
     if (!adjustmentResult.success) {
         result.warnings = adjustmentResult.warnings;
+        result.rejected = true;
         return result;
     }
 

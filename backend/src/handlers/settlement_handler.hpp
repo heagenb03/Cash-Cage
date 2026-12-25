@@ -93,7 +93,9 @@ inline void setupRoutes(crow::SimpleApp& app) {
                     {"algorithm", "server-milp-v1"},
                     {"generatedAt", currentISOTimestamp()},
                     {"requestId", requestId},
-                    {"warnings", warningsArray}
+                    {"warnings", warningsArray},
+                    // false: an empty list is a real answer (nothing to pay); true: the table was refused.
+                    {"rejected", milpResult.rejected}
                 };
 
                 auto res = crow::response(200, response.dump());
