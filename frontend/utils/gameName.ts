@@ -13,8 +13,24 @@ export function defaultGameName(date: DateLike): string {
   });
 }
 
+/** " (2)", " (3)", ...: the suffix a second or later same-day game gets. No "(1)", no leading zero. */
+const SAME_DAY_SUFFIX = /^ \(([2-9]|[1-9]\d+)\)$/;
+
+/** The date default, alone or with a same-day suffix ("Thu, Dec 24 (2)"). */
 export function isDefaultDateName(name: string, date: DateLike): boolean {
-  return name === defaultGameName(date);
+  const base = defaultGameName(date);
+  if (name === base) return true;
+  return name.startsWith(base) && SAME_DAY_SUFFIX.test(name.slice(base.length));
+}
+
+/** The date default if no game has it, else the lowest free "(n)" from 2 up. Matches names exactly. */
+export function nextDefaultGameName(date: DateLike, takenNames: Iterable<string>): string {
+  const base = defaultGameName(date);
+  const taken = new Set(takenNames);
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base} (${n})`)) n += 1;
+  return `${base} (${n})`;
 }
 
 /** True for the legacy "Untitled Game" or the date default. */

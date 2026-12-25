@@ -3,6 +3,7 @@ import {
   defaultGameName,
   isDefaultDateName,
   isPlaceholderName,
+  nextDefaultGameName,
   readoutDatePrefix,
   shouldHideRepeatedDate,
 } from '../gameName';
@@ -36,6 +37,36 @@ describe('gameName', () => {
     expect(shouldHideRepeatedDate('Thu, Dec 24', d, new Date(2026, 11, 30))).toBe(true);
     expect(shouldHideRepeatedDate('Thu, Dec 24', d, new Date(2027, 0, 2))).toBe(false);
     expect(shouldHideRepeatedDate('Thu, Dec 23', d, new Date(2026, 11, 30))).toBe(false);
+  });
+
+  it('nextDefaultGameName picks the plain name, then the lowest free suffix', () => {
+    expect(nextDefaultGameName(d, [])).toBe('Thu, Dec 24');
+    expect(nextDefaultGameName(d, ['Thu, Dec 24'])).toBe('Thu, Dec 24 (2)');
+    expect(nextDefaultGameName(d, ['Thu, Dec 24', 'Thu, Dec 24 (2)'])).toBe('Thu, Dec 24 (3)');
+    expect(nextDefaultGameName(d, ['Thu, Dec 24', 'Thu, Dec 24 (3)'])).toBe('Thu, Dec 24 (2)');
+    expect(nextDefaultGameName(d, ['Thu, Dec 24 (2)'])).toBe('Thu, Dec 24');
+    expect(nextDefaultGameName(d, ['Tournament', 'Wed, Dec 23'])).toBe('Thu, Dec 24');
+  });
+
+  it('isDefaultDateName accepts a (n >= 2) suffix and nothing looser', () => {
+    expect(isDefaultDateName('Thu, Dec 24 (2)', d)).toBe(true);
+    expect(isDefaultDateName('Thu, Dec 24 (12)', d)).toBe(true);
+    for (const n of [
+      'Thu, Dec 24 (1)',
+      'Thu, Dec 24 (0)',
+      'Thu, Dec 24 (02)',
+      'Thu, Dec 24 (2x)',
+      'Thu, Dec 24(2)',
+      'Thu, Dec 24 (2) ',
+      'Wed, Dec 23 (2)',
+    ]) {
+      expect(isDefaultDateName(n, d)).toBe(false);
+    }
+  });
+
+  it('a suffixed default hides its date and is a placeholder', () => {
+    expect(shouldHideRepeatedDate('Thu, Dec 24 (2)', d, new Date(2026, 11, 30))).toBe(true);
+    expect(isPlaceholderName('Thu, Dec 24 (2)', d)).toBe(true);
   });
 });
 
