@@ -335,7 +335,10 @@ export default function PlayerStatsSheet({
                             <Text style={styles.historyName} numberOfLines={1}>
                               {r.gameName}
                             </Text>
-                            <Text style={styles.historyDate}>{formatDate(r.date)}</Text>
+                            {/* A date-named game already shows its date; the same rule as Biggest night. */}
+                            {!shouldHideRepeatedDate(r.gameName, r.date) && (
+                              <Text style={styles.historyDate}>{formatDate(r.date)}</Text>
+                            )}
                           </View>
                           <Text style={[styles.historyNet, { color: outcomeColor(r.net) }]}>
                             {netBalanceDisplay(r.net, formatAmount)}

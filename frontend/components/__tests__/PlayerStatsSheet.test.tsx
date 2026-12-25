@@ -55,6 +55,7 @@ import StatTile from '@/components/StatTile';
 import ProTag from '@/components/ProTag';
 import Colors from '@/constants/Colors';
 import { formatShortDate } from '@/utils/formatUtils';
+import { defaultGameName } from '@/utils/gameName';
 
 const row = (gameId: string, gameName: string, date: Date, net: number) => ({
   gameId,
@@ -395,6 +396,26 @@ describe('PlayerStatsSheet', () => {
     expect(all).toContain('$0');
     expect(all).not.toContain('+$0');
     expect(all).toContain('$-53');
+  });
+
+  it("history hides a date-named game's repeated date and keeps a custom-named game's", async () => {
+    // Current year: the date name carries no year, so the date is only hidden within it.
+    const year = new Date().getFullYear();
+    const dated = new Date(year, 2, 4, 12);
+    const custom = new Date(year, 2, 11, 12);
+    const stats: PlayerStats = {
+      ...base,
+      rows: [
+        row('a', defaultGameName(dated), dated, 10),
+        row('b', `${defaultGameName(dated)} (2)`, dated, 5),
+        row('c', 'Friday Night', custom, -5),
+      ],
+    };
+    const all = texts((await render(stats)).toJSON());
+    expect(all).toContain(defaultGameName(dated));
+    expect(all).toContain(`${defaultGameName(dated)} (2)`);
+    expect(all).not.toContain(formatShortDate(dated));
+    expect(all).toContain(formatShortDate(custom));
   });
 
   it('null stats show only the name and "No completed games yet"', async () => {
