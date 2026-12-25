@@ -6,6 +6,8 @@ import { GameCurrencyScope, useCurrency } from '@/contexts/CurrencyContext';
 import ActivityLogView from '@/components/activity/ActivityLogView';
 import SummaryEmptyState from '@/components/summary/SummaryEmptyState';
 import { useTrackScreen } from '@/hooks/useTrackScreen';
+import { resolveTolerance } from '@/constants/Tolerances';
+import { computeGameStats } from '@/utils/gameStats';
 import type { Game } from '@/types/game';
 
 /**
@@ -23,12 +25,14 @@ export default function GameActivityScreen() {
 
 // Must not call useCurrency() in the component above: the scope only affects descendants.
 function GameActivityBody({ game }: { game: Game | null }) {
-  const { formatAmount } = useCurrency();
+  const { formatAmount, currency } = useCurrency();
   // `game.players` is mutated in place, so its reference says nothing about renames.
   const players = useMemo(() => (game?.players ?? []).map(p => ({ id: p.id, name: p.name })), [game]);
   useTrackScreen('activity_log_opened', { where: game?.status === 'completed' ? 'summary' : 'active' });
 
-  if (!game) {
+  const stats = game ? computeGameStats(game, resolveTolerance(game.imbalanceTolerance, currency)) : null;
+
+  if (!game || !stats) {
     return (
       <View style={styles.container}>
         <View style={styles.centered}>
@@ -45,6 +49,7 @@ function GameActivityBody({ game }: { game: Game | null }) {
         entries={game.activity ?? []}
         players={players}
         formatAmount={formatAmount}
+        stats={stats}
       />
     </View>
   );

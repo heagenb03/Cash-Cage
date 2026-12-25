@@ -1,23 +1,26 @@
 /**
  * Per-game activity log page body. Presentational: all row logic lives in
- * utils/activityRows.ts; this file only renders and owns the chip selection.
+ * utils/activityRows.ts; this file only renders and owns the multi-select chip selection.
  *
- * One scroll: title, subline and chips are the FlatList's ListHeaderComponent;
- * the card look is drawn by a top cap in the list header and a bottom cap in the
- * footer (both only when there are rows), with side borders on each row, so the
- * virtualized list still reads as a single card.
+ * One scroll: stats row, filter chips and the ACTIVITY header are the FlatList's
+ * ListHeaderComponent; rows are flat with a bottom rule. `gameName` is accepted for the
+ * shared page's back-compat but no longer rendered.
  */
 import React, { useMemo, useState } from 'react';
 import { FlatList, StyleSheet } from 'react-native';
 import { Text, View } from '@/components/Themed';
+import GameStatsRow from '@/components/GameStatsRow';
 import PlayerFilterChips from '@/components/summary/PlayerFilterChips';
+import SummaryHudHeader from '@/components/summary/SummaryHudHeader';
 import Colors from '@/constants/Colors';
 import type { ActivityEntry } from '@/types/game';
+import type { GameStats } from '@/utils/gameStats';
 import {
   activityChips,
   buildActivityRows,
   type ActivityPlayerRef,
   type ActivityRow,
+  type ActivityTone,
 } from '@/utils/activityRows';
 
 export interface ActivityLogViewProps {
@@ -25,6 +28,7 @@ export interface ActivityLogViewProps {
   entries: readonly ActivityEntry[];
   players: readonly ActivityPlayerRef[];
   formatAmount: (n: number) => string;
+  stats?: GameStats;
 }
 
 interface ChipModel {
@@ -50,70 +54,84 @@ function buildChipModel(entries: readonly ActivityEntry[], players: readonly Act
 }
 
 export default function ActivityLogView({
-  gameName,
   entries,
   players,
   formatAmount,
+  stats,
 }: ActivityLogViewProps) {
-  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
 
   const chips = useMemo(() => buildChipModel(entries, players), [entries, players]);
-  const rows = useMemo(
-    () => buildActivityRows({
-      entries,
-      players,
-      selectedPlayerIds: selectedPlayerId === null ? [] : [selectedPlayerId],
-      formatAmount,
-    }),
-    [entries, players, selectedPlayerId, formatAmount],
+  // Ids no longer in the chip model (e.g. after a shared-link refresh) are dropped; none left = everyone.
+  const activeIds = useMemo(
+    () => selectedPlayerIds.filter((id) => chips.nameById.has(id)),
+    [selectedPlayerIds, chips],
   );
-
-  const selectedName = selectedPlayerId !== null ? chips.nameById.get(selectedPlayerId) ?? null : null;
-  const count = entries.length;
+  const selectedNames = useMemo(
+    () => activeIds.map((id) => chips.nameById.get(id) as string),
+    [activeIds, chips],
+  );
+  const rows = useMemo(
+    () => buildActivityRows({ entries, players, selectedPlayerIds: activeIds, formatAmount }),
+    [entries, players, activeIds, formatAmount],
+  );
 
   const header = (
     <View style={styles.header}>
-      <Text style={styles.title}>Activity</Text>
-      <Text style={styles.subline}>
-        {gameName} · {count} {count === 1 ? 'change' : 'changes'}
-      </Text>
+      {stats ? (
+        <View style={styles.statsWrap}>
+          <GameStatsRow stats={stats} formatAmount={formatAmount} />
+        </View>
+      ) : null}
+      {chips.names.length > 0 ? <SummaryHudHeader label="FILTER BY PLAYER" /> : null}
       <PlayerFilterChips
         names={chips.names}
-        selectedNames={selectedName === null ? [] : [selectedName]}
-        // Single-select for now; Task 7 rebuilds this view as multi-select. A tap
-        // that adds a second name replaces the first.
-        onChange={(names) => {
-          const last = names[names.length - 1];
-          setSelectedPlayerId(last === undefined ? null : chips.idByName.get(last) ?? null);
-        }}
+        selectedNames={selectedNames}
+        onChange={(names) =>
+          setSelectedPlayerIds(
+            names.flatMap((n) => {
+              const id = chips.idByName.get(n);
+              return id === undefined ? [] : [id];
+            }),
+          )
+        }
       />
-      {rows.length > 0 ? <View style={styles.capTop} /> : null}
+      <SummaryHudHeader label="ACTIVITY" />
     </View>
   );
 
-  const renderItem = ({ item, index }: { item: ActivityRow; index: number }) => {
-    const first = index === 0;
-    return (
-      <View style={styles.cardRow}>
-        <View style={[styles.rowInner, !first && styles.divider]}>
-          {item.type === 'day' ? (
-            <Text style={styles.dayLabel}>{item.label}</Text>
-          ) : item.type === 'full' ? (
-            <Text style={styles.fullText}>Activity log is full; later changes aren't listed</Text>
-          ) : (
-            <View style={styles.entryLine}>
-              <Text style={styles.time} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-                {item.time}
-              </Text>
-              <Text style={styles.body}>
-                {item.name !== undefined ? <Text style={styles.name}>{item.name}  </Text> : null}
-                <Text style={styles.change}>
-                  {[item.tag, item.amount, item.detail].filter((p) => p).join('  ')}
-                </Text>
-              </Text>
-            </View>
-          )}
+  const renderItem = ({ item }: { item: ActivityRow }) => {
+    if (item.type === 'day') {
+      return (
+        <View style={styles.row}>
+          <Text style={styles.dayLabel}>{item.label}</Text>
         </View>
+      );
+    }
+    if (item.type === 'full') {
+      return (
+        <View style={styles.row}>
+          <Text style={styles.fullText}>Activity log is full; later changes aren't listed</Text>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.row}>
+        <View style={styles.left}>
+          <Text style={[styles.tag, { color: toneColor[item.tone] }]} numberOfLines={1}>
+            {item.tag}
+          </Text>
+          <Text style={styles.time} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+            {item.time}
+          </Text>
+        </View>
+        <View style={styles.middle}>
+          {item.name !== undefined ? (
+            <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
+          ) : null}
+          {item.detail ? <Text style={styles.detail}>{item.detail}</Text> : null}
+        </View>
+        {item.amount !== '' ? <Text style={styles.amount}>{item.amount}</Text> : null}
       </View>
     );
   };
@@ -124,63 +142,65 @@ export default function ActivityLogView({
       keyExtractor={(row) => row.key}
       renderItem={renderItem}
       ListHeaderComponent={header}
-      ListFooterComponent={rows.length > 0 ? <View style={styles.capBottom} /> : null}
       contentContainerStyle={styles.content}
     />
   );
 }
 
-const { card, border, purp, textMuted, textPrimary, textSecondary } = Colors.dark;
+const toneColor: Record<ActivityTone, string> = {
+  buyin: Colors.dark.purp,
+  cashout: Colors.dark.statUp,
+  removed: Colors.dark.statDown,
+  status: Colors.dark.warning,
+  neutral: Colors.dark.textSecondary,
+};
+
+const { border, textMuted, textPrimary, textSecondary } = Colors.dark;
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 32 },
   header: { backgroundColor: 'transparent' },
-  title: { fontSize: 28, fontWeight: 'bold', color: purp },
-  subline: { fontSize: 14, color: textMuted, marginTop: 4, marginBottom: 16 },
-  cardRow: {
-    backgroundColor: card,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: border,
-    paddingHorizontal: 14,
-  },
-  // The rounded ends are separate caps so every entry row has identical straight side borders
-  // (per-row radii drew a stepped edge and a seam on Android).
-  capTop: {
-    height: 12,
-    backgroundColor: card,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: border,
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-  },
-  capBottom: {
-    height: 12,
-    backgroundColor: card,
+  statsWrap: { backgroundColor: 'transparent', marginBottom: 28 },
+  row: {
+    backgroundColor: 'transparent',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: border,
-    borderBottomLeftRadius: 12,
-    borderBottomRightRadius: 12,
+    borderBottomColor: border,
   },
-  rowInner: { backgroundColor: 'transparent', paddingVertical: 12 },
-  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: border },
-  entryLine: { backgroundColor: 'transparent', flexDirection: 'row', alignItems: 'flex-start' },
+  left: { width: 84, backgroundColor: 'transparent' },
+  tag: {
+    fontSize: 10,
+    fontWeight: 'bold',
+    letterSpacing: 1.5,
+    backgroundColor: 'transparent',
+  },
   time: {
-    // 8 SpaceMono-12 characters ("12:59 PM") at 0.6em = ~58pt; longer locale strings shrink to fit.
-    width: 60,
-    marginRight: 8,
+    marginTop: 3,
     fontFamily: 'SpaceMono',
     fontSize: 12,
     color: textMuted,
     backgroundColor: 'transparent',
   },
-  body: { flex: 1, backgroundColor: 'transparent' },
-  name: { fontSize: 14, fontWeight: '600', color: textPrimary, backgroundColor: 'transparent' },
-  change: { fontFamily: 'SpaceMono', fontSize: 13, color: textSecondary, backgroundColor: 'transparent' },
-  dayLabel: { fontSize: 12, fontWeight: '600', color: textMuted, backgroundColor: 'transparent' },
+  middle: { flex: 1, backgroundColor: 'transparent' },
+  name: { fontSize: 15, fontWeight: '600', color: textPrimary, backgroundColor: 'transparent' },
+  detail: { fontSize: 13, color: textSecondary, backgroundColor: 'transparent' },
+  amount: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    fontFamily: 'SpaceMono',
+    color: textPrimary,
+    backgroundColor: 'transparent',
+  },
+  dayLabel: {
+    fontSize: 11,
+    fontWeight: 'bold',
+    color: Colors.dark.purp,
+    letterSpacing: 3,
+    textTransform: 'uppercase',
+    backgroundColor: 'transparent',
+  },
   fullText: { fontSize: 13, color: textMuted, backgroundColor: 'transparent' },
 });

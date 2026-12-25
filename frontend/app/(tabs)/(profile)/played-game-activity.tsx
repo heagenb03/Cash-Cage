@@ -11,6 +11,8 @@ import PaywallModal from '@/components/PaywallModal';
 import SummaryEmptyState from '@/components/summary/SummaryEmptyState';
 import { useTrackScreen } from '@/hooks/useTrackScreen';
 import { FREE_HISTORY_LIMIT, visibleHistoryIds } from '@/utils/tierLimits';
+import { resolveTolerance } from '@/constants/Tolerances';
+import { computeGameStats } from '@/utils/gameStats';
 import type { Game } from '@/types/game';
 
 /**
@@ -60,8 +62,9 @@ export default function PlayedGameActivityScreen() {
 
 // Must not call useCurrency() in the component above: the scope only affects descendants.
 function PlayedGameActivityBody({ game }: { game: Game }) {
-  const { formatAmount } = useCurrency();
+  const { formatAmount, currency } = useCurrency();
   const players = useMemo(() => game.players.map(p => ({ id: p.id, name: p.name })), [game]);
+  const stats = computeGameStats(game, resolveTolerance(game.imbalanceTolerance, currency));
   useTrackScreen('activity_log_opened', { where: 'played' });
 
   return (
@@ -71,6 +74,7 @@ function PlayedGameActivityBody({ game }: { game: Game }) {
         entries={game.activity ?? []}
         players={players}
         formatAmount={formatAmount}
+        stats={stats}
       />
     </View>
   );
