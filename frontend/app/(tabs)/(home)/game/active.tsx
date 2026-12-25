@@ -23,7 +23,7 @@ import { getSettlements, calculateBankerSettlements } from '@/services/settlemen
 import { Player, PlayerBalance, Validation, PaymentCarrier } from '@/types/game';
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { stepBuyInTotal } from '@/utils/buyInStep';
-import { defaultGameName, isPlaceholderName } from '@/utils/gameName';
+import { defaultGameName, isDefaultDateName, isPlaceholderName } from '@/utils/gameName';
 import { SavedPlayer, savedCapFor, canAddMoreSavedPlayers, getSavedPlayersByName, getSavedPlayerById, createSavedPlayer, updateSavedPlayer, renameSavedPlayer } from '@/services/savedPlayersService';
 import { resolveRenameBinding, confirmWhenRenamed } from '@/utils/renameBinding';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -43,7 +43,9 @@ import PaymentEditorModal from '@/components/PaymentEditorModal';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { track } from '@/services/usageEvents';
-import ActivityIconButton from '@/components/activity/ActivityIconButton';
+import ActivitySettingsBar from '@/components/activity/ActivitySettingsBar';
+import GameStatsRow from '@/components/GameStatsRow';
+import { computeGameStats } from '@/utils/gameStats';
 import { hasActivity } from '@/utils/activityRows';
 import { useNetwork } from '@/contexts/NetworkContext';
 import { republishSharedGameInBackground } from '@/services/sharedGameService';
@@ -188,7 +190,7 @@ function ActiveGameScreenBody() {
   const { isOnline } = useNetwork();
   // In-game offer only (Link / Not now), so the picker sheet is never opened from here.
   const { offerAfterSave } = useLinkPastGames(user?.uid ?? null);
-  const { formatAmount, formatAmountCompactScaled, meta, currency } = useCurrency();
+  const { formatAmount, meta, currency } = useCurrency();
   const { height: windowHeight } = useWindowDimensions();
   // Caps the Add Players card in TWO discrete states.
   //
@@ -1370,33 +1372,14 @@ function ActiveGameScreenBody() {
   // Exact value — expanded settings list AND the a11y summary.
   const roundingLabel =
     resolvedCashUnit === EXACT_CASH_UNIT ? 'Exact' : formatAmount(resolvedCashUnit);
-  // Collapsed-row value only. Kept separate so the expanded list and the screen
-  // reader keep the precise amount the host picked.
-  //
-  // Unreachable today: resolvedCashUnit comes from a closed-set picker
-  // (getCashUnitOptions), whose highest preset in every currency sits below
-  // that currency's compactThreshold (e.g. USD max 50 vs. threshold 1,000;
-  // JPY max 10,000 vs. threshold 200,000) — same for toleranceRowLabel below
-  // against getToleranceOptions. So this always renders identically to
-  // roundingLabel today; only the free-form buy-in input can ever compact.
-  // Kept anyway so a future preset that grows past its threshold compacts
-  // automatically instead of silently overflowing the row.
-  const roundingRowLabel =
-    resolvedCashUnit === EXACT_CASH_UNIT
-      ? 'Exact'
-      : formatAmountCompactScaled(resolvedCashUnit);
 
   const gameDefaultBuyIn = activeGame.defaultBuyIn ?? 0;
   const defaultBuyInLabel = gameDefaultBuyIn > 0 ? formatAmount(gameDefaultBuyIn) : 'Off';
-  // Bare COMPACT amount, rendered as-is by the collapsed-row segment. null when
-  // off, so the segment is omitted entirely rather than showing a zero.
-  const buyInValueLabel =
-    gameDefaultBuyIn > 0 ? formatAmountCompactScaled(gameDefaultBuyIn) : null;
   // Collapsed-row a11y segment. Spoken as "Buy-in $1,500.00" while the row shows
   // a bare "$1.5k" beside a cash icon — a screen reader has no icon to
   // disambiguate it from the rounding value, and no way to expand the row for
   // the precise figure. Derived from formatAmount directly, NOT from
-  // buyInValueLabel, or compacting the row would silently compact this too.
+  // a compacted amount, or the spoken figure would silently be compacted too.
   const buyInSummaryLabel =
     gameDefaultBuyIn > 0 ? `Buy-in ${formatAmount(gameDefaultBuyIn)}` : undefined;
 
@@ -1415,16 +1398,6 @@ function ActiveGameScreenBody() {
   // Exact caption — a11y label only. Always emitted (like rounding), so the
   // summary stays consistent at the currency default instead of dropping it.
   const toleranceLabel = toleranceCaption(resolvedTolerance, formatAmount);
-  // Compact caption — collapsed row only. toleranceCaption already takes an
-  // injected formatter, so no change to settingsSummary.ts is needed.
-  //
-  // Unreachable today, same reason as roundingRowLabel above: every
-  // getToleranceOptions() maximum sits below this currency's compactThreshold
-  // (e.g. USD max 50 vs. 1,000; JPY max 5,000 vs. 200,000), so this always
-  // matches toleranceLabel today. Kept for the same reason — a larger preset
-  // should compact automatically, not require this to be re-added.
-  const toleranceRowLabel = toleranceCaption(resolvedTolerance, formatAmountCompactScaled);
-
   const settingsSummary = formatSettingsSummary(
     activeGame.settlementMode === 'banker',
     bankerName,
@@ -1730,7 +1703,14 @@ function ActiveGameScreenBody() {
   const listHeader = (
     <>
       {/* Game Info */}
-      <View style={styles.header}>
+      <View style={[styles.header, settingsExpanded && styles.headerFlush]}>
+        {!isDefaultDateName(activeGame.name, activeGame.date) && (
+          <Text style={styles.dateLine}>
+            {new Date(activeGame.date)
+              .toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+              .toUpperCase()}
+          </Text>
+        )}
         {isEditingTitle ? (
           <TextInput
             style={styles.gameTitleInput}
@@ -1752,35 +1732,26 @@ function ActiveGameScreenBody() {
                 <Text style={styles.editIcon}>✎</Text>
               </View>
             </TouchableOpacity>
-            {hasActivity(activeGame.activity) && (
-              <ActivityIconButton onPress={handleOpenActivityOnce} />
-            )}
           </View>
         )}
-        <Text style={styles.gameInfo}>
-          {new Date(activeGame.date).toLocaleDateString('en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric'
-          })}
-        </Text>
+        {/* Computed every render, no useMemo: players/transactions are mutated in place. */}
+        <View style={styles.statsRowSlot}>
+          <GameStatsRow stats={computeGameStats(activeGame, resolvedTolerance)} formatAmount={formatAmount} />
+        </View>
+        <View style={styles.barSlot}>
+          <ActivitySettingsBar
+            activityEnabled={hasActivity(activeGame.activity)}
+            onOpenActivity={handleOpenActivityOnce}
+            settingsExpanded={settingsExpanded}
+            onToggleSettings={toggleSettings}
+            settingsAccessibilityLabel={`Settings: ${settingsSummary}`}
+          />
+        </View>
       </View>
 
-      {/* Settlement / Settings */}
-      <View style={styles.section}>
-        <ActiveHudSectionHeader
-          label="Settings"
-          onAction={toggleSettings}
-          actionIcon={settingsExpanded ? 'chevron-up' : 'chevron-down'}
-          accessibilityLabel={settingsExpanded ? 'Collapse settings' : 'Expand settings'}
-          accessibilityHint={
-            settingsExpanded
-              ? 'Collapses the game settings section'
-              : 'Expands the game settings section'
-          }
-        />
-
-        {settingsExpanded ? (
+      {/* Settings, flat under the bar. Collapsed renders nothing. */}
+      {settingsExpanded && (
+        <View style={styles.settingsSection}>
           <View style={styles.settlementCard}>
             <SegmentedControl
               options={SETTLEMENT_MODE_OPTIONS}
@@ -1865,86 +1836,8 @@ function ActiveGameScreenBody() {
               </View>
             </TouchableOpacity>
           </View>
-        ) : (
-          <TouchableOpacity
-            onPress={toggleSettings}
-            activeOpacity={0.7}
-            style={styles.settingsSummaryRow}
-            accessibilityRole="button"
-            accessibilityLabel={`Settings: ${settingsSummary}`}
-            accessibilityHint="Expands the game settings section"
-          >
-            {/* Mode group — the only shrinking group, so a long banker name ellipsizes
-                here rather than pushing the row past its width. The "Banker · " prefix
-                is deliberately NOT rendered: the person-outline icon already carries it,
-                and dropping it frees 61pt, which is what makes all four segments fit a
-                353pt iPhone 16 row. The a11y label (formatSettingsSummary) still speaks
-                the prefix in full. */}
-            <View style={[styles.settingsSummaryGroup, styles.settingsSummaryModeGroup]}>
-              <Ionicons
-                name={activeGame.settlementMode === 'banker' ? 'person-outline' : 'swap-horizontal'}
-                size={15}
-                color="rgba(255,255,255,0.5)"
-              />
-              {activeGame.settlementMode === 'banker' ? (
-                <Text
-                  style={[
-                    // Muted label colour for the placeholder so it reads as "nothing
-                    // chosen yet" rather than as a player literally named "Set banker".
-                    bankerName ? styles.settingsSummaryValue : styles.settingsSummaryLabel,
-                    styles.settingsSummaryModeText,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {bankerName ?? 'Set banker'}
-                </Text>
-              ) : (
-                <Text
-                  style={[styles.settingsSummaryValue, styles.settingsSummaryModeText]}
-                  numberOfLines={1}
-                >
-                  Direct
-                </Text>
-              )}
-            </View>
-
-            {/* Default buy-in — omitted entirely when off (0), since that means the
-                feature is disabled rather than sitting at a default value. */}
-            {gameDefaultBuyIn > 0 && (
-              <>
-                <Text style={styles.settingsSummaryDot}>·</Text>
-                <View style={styles.settingsSummaryGroup}>
-                  <Ionicons name="cash-outline" size={15} color="rgba(255,255,255,0.5)" />
-                  <Text style={styles.settingsSummaryValue} numberOfLines={1}>
-                    {buyInValueLabel}
-                  </Text>
-                </View>
-              </>
-            )}
-
-            {/* Separator + rounding — always shown. These three used to be suppressed
-                while banker mode had no banker chosen, which was fine when that state
-                could not persist; since 2026-08-07 it can last a whole game, so hiding
-                the host's rounding and tolerance that long is worse than a longer row. */}
-            <Text style={styles.settingsSummaryDot}>·</Text>
-            <View style={styles.settingsSummaryGroup}>
-              <Ionicons name="options-outline" size={15} color="rgba(255,255,255,0.5)" />
-              <Text style={styles.settingsSummaryValue} numberOfLines={1}>
-                {roundingRowLabel}
-              </Text>
-            </View>
-
-            {/* Tolerance — always shown, like rounding. */}
-            <Text style={styles.settingsSummaryDot}>·</Text>
-            <View style={styles.settingsSummaryGroup}>
-              <Ionicons name="git-compare-outline" size={15} color="rgba(255,255,255,0.5)" />
-              <Text style={styles.settingsSummaryValue} numberOfLines={1}>
-                {toleranceRowLabel}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        )}
-      </View>
+        </View>
+      )}
     </>
   );
 
@@ -2576,6 +2469,7 @@ const styles = StyleSheet.create({
   header: {
     marginBottom: 24,
   },
+  headerFlush: { marginBottom: 0 },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -2619,11 +2513,15 @@ const styles = StyleSheet.create({
     opacity: 0.5,
     marginBottom: 4,
   },
-  gameInfo: {
-    fontSize: 14,
-    opacity: 0.5,
-    color: Colors.dark.textPrimary,
+  dateLine: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: Colors.dark.textMuted,
+    letterSpacing: 2,
+    marginBottom: 4,
   },
+  statsRowSlot: { marginTop: 22, backgroundColor: 'transparent' },
+  barSlot: { marginTop: 22, backgroundColor: 'transparent' },
   section: {
     marginBottom: 28,
     backgroundColor: 'transparent',
@@ -3082,43 +2980,21 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 10,
   },
+  settingsSection: { marginBottom: 28, backgroundColor: 'transparent' },
   settlementCard: {
-    backgroundColor: '#1A1A1A',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(176,114,187,0.2)',
+    backgroundColor: 'transparent',
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.dark.border,
     overflow: 'hidden',
   },
-  segment: { marginHorizontal: 20, marginTop: 16, marginBottom: 16 },
-  menuDivider: { height: 1, backgroundColor: 'rgba(176,114,187,0.1)', marginHorizontal: 20 },
+  segment: { marginHorizontal: 4, marginTop: 16, marginBottom: 16 },
+  menuDivider: { height: 1, backgroundColor: Colors.dark.border },
   menuItem: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    paddingVertical: 16, paddingHorizontal: 20, backgroundColor: 'transparent',
+    paddingVertical: 16, paddingHorizontal: 4, backgroundColor: 'transparent',
   },
   menuItemLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'transparent' },
   menuItemRight: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'transparent' },
   menuItemLabel: { fontSize: 16, color: Colors.dark.textPrimary, fontWeight: '500' },
   menuItemValue: { fontSize: 14, color: Colors.dark.textMuted },
-  settingsSummaryRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
-  },
-  settingsSummaryGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'transparent',
-  },
-  settingsSummaryModeGroup: { flexShrink: 1, minWidth: 0 },
-  // The mode group above shrinks, but its Text did not: Yoga defaults flexShrink to
-  // 0 (unlike CSS), so the text kept full measured width and spilled past the group
-  // edge onto the separator dot instead of ellipsizing. Applied ONLY to the mode
-  // text — the trailing value segments must stay unshrinkable so they take natural
-  // width and the name absorbs exactly the remainder. No maxWidth (it would truncate
-  // when there is room) and no overflow:'hidden' (it would hide the evidence).
-  settingsSummaryModeText: { flexShrink: 1, minWidth: 0 },
-  settingsSummaryLabel: { fontSize: 15, color: 'rgba(255,255,255,0.5)' },
-  settingsSummaryValue: { fontSize: 15, color: 'rgba(255,255,255,0.75)' },
-  settingsSummaryDot: { fontSize: 15, color: 'rgba(255,255,255,0.3)', marginHorizontal: 8 },
 });
