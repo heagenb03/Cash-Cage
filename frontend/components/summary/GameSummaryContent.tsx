@@ -623,6 +623,8 @@ function GameSummaryContentBody({ game, allowReopen, onOpenActivity }: GameSumma
 
   // An ELEMENT, not an inline arrow component — `ListHeaderComponent={() => …}` is a new
   // component type every render and remounts the whole header.
+  // '' for an invalid date: the line is then left out rather than rendered empty.
+  const dateLine = formatShortDate(new Date(game.date));
   const listHeader = (
     <>
       {/* Game Header */}
@@ -630,10 +632,8 @@ function GameSummaryContentBody({ game, allowReopen, onOpenActivity }: GameSumma
         <View style={styles.headerTitleRow}>
           <View style={styles.titleColumn}>
             <Text style={styles.gameTitle}>{game.name}</Text>
-            {!shouldHideRepeatedDate(game.name, game.date) && (
-              <Text style={styles.gameDate}>
-                {formatShortDate(new Date(game.date))}
-              </Text>
+            {dateLine !== '' && !shouldHideRepeatedDate(game.name, game.date) && (
+              <Text style={styles.gameDate}>{dateLine}</Text>
             )}
           </View>
           <View style={styles.headerIcons}>
