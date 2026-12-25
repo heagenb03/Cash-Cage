@@ -865,12 +865,43 @@ describe('GameService activity log', () => {
     expect(before).toHaveLength(1);
   });
 
-  it('markPlayerAsCompleted, markPlayerAsActive and setSettlementMode record nothing', () => {
+  it('setSettlementMode records nothing (done / back in are logged, see below)', () => {
     const game = createTestGame();
     const p = GameService.addPlayer(game, 'Ann');
-    GameService.markPlayerAsCompleted(game, p.id);
-    GameService.markPlayerAsActive(game, p.id);
     GameService.setSettlementMode(game, 'banker', p.id);
     expect(game.activity).toHaveLength(1);
+  });
+});
+
+describe('GameService player done / back in activity', () => {
+  const kinds = (g: Game) => (g.activity ?? []).map(e => e.kind);
+
+  it('marking an active player completed logs one player_done', () => {
+    const game = createTestGame();
+    const player = GameService.addPlayer(game, 'Ann');
+    GameService.markPlayerAsCompleted(game, player.id);
+    const done = (game.activity ?? []).filter(e => e.kind === 'player_done');
+    expect(done).toHaveLength(1);
+    expect(done[0]).toMatchObject({ playerId: player.id, playerName: 'Ann' });
+  });
+
+  it('marking an already-completed player completed logs nothing', () => {
+    const game = createTestGame();
+    const player = GameService.addPlayer(game, 'Ann');
+    GameService.markPlayerAsCompleted(game, player.id);
+    GameService.markPlayerAsCompleted(game, player.id);
+    expect(kinds(game).filter(k => k === 'player_done')).toHaveLength(1);
+  });
+
+  it('markPlayerAsActive logs player_back_in only for a completed player', () => {
+    const game = createTestGame();
+    const player = GameService.addPlayer(game, 'Ann');
+    GameService.markPlayerAsActive(game, player.id);
+    expect(kinds(game)).not.toContain('player_back_in');
+    GameService.markPlayerAsCompleted(game, player.id);
+    GameService.markPlayerAsActive(game, player.id);
+    const back = (game.activity ?? []).filter(e => e.kind === 'player_back_in');
+    expect(back).toHaveLength(1);
+    expect(back[0]).toMatchObject({ playerId: player.id, playerName: 'Ann' });
   });
 });

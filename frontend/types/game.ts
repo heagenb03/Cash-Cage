@@ -41,7 +41,8 @@ export interface Transaction {
 /** The one list of activity kinds; the shared-snapshot parser validates against it. */
 export const ACTIVITY_KINDS = [
   'player_added', 'player_removed', 'player_renamed',
-  'buyin_set', 'cashout_set', 'game_completed', 'game_reopened',
+  'buyin_set', 'cashout_set', 'player_done', 'player_back_in',
+  'game_completed', 'game_reopened',
 ] as const;
 
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];

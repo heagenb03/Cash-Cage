@@ -12,7 +12,16 @@ export interface ActivityChip {
 }
 
 export type ActivityRow =
-  | { type: 'entry'; key: string; time: string; name?: string; text: string }
+  | {
+      type: 'entry';
+      key: string;
+      time: string;
+      name?: string;
+      tag: string;
+      tone: ActivityTone;
+      amount: string;
+      detail?: string;
+    }
   | { type: 'day'; key: string; label: string }
   | { type: 'full'; key: 'full' };
 
@@ -22,28 +31,50 @@ export function hasActivity(activity: readonly ActivityEntry[] | undefined): boo
   return (activity?.length ?? 0) > 0;
 }
 
-export function describeActivityEntry(e: ActivityEntry, formatAmount: AmountFormatter): string {
+export type ActivityTone = 'buyin' | 'cashout' | 'removed' | 'status' | 'neutral';
+
+export interface ActivityRowParts {
+  tag: string;
+  tone: ActivityTone;
+  amount: string;
+  detail?: string;
+}
+
+export function activityRowParts(e: ActivityEntry, formatAmount: AmountFormatter): ActivityRowParts {
+  const change = (): string =>
+    e.from !== undefined
+      ? `${formatAmount(e.from)} \u2192 ${formatAmount(e.to ?? 0)}`
+      : formatAmount(e.to ?? 0);
   switch (e.kind) {
-    case 'player_added':
-      return e.to !== undefined && e.to > 0 ? `added · buy-in ${formatAmount(e.to)}` : 'added';
     case 'buyin_set':
-      return e.from !== undefined
-        ? `buy-in ${formatAmount(e.from)} → ${formatAmount(e.to ?? 0)}`
-        : `buy-in ${formatAmount(e.to ?? 0)}`;
+      return { tag: 'BUY-IN', tone: 'buyin', amount: change() };
     case 'cashout_set':
-      return e.from !== undefined
-        ? `cash-out ${formatAmount(e.from)} → ${formatAmount(e.to ?? 0)}`
-        : `cashed out ${formatAmount(e.to ?? 0)}`;
-    case 'player_removed': {
-      const had = `removed · had ${formatAmount(e.to ?? 0)} in`;
-      return e.cashOut !== undefined ? `${had}, ${formatAmount(e.cashOut)} out` : had;
-    }
+      return { tag: 'CASH-OUT', tone: 'cashout', amount: change() };
+    case 'player_added':
+      return {
+        tag: 'ADDED',
+        tone: 'neutral',
+        amount: e.to !== undefined && e.to > 0 ? formatAmount(e.to) : '',
+      };
+    case 'player_removed':
+      return {
+        tag: 'REMOVED',
+        tone: 'removed',
+        amount: formatAmount(e.to ?? 0),
+        ...(e.cashOut !== undefined ? { detail: `${formatAmount(e.cashOut)} out` } : {}),
+      };
     case 'player_renamed':
-      return `renamed from ${e.previousName ?? ''}`;
+      return { tag: 'RENAMED', tone: 'neutral', amount: '', detail: `from ${e.previousName ?? ''}` };
+    case 'player_done':
+      return { tag: 'DONE', tone: 'status', amount: '' };
+    case 'player_back_in':
+      return { tag: 'BACK IN', tone: 'status', amount: '' };
     case 'game_completed':
-      return 'Game completed';
+      return { tag: 'COMPLETED', tone: 'status', amount: '' };
     case 'game_reopened':
-      return 'Game reopened';
+      return { tag: 'REOPENED', tone: 'status', amount: '' };
+    default:
+      return { tag: 'CHANGE', tone: 'neutral', amount: '' };
   }
 }
 
@@ -91,19 +122,23 @@ const dayKey = (d: Date): string => `${d.getFullYear()}-${d.getMonth()}-${d.getD
 export function buildActivityRows(params: {
   entries: readonly ActivityEntry[];
   players: readonly ActivityPlayerRef[];
-  selectedPlayerId: string | null;
+  selectedPlayerIds: readonly string[]; // empty = everyone
   formatAmount: AmountFormatter;
   formatTime?: (d: Date) => string;
   formatDay?: (d: Date) => string;
 }): ActivityRow[] {
-  const { entries, players, selectedPlayerId, formatAmount } = params;
+  const { entries, players, selectedPlayerIds, formatAmount } = params;
   const formatTime = params.formatTime ?? defaultTime;
   const formatDay = params.formatDay ?? defaultDay;
 
   // Newest first = reverse list order; the original index keeps keys unique.
   const shown = entries
     .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => selectedPlayerId === null || entry.playerId === selectedPlayerId)
+    .filter(
+      ({ entry }) =>
+        selectedPlayerIds.length === 0 ||
+        (entry.playerId !== undefined && selectedPlayerIds.includes(entry.playerId)),
+    )
     .reverse();
 
   const spansDays = new Set(shown.map(({ entry }) => dayKey(entry.at))).size > 1;
@@ -122,11 +157,13 @@ export function buildActivityRows(params: {
       type: 'entry',
       key: `${index}-${entry.id}`,
       time: formatTime(entry.at),
-      text: describeActivityEntry(entry, formatAmount),
+      ...activityRowParts(entry, formatAmount),
     };
-    if (selectedPlayerId === null && entry.playerId !== undefined) {
+    if (entry.playerId !== undefined) {
       const name = resolveName(entry, players);
       if (name !== undefined) row.name = name;
+    } else {
+      row.name = 'Game';
     }
     rows.push(row);
   }

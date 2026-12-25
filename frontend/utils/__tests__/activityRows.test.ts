@@ -2,7 +2,7 @@ import type { ActivityEntry } from '../../types/game';
 import {
   activityChips,
   buildActivityRows,
-  describeActivityEntry,
+  activityRowParts,
   hasActivity,
 } from '../activityRows';
 
@@ -16,46 +16,39 @@ function entry(partial: Partial<ActivityEntry> & Pick<ActivityEntry, 'kind'>): A
   return { id: `e_${Math.random()}`, at: T, ...partial };
 }
 
-describe('describeActivityEntry', () => {
-  it('player_added without buy-in', () => {
-    expect(describeActivityEntry(entry({ kind: 'player_added' }), F)).toBe('added');
-    expect(describeActivityEntry(entry({ kind: 'player_added', to: 0 }), F)).toBe('added');
+describe('activityRowParts', () => {
+  const T0 = { amount: '' };
+  it.each([
+    [{ kind: 'buyin_set', from: 20, to: 50 }, { tag: 'BUY-IN', tone: 'buyin', amount: '$20 → $50' }],
+    [{ kind: 'buyin_set', to: 50 }, { tag: 'BUY-IN', tone: 'buyin', amount: '$50' }],
+    [{ kind: 'cashout_set', from: 0, to: 80 }, { tag: 'CASH-OUT', tone: 'cashout', amount: '$0 → $80' }],
+    [{ kind: 'cashout_set', to: 80 }, { tag: 'CASH-OUT', tone: 'cashout', amount: '$80' }],
+    [{ kind: 'player_added', to: 50 }, { tag: 'ADDED', tone: 'neutral', amount: '$50' }],
+    [{ kind: 'player_added' }, { tag: 'ADDED', tone: 'neutral', ...T0 }],
+    [{ kind: 'player_added', to: 0 }, { tag: 'ADDED', tone: 'neutral', ...T0 }],
+    [{ kind: 'player_removed', to: 40 }, { tag: 'REMOVED', tone: 'removed', amount: '$40' }],
+    [
+      { kind: 'player_removed', to: 40, cashOut: 25 },
+      { tag: 'REMOVED', tone: 'removed', amount: '$40', detail: '$25 out' },
+    ],
+    [
+      { kind: 'player_renamed', previousName: 'Bob' },
+      { tag: 'RENAMED', tone: 'neutral', ...T0, detail: 'from Bob' },
+    ],
+    [{ kind: 'player_done' }, { tag: 'DONE', tone: 'status', ...T0 }],
+    [{ kind: 'player_back_in' }, { tag: 'BACK IN', tone: 'status', ...T0 }],
+    [{ kind: 'game_completed' }, { tag: 'COMPLETED', tone: 'status', ...T0 }],
+    [{ kind: 'game_reopened' }, { tag: 'REOPENED', tone: 'status', ...T0 }],
+  ] as const)('%j', (input, expected) => {
+    expect(activityRowParts(entry(input as never), F)).toEqual(expected);
   });
-  it('player_added with buy-in', () => {
-    expect(describeActivityEntry(entry({ kind: 'player_added', to: 50 }), F)).toBe(
-      'added · buy-in $50',
-    );
-  });
-  it('buyin_set with and without from', () => {
-    expect(describeActivityEntry(entry({ kind: 'buyin_set', from: 20, to: 50 }), F)).toBe(
-      'buy-in $20 → $50',
-    );
-    expect(describeActivityEntry(entry({ kind: 'buyin_set', to: 50 }), F)).toBe('buy-in $50');
-  });
-  it('cashout_set with and without from', () => {
-    expect(describeActivityEntry(entry({ kind: 'cashout_set', from: 0, to: 80 }), F)).toBe(
-      'cash-out $0 → $80',
-    );
-    expect(describeActivityEntry(entry({ kind: 'cashout_set', to: 80 }), F)).toBe(
-      'cashed out $80',
-    );
-  });
-  it('player_removed with and without cash-out', () => {
-    expect(describeActivityEntry(entry({ kind: 'player_removed', to: 40 }), F)).toBe(
-      'removed · had $40 in',
-    );
-    expect(
-      describeActivityEntry(entry({ kind: 'player_removed', to: 40, cashOut: 25 }), F),
-    ).toBe('removed · had $40 in, $25 out');
-  });
-  it('player_renamed', () => {
-    expect(
-      describeActivityEntry(entry({ kind: 'player_renamed', previousName: 'Bob' }), F),
-    ).toBe('renamed from Bob');
-  });
-  it('game rows', () => {
-    expect(describeActivityEntry(entry({ kind: 'game_completed' }), F)).toBe('Game completed');
-    expect(describeActivityEntry(entry({ kind: 'game_reopened' }), F)).toBe('Game reopened');
+
+  it('an unknown kind falls back to CHANGE', () => {
+    expect(activityRowParts({ kind: 'mystery' } as unknown as ActivityEntry, F)).toEqual({
+      tag: 'CHANGE',
+      tone: 'neutral',
+      amount: '',
+    });
   });
 });
 
@@ -76,11 +69,8 @@ describe('buildActivityRows', () => {
       entry({ kind: 'player_added', playerId: 'a', playerName: 'Ann' }),
       entry({ kind: 'player_removed', playerId: 'a', playerName: 'Ann', to: 0 }),
     ];
-    const rows = buildActivityRows({ ...base, entries, players: [ann], selectedPlayerId: null });
-    expect(rows.map((r) => (r.type === 'entry' ? r.text : r.type))).toEqual([
-      'removed · had $0 in',
-      'added',
-    ]);
+    const rows = buildActivityRows({ ...base, entries, players: [ann], selectedPlayerIds: [] });
+    expect(rows.map((r) => (r.type === 'entry' ? r.tag : r.type))).toEqual(['REMOVED', 'ADDED']);
   });
 
   it('rows show the current name after a rename', () => {
@@ -92,19 +82,18 @@ describe('buildActivityRows', () => {
       ...base,
       entries,
       players: [{ id: 'a', name: 'Anne' }],
-      selectedPlayerId: null,
+      selectedPlayerIds: [],
     });
     expect(rows.map((r) => r.type === 'entry' && r.name)).toEqual(['Anne', 'Anne']);
   });
 
-  it("a removed player's rows use the stored name; game rows have no name", () => {
+  it("a removed player's rows use the stored name; game rows are named Game", () => {
     const entries = [
       entry({ kind: 'player_added', playerId: 'z', playerName: 'Zed' }),
       entry({ kind: 'game_completed' }),
     ];
-    const rows = buildActivityRows({ ...base, entries, players: [ann], selectedPlayerId: null });
-    expect(rows[0]).toMatchObject({ type: 'entry', text: 'Game completed' });
-    expect((rows[0] as { name?: string }).name).toBeUndefined();
+    const rows = buildActivityRows({ ...base, entries, players: [ann], selectedPlayerIds: [] });
+    expect(rows[0]).toMatchObject({ type: 'entry', tag: 'COMPLETED', name: 'Game' });
     expect(rows[1]).toMatchObject({ type: 'entry', name: 'Zed' });
   });
 
@@ -113,26 +102,25 @@ describe('buildActivityRows', () => {
       entry({ id: 'activity-0', kind: 'game_completed', at: new Date(2026, 11, 23, 9, 5) }),
       entry({ id: 'activity-0', kind: 'game_reopened' }),
     ];
-    const rows = buildActivityRows({ ...base, entries, players: [], selectedPlayerId: null });
+    const rows = buildActivityRows({ ...base, entries, players: [], selectedPlayerIds: [] });
     expect(rows[1]).toMatchObject({ time: '9:05' });
     expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
   });
 
-  it('selected player filters and omits names', () => {
+  it('selected players filter, and filtered rows still carry names', () => {
     const entries = [
       entry({ kind: 'player_added', playerId: 'a', playerName: 'Ann' }),
       entry({ kind: 'player_added', playerId: 'b', playerName: 'Bob' }),
+      entry({ kind: 'player_added', playerId: 'c', playerName: 'Cy' }),
       entry({ kind: 'game_completed' }),
     ];
-    const rows = buildActivityRows({
-      ...base,
-      entries,
-      players: [ann, { id: 'b', name: 'Bob' }],
-      selectedPlayerId: 'a',
-    });
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ type: 'entry', text: 'added' });
-    expect((rows[0] as { name?: string }).name).toBeUndefined();
+    const players = [ann, { id: 'b', name: 'Bob' }, { id: 'c', name: 'Cy' }];
+    const one = buildActivityRows({ ...base, entries, players, selectedPlayerIds: ['a'] });
+    expect(one).toHaveLength(1);
+    expect(one[0]).toMatchObject({ type: 'entry', tag: 'ADDED', name: 'Ann' });
+    const two = buildActivityRows({ ...base, entries, players, selectedPlayerIds: ['a', 'b'] });
+    expect(two.map((r) => r.type === 'entry' && r.name)).toEqual(['Bob', 'Ann']);
+    expect(buildActivityRows({ ...base, entries, players, selectedPlayerIds: [] })).toHaveLength(4);
   });
 
   it('day rows appear only when entries span two days', () => {
@@ -142,7 +130,7 @@ describe('buildActivityRows', () => {
       ...base,
       entries: [late, early],
       players: [],
-      selectedPlayerId: null,
+      selectedPlayerIds: [],
     });
     expect(two.map((r) => r.type)).toEqual(['day', 'entry', 'day', 'entry']);
     expect(two[0]).toMatchObject({ label: '12/24' });
@@ -152,7 +140,7 @@ describe('buildActivityRows', () => {
       ...base,
       entries: [late, entry({ kind: 'game_reopened', at: new Date(2026, 11, 23, 23, 55) })],
       players: [],
-      selectedPlayerId: null,
+      selectedPlayerIds: [],
     });
     expect(same.every((r) => r.type === 'entry')).toBe(true);
   });
@@ -160,15 +148,15 @@ describe('buildActivityRows', () => {
   it('full row at exactly 1000 entries, not at 999', () => {
     const make = (n: number) =>
       Array.from({ length: n }, () => entry({ kind: 'game_completed' }));
-    const at999 = buildActivityRows({ ...base, entries: make(999), players: [], selectedPlayerId: null });
+    const at999 = buildActivityRows({ ...base, entries: make(999), players: [], selectedPlayerIds: [] });
     expect(at999.some((r) => r.type === 'full')).toBe(false);
-    const at1000 = buildActivityRows({ ...base, entries: make(1000), players: [], selectedPlayerId: null });
+    const at1000 = buildActivityRows({ ...base, entries: make(1000), players: [], selectedPlayerIds: [] });
     expect(at1000[at1000.length - 1]).toEqual({ type: 'full', key: 'full' });
   });
 
   it('full row stays when a filter hides most entries', () => {
     const entries = Array.from({ length: 1000 }, () => entry({ kind: 'game_completed' }));
-    const rows = buildActivityRows({ ...base, entries, players: [ann], selectedPlayerId: 'a' });
+    const rows = buildActivityRows({ ...base, entries, players: [ann], selectedPlayerIds: ['a'] });
     expect(rows).toEqual([{ type: 'full', key: 'full' }]);
   });
 });
@@ -205,8 +193,8 @@ describe('activityChips', () => {
       { playerId: 'new', label: 'Ann' },
     ]);
     const base = { formatAmount: F, formatTime, formatDay, entries, players };
-    const oldRows = buildActivityRows({ ...base, selectedPlayerId: 'old' });
-    const newRows = buildActivityRows({ ...base, selectedPlayerId: 'new' });
+    const oldRows = buildActivityRows({ ...base, selectedPlayerIds: ['old'] });
+    const newRows = buildActivityRows({ ...base, selectedPlayerIds: ['new'] });
     expect(oldRows).toHaveLength(2);
     expect(newRows).toHaveLength(1);
   });

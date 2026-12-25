@@ -59,7 +59,12 @@ export default function ActivityLogView({
 
   const chips = useMemo(() => buildChipModel(entries, players), [entries, players]);
   const rows = useMemo(
-    () => buildActivityRows({ entries, players, selectedPlayerId, formatAmount }),
+    () => buildActivityRows({
+      entries,
+      players,
+      selectedPlayerIds: selectedPlayerId === null ? [] : [selectedPlayerId],
+      formatAmount,
+    }),
     [entries, players, selectedPlayerId, formatAmount],
   );
 
@@ -97,7 +102,9 @@ export default function ActivityLogView({
               </Text>
               <Text style={styles.body}>
                 {item.name !== undefined ? <Text style={styles.name}>{item.name}  </Text> : null}
-                <Text style={styles.change}>{item.text}</Text>
+                <Text style={styles.change}>
+                  {[item.tag, item.amount, item.detail].filter((p) => p).join('  ')}
+                </Text>
               </Text>
             </View>
           )}
