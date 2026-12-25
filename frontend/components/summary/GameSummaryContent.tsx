@@ -37,7 +37,7 @@ import { buildShareUrl } from '@/utils/shareLink';
 import { shouldSendLink, shouldRepublishOnSettle, settlementsDiffer } from '@/utils/sharePublishGate';
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import ModalButton from '@/components/ModalButton';
-import { fallbackBannerCopy } from '@/utils/fallbackBannerCopy';
+import { fallbackBannerCopy, isRetryableFallback, netDifferenceOf } from '@/utils/fallbackBannerCopy';
 import { buildSummaryListData } from '@/utils/summaryListData';
 import SummaryEmptyState from '@/components/summary/SummaryEmptyState';
 import SummaryHudHeader from '@/components/summary/SummaryHudHeader';
@@ -55,26 +55,6 @@ import { shouldHideRepeatedDate } from '@/utils/gameName';
  */
 const PUBLISH_TIMEOUT_MS = 3000;
 
-// Fallback Banner Component
-function isRetryableFallback(error?: string, balances?: PlayerBalance[], tolerance: number = 2.50): boolean {
-  // 4xx = backend rejected (e.g. imbalance too large) — retry won't help
-  if (error && /Server responded with status 4\d{2}/.test(error)) {
-    return false;
-  }
-
-  // Detect imbalance locally — even if the server was unreachable,
-  // retrying won't help when the data itself is the problem
-  if (balances && balances.length > 0) {
-    const totalBuyins = balances.reduce((sum, b) => sum + b.totalBuyins, 0);
-    const totalCashouts = balances.reduce((sum, b) => sum + b.totalCashouts, 0);
-    if (Math.abs(totalBuyins - totalCashouts) > tolerance) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
 interface FallbackBannerProps {
   onDismiss: () => void;
   onRetry: () => void;
@@ -89,9 +69,7 @@ function FallbackBanner({ onDismiss, onRetry, isRetrying, errorMessage, balances
   const retryable = isRetryableFallback(errorMessage, balances, tolerance);
   const timedOut = errorMessage === SOLVER_TIMEOUT_SENTINEL;
 
-  const totalBuyins = (balances ?? []).reduce((sum, b) => sum + b.totalBuyins, 0);
-  const totalCashouts = (balances ?? []).reduce((sum, b) => sum + b.totalCashouts, 0);
-  const netDifference = Math.abs(totalBuyins - totalCashouts);
+  const netDifference = netDifferenceOf(balances);
 
   // A timeout is not a connectivity problem, so it must not wear the signal icon.
   const icon = timedOut

@@ -1,3 +1,30 @@
+import type { PlayerBalance } from '@/types/game';
+import { roundCents } from '@/utils/roundCents';
+
+/** |Σ totalBuyins − Σ totalCashouts|, rounded to cents so float noise can't flip the tolerance test. */
+export function netDifferenceOf(balances: PlayerBalance[] | undefined): number {
+  const list = balances ?? [];
+  const buyins = list.reduce((sum, b) => sum + b.totalBuyins, 0);
+  const cashouts = list.reduce((sum, b) => sum + b.totalCashouts, 0);
+  return roundCents(Math.abs(buyins - cashouts));
+}
+
+/**
+ * Whether the fallback banner offers Retry. A 4xx means the backend rejected the
+ * request (e.g. imbalance too large), so a retry won't help. An imbalance beyond
+ * tolerance is detected locally too: even if the server was unreachable, retrying
+ * won't help when the data itself is the problem.
+ */
+export function isRetryableFallback(
+  error: string | undefined,
+  balances: PlayerBalance[] | undefined,
+  tolerance: number,
+): boolean {
+  if (error && /Server responded with status 4\d{2}/.test(error)) return false;
+  if (balances && balances.length > 0 && netDifferenceOf(balances) > tolerance) return false;
+  return true;
+}
+
 /**
  * Copy for the summary fallback banner. Extracted as a pure function so the
  * message logic is unit-testable without rendering the component.

@@ -1,4 +1,5 @@
-import { fallbackBannerCopy } from '../fallbackBannerCopy';
+import { fallbackBannerCopy, isRetryableFallback, netDifferenceOf } from '../fallbackBannerCopy';
+import type { PlayerBalance } from '@/types/game';
 
 const fmt = (n: number) => `$${n.toFixed(2)}`;
 
@@ -50,5 +51,38 @@ describe('fallbackBannerCopy', () => {
 
   it('keeps the retry message while a retry is in flight even on a timeout', () => {
     expect(fallbackBannerCopy(true, true, 0, 2.5, fmt, true)).toBe('Optimizing settlements...');
+  });
+});
+
+const bal = (totalBuyins: number, totalCashouts: number): PlayerBalance => ({
+  playerId: 'p',
+  playerName: 'p',
+  totalBuyins,
+  totalCashouts,
+  netBalance: totalCashouts - totalBuyins,
+});
+
+describe('isRetryableFallback', () => {
+  it('noisy totals whose true difference equals the tolerance stay retryable', () => {
+    // buy-ins 0.1 + 2.7, cash-outs 0.3 → 2.5000000000000004 unrounded
+    expect(isRetryableFallback(undefined, [bal(0.1, 0), bal(2.7, 0.3)], 2.5)).toBe(true);
+  });
+  it('difference beyond tolerance is not retryable', () => {
+    expect(isRetryableFallback(undefined, [bal(100, 92)], 2.5)).toBe(false);
+  });
+  it('4xx error is not retryable', () => {
+    expect(isRetryableFallback('Server responded with status 400', [bal(10, 10)], 2.5)).toBe(false);
+  });
+  it('no balances → retryable', () => {
+    expect(isRetryableFallback(undefined, undefined, 2.5)).toBe(true);
+  });
+});
+
+describe('netDifferenceOf', () => {
+  it('rounds to cents', () => {
+    expect(netDifferenceOf([bal(0.1, 0), bal(2.7, 0.3)])).toBe(2.5);
+  });
+  it('no balances → 0', () => {
+    expect(netDifferenceOf(undefined)).toBe(0);
   });
 });
