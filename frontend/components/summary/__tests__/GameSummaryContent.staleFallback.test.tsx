@@ -215,3 +215,13 @@ describe('GameSummaryContent server re-solve on open republishes a shared link (
     expect(mockRepublish).not.toHaveBeenCalled();
   });
 });
+
+describe('GameSummaryContent header date (4B)', () => {
+  it('shows the date as "Dec 24, 2026", like the rest of the app', async () => {
+    const game = { ...makeGame([30, 10]), date: new Date(2026, 11, 24, 12).toISOString() } as unknown as Game;
+    const r = await render(game);
+    const texts = r.root.findAll((n: any) => typeof n.props.children === 'string').map((n: any) => n.props.children);
+    expect(texts).toContain('Dec 24, 2026');
+    expect(texts).not.toContain('12/24/2026');
+  });
+});

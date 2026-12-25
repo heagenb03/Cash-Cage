@@ -38,6 +38,7 @@ import { shouldSendLink, shouldRepublishOnSettle, settlementsDiffer } from '@/ut
 import AppModal, { appModalStyles } from '@/components/AppModal';
 import ModalButton from '@/components/ModalButton';
 import { fallbackBannerCopy, isRetryableFallback, netDifferenceOf } from '@/utils/fallbackBannerCopy';
+import { formatShortDate } from '@/utils/formatUtils';
 import { buildSummaryListData } from '@/utils/summaryListData';
 import SummaryEmptyState from '@/components/summary/SummaryEmptyState';
 import SummaryHudHeader from '@/components/summary/SummaryHudHeader';
@@ -627,7 +628,7 @@ function GameSummaryContentBody({ game, allowReopen, onOpenActivity }: GameSumma
             <Text style={styles.gameTitle}>{game.name}</Text>
             {!shouldHideRepeatedDate(game.name, game.date) && (
               <Text style={styles.gameDate}>
-                {new Date(game.date).toLocaleDateString('en-US')}
+                {formatShortDate(new Date(game.date))}
               </Text>
             )}
           </View>

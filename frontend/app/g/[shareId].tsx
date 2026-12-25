@@ -37,6 +37,7 @@ import { parseShareId } from '@/utils/shareLink';
 import { chipNamesFromBalances, filterSummaryInputs, resolveSelectedChips } from '@/utils/shareFilter';
 import { paymentMapFromSnapshot } from '@/utils/sharedGameSnapshot';
 import { formatSharedAgo } from '@/utils/sharedAgo';
+import { formatShortDate } from '@/utils/formatUtils';
 import { clearPendingShare, setPendingShare } from '@/services/pendingShare';
 import { track } from '@/services/usageEvents';
 import { DEFAULT_CURRENCY } from '@/constants/Currencies';
@@ -262,7 +263,7 @@ export default function SharedGameScreen() {
           {[
             shouldHideRepeatedDate(snapshot.gameName, snapshot.date)
               ? null
-              : new Date(snapshot.date).toLocaleDateString('en-US'),
+              : formatShortDate(new Date(snapshot.date)),
             sharedAt && sharedAt.getTime() > 0 ? formatSharedAgo(sharedAt, new Date()) : null,
           ]
             .filter(Boolean)
