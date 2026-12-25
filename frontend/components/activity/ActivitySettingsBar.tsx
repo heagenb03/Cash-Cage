@@ -62,7 +62,7 @@ const styles = StyleSheet.create({
     alignItems: 'stretch',
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: '#2A2A2A',
+    borderColor: Colors.dark.border,
     backgroundColor: 'transparent',
   },
   half: {
@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
   },
   divider: {
     width: 1,
-    backgroundColor: '#2A2A2A',
+    backgroundColor: Colors.dark.border,
   },
   label: {
     fontSize: 11,

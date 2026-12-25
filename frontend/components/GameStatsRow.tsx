@@ -60,7 +60,7 @@ export default function GameStatsRow({ stats, formatAmount }: Props) {
         accessible
         accessibilityLabel={`Pot, ${pot}`}
       >
-        <Text style={styles.label}>POT</Text>
+        <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>POT</Text>
         <Text style={[styles.value, { color: toneColor.normal }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
           {pot}
         </Text>
@@ -75,7 +75,7 @@ export default function GameStatsRow({ stats, formatAmount }: Props) {
             : `Still in, ${stats.stillIn} of ${stats.playerCount}`
         }
       >
-        <Text style={styles.label}>{stats.isCompleted ? 'PLAYERS' : 'STILL IN'}</Text>
+        <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{stats.isCompleted ? 'PLAYERS' : 'STILL IN'}</Text>
         <Text style={[styles.value, { color: toneColor.normal }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
           {stats.isCompleted ? (
             stats.playerCount
@@ -94,7 +94,7 @@ export default function GameStatsRow({ stats, formatAmount }: Props) {
         accessible
         accessibilityLabel={moneyAccessibilityLabel(stats.money, formatAmount)}
       >
-        <Text style={styles.label}>{cell.label}</Text>
+        <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{cell.label}</Text>
         <Text style={[styles.value, { color: toneColor[cell.tone] }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6}>
           {cell.value}
         </Text>
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   divider: {
     width: 1,
     alignSelf: 'stretch',
-    backgroundColor: '#2A2A2A',
+    backgroundColor: Colors.dark.border,
   },
   label: {
     fontSize: 11,
