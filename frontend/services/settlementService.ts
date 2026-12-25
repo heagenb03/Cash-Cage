@@ -309,8 +309,15 @@ export async function getSettlements(
     // (e.g. imbalance over tolerance), not a malformed payload — fall back to
     // the local solver but keep the server's explanation.
     // bug-811: the server says the table had nothing left to pay (e.g. the imbalance
-    // adjustment or cash rounding zeroed every balance). That is an answer, not a failure.
+    // adjustment or cash rounding zeroed every balance). That is an answer, not a failure,
+    // but only when the same pre-solve on the device agrees: a solver that found no solution
+    // (or could not start) also answers empty with rejected: false, and caching that would
+    // show and share "nobody pays" for a table with real balances.
     if (Array.isArray(payload.settlements) && payload.settlements.length === 0 && payload.rejected === false) {
+      const local = createLocalSettlementResult(balances, undefined, options.settings?.cashRoundingUnit);
+      if (local.settlements.length > 0) {
+        throw new Error('Server returned no settlements for a table with payments owed');
+      }
       return {
         settlements: [],
         algorithm: payload.algorithm ?? DEFAULT_SERVER_ALGORITHM_ID,

@@ -566,14 +566,17 @@ describe('getSettlements', () => {
   });
 
   it('treats an empty list the server marks rejected: false as a server result with nothing to pay', async () => {
+    // bug-811 repro: both players down, imbalance exactly the tolerance; the adjustment zeroes everyone.
+    const allDown = [makeBalance('Doyle', 0.1, 0), makeBalance('Phil', 2.7, 0.3)];
     const warning = 'Balances adjusted by $2.50 to resolve imbalance (distributed proportionally)';
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({ settlements: [], warnings: [warning], rejected: false, requestId: 'r1' }),
     });
 
-    const result = await getSettlements(balances, {
+    const result = await getSettlements(allDown, {
       endpoint: 'https://api.example.com/settlements/optimal',
+      settings: { cashRoundingUnit: 5, imbalanceTolerance: 2.5 },
     });
 
     expect(result.source).toBe('server');
@@ -581,6 +584,22 @@ describe('getSettlements', () => {
     expect(result.error).toBeUndefined();
     expect(result.warnings).toEqual([warning]);
     expect(result.serverRequestId).toBe('r1');
+  });
+
+  it('falls back to the local solver when an unrejected empty answer leaves payments owed (solver failure)', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ settlements: [], warnings: [], rejected: false }),
+    });
+
+    const result = await getSettlements(balances, {
+      endpoint: 'https://api.example.com/settlements/optimal',
+    });
+
+    expect(result.source).toBe('client');
+    expect(result.settlements).toHaveLength(1);
+    expect(result.error).not.toBe(SERVER_REJECTED_SENTINEL);
+    expect(result.error).toBeDefined();
   });
 
   it('uses EXPO_PUBLIC_API_BASE_URL when no custom endpoint provided', async () => {
