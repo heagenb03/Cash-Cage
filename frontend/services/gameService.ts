@@ -11,7 +11,7 @@ import {
 import { calculateOptimalSettlements, validateSettlements } from './settlementService';
 import { hashTransactions } from '@/utils/hashUtils';
 import { appendActivity } from '@/utils/activityLog';
-import { defaultGameName } from '@/utils/gameName';
+import { nextDefaultGameName } from '@/utils/gameName';
 
 export class GameService {
   static calculateBalances(game: Game): PlayerBalance[] {
@@ -357,13 +357,16 @@ export class GameService {
       tolerance?: number;
       buyIn?: number;
       currency?: string;
+      /** Names of the games already on the device; an omitted name skips them with a " (n)" suffix. */
+      takenNames?: Iterable<string>;
     },
   ): Game {
     const date = new Date();
     const game: Game = {
       id: `game_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      // An omitted name is the game's own date, same instant the game is stamped with.
-      name: name ?? defaultGameName(date),
+      // An omitted name is the game's own date, same instant the game is stamped with,
+      // suffixed " (2)", " (3)"... when another game already has it.
+      name: name ?? nextDefaultGameName(date, defaults?.takenNames ?? []),
       date,
       status: 'active',
       players: [],

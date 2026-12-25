@@ -23,7 +23,7 @@ import { getSettlements, calculateBankerSettlements } from '@/services/settlemen
 import { Player, PlayerBalance, Validation, PaymentCarrier } from '@/types/game';
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { stepBuyInTotal } from '@/utils/buyInStep';
-import { defaultGameName, isDefaultDateName, isPlaceholderName } from '@/utils/gameName';
+import { defaultGameName, isDefaultDateName, isPlaceholderName, nextDefaultGameName } from '@/utils/gameName';
 import { SavedPlayer, savedCapFor, canAddMoreSavedPlayers, getSavedPlayersByName, getSavedPlayerById, createSavedPlayer, updateSavedPlayer, renameSavedPlayer } from '@/services/savedPlayersService';
 import { resolveRenameBinding, confirmWhenRenamed } from '@/utils/renameBinding';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -1484,7 +1484,11 @@ function ActiveGameScreenBody() {
 
     // Empty title: fall back to the date default, no alert. Only write if it changed.
     if (!trimmedTitle) {
-      const fallback = defaultGameName(activeGame.date);
+      // The next free date name; this game's own name does not count as taken.
+      const fallback = nextDefaultGameName(
+        activeGame.date,
+        games.filter(g => g.id !== activeGame.id).map(g => g.name),
+      );
       setIsEditingTitle(false);
       if (activeGame.name !== fallback) {
         activeGame.name = fallback;

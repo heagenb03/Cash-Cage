@@ -24,6 +24,16 @@ describe('GameService.createGame', () => {
     expect(GameService.createGame('Poker').name).toBe('Poker');
   });
 
+  it('createGame suffixes an unnamed game whose date name is taken', () => {
+    const first = GameService.createGame(undefined);
+    const second = GameService.createGame(undefined, { takenNames: [first.name] });
+    expect(second.name).toBe(`${first.name} (2)`);
+  });
+
+  it('createGame keeps a given name even when taken', () => {
+    expect(GameService.createGame('Poker', { takenNames: ['Poker'] }).name).toBe('Poker');
+  });
+
   it('createGame stamps the given currency', () => {
     const game = GameService.createGame('Test', { currency: 'EUR' });
     expect(game.currency).toBe('EUR');

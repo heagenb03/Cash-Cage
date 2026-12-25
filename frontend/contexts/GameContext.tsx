@@ -389,6 +389,8 @@ export function GameProvider({ children }: { children: ReactNode }) {
       // `currency` is only DEFAULT_CURRENCY. An unstamped game falls back to the
       // account currency at read time.
       currency: currencyReady ? currency : undefined,
+      // Every game on the device, active and completed, so a same-day game gets " (2)".
+      takenNames: gamesRef.current.map(g => g.name),
     });
     markLocalEdit(newGame.id);
     setGames(prev => [...prev, newGame]);
