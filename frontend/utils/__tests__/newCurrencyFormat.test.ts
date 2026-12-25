@@ -21,8 +21,8 @@ describe('2.1.2 currency formatting', () => {
   });
 
   it.each(CASES)('%s output has Latin digits and no bidi marks', (code) => {
-    const { formatAmount, formatAmountCompactScaled } = createCurrencyFormatters(code);
-    for (const s of [formatAmount(-1234.5), formatAmount(98765.43), formatAmountCompactScaled(250000)]) {
+    const { formatAmount, formatAmountCompact } = createCurrencyFormatters(code);
+    for (const s of [formatAmount(-1234.5), formatAmount(98765.43), formatAmountCompact(250000)]) {
       expect(s).not.toMatch(/[\u200e\u200f\u061c]/);
       expect(s).not.toMatch(/[\u0660-\u0669\u06f0-\u06f9]/);
       expect(s).toMatch(/[0-9]/);

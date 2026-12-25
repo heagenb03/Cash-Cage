@@ -62,20 +62,6 @@ describe('createCurrencyFormatters — normal Intl runtime', () => {
     expect(createCurrencyFormatters('JPY').formatAmountCompact(1234)).toContain('k');
   });
 
-  it('scales the compact threshold to the currency default cash unit', () => {
-    // USD: 5 * 200 = 1,000 -> compacts at 1,000, same as the flat threshold.
-    expect(createCurrencyFormatters('USD').formatAmountCompactScaled(1234.56)).toBe('$1.2k');
-    expect(createCurrencyFormatters('USD').formatAmountCompactScaled(999.99)).toBe('$999.99');
-    // JPY: 1000 * 200 = 200,000 -> 1,234 must NOT compact.
-    const jpy = createCurrencyFormatters('JPY');
-    expect(jpy.formatAmountCompactScaled(1234)).not.toContain('k');
-    expect(jpy.formatAmountCompactScaled(1234)).toBe(jpy.formatAmount(1234));
-    // ...but 200,500 must, and must NOT inherit JPY's 0 decimals (that would
-    // round it to "201k" instead of "200.5k").
-    expect(jpy.formatAmountCompactScaled(200500)).toContain('200.5');
-    expect(jpy.formatAmountCompactScaled(200500)).toContain('k');
-  });
-
   it('preserves sign', () => {
     expect(createCurrencyFormatters('USD').formatAmountCompact(-1500)).toBe('-$1.5k');
   });
@@ -96,15 +82,6 @@ describe('createCurrencyFormatters — Intl.NumberFormat throws at CONSTRUCTION 
     expect(f.formatAmountCompact(999950)).toBe('$1M');
     expect(f.formatAmountCompact(999.99)).toBe('$999.99');
   });
-
-  it('formatAmountCompactScaled falls back the same way, on its own threshold', () => {
-    installThrowingIntl();
-    const usd = createCurrencyFormatters('USD');
-    expect(usd.formatAmountCompactScaled(1234.56)).toBe('$1.2k');
-    const jpy = createCurrencyFormatters('JPY');
-    expect(jpy.formatAmountCompactScaled(1234)).toBe('¥1234');
-    expect(jpy.formatAmountCompactScaled(200500)).toBe('¥200.5k');
-  });
 });
 
 describe('createCurrencyFormatters — .format() throws at CALL time', () => {
@@ -122,13 +99,6 @@ describe('createCurrencyFormatters — .format() throws at CALL time', () => {
     expect(f.formatAmountCompact(1234.56)).toBe('$1.2k');
     expect(f.formatAmountCompact(999950)).toBe('$1M');
   });
-
-  it('formatAmountCompactScaled falls back through BOTH formatters', () => {
-    installFormatThrowingIntl();
-    const jpy = createCurrencyFormatters('JPY');
-    expect(jpy.formatAmountCompactScaled(1234)).toBe('¥1234');
-    expect(jpy.formatAmountCompactScaled(200500)).toBe('¥200.5k');
-  });
 });
 
 describe('createCurrencyFormatters — construction cost', () => {
@@ -143,7 +113,6 @@ describe('createCurrencyFormatters — construction cost', () => {
     for (let i = 0; i < 200; i += 1) {
       f.formatAmount(i);
       f.formatAmountCompact(i * 100);
-      f.formatAmountCompactScaled(i * 100);
     }
     expect(constructions).toBe(2);
   });

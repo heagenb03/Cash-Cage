@@ -40,13 +40,6 @@ interface CurrencyContextType {
    */
   formatAmountCompact: (value: number) => string;
   /**
-   * Compact format whose threshold scales with the currency's smallest banknote
-   * (JPY does not truncate until ￥200,000). For the collapsed Settings row,
-   * which echoes a value the host chose — see docs/superpowers/specs/
-   * 2026-08-10-compact-amount-formatting-design.md.
-   */
-  formatAmountCompactScaled: (value: number) => string;
-  /**
    * True once the CURRENT account's currency came from a real source: this account's
    * user doc (fetched and existing, even with no currency field, which legitimately
    * means USD) or this account's stored copy. Never true on the guessed default.
@@ -168,7 +161,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
   // Construction can throw on a runtime with limited Intl support, and it happens
   // during render — createCurrencyFormatters catches it internally and degrades
   // to a symbol-prefix fallback rather than taking the whole provider down.
-  const { meta, formatAmount, formatAmountCompact, formatAmountCompactScaled } = useMemo(
+  const { meta, formatAmount, formatAmountCompact } = useMemo(
     () => createCurrencyFormatters(currency),
     [currency],
   );
@@ -181,7 +174,6 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
         setCurrency,
         formatAmount,
         formatAmountCompact,
-        formatAmountCompactScaled,
         currencyReady,
         currencySettled,
       }}

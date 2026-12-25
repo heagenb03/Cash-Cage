@@ -91,14 +91,14 @@ describe('CurrencyContext formatter memoization', () => {
       seen!.formatAmount(i);
     }
     // 2, not 1: mount now also builds scaledNumberFormat (the second formatter
-    // that formatAmountCompact/formatAmountCompactScaled render through).
+    // that formatAmountCompact render through).
     expect(constructions).toBe(2);
   });
 
   it('constructs exactly two Intl.NumberFormats for 200 formatAmountCompact calls', async () => {
     // Pins the same "one formatter per currency, not per call" invariant for
     // the compact path specifically — this is where the real per-render cost
-    // lives (formatAmountCompact/formatAmountCompactScaled are the callers in
+    // lives (formatAmountCompact are the callers in
     // summary.tsx, (profile)/index.tsx and the active-screen settings row).
     installCountingIntl();
     await renderProvider();

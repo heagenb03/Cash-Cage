@@ -22,10 +22,8 @@ import {
   CurrencyMeta,
   SUPPORTED_CURRENCIES,
 } from '@/constants/Currencies';
-import { getDefaultCashUnit } from '@/constants/CashUnits';
 import {
   compactAmountFrom,
-  compactThreshold,
   FLAT_COMPACT_THRESHOLD,
 } from '@/utils/compactAmount';
 
@@ -38,12 +36,6 @@ export interface CurrencyFormatters {
    * For summary and profile tiles, which show computed totals at a glance.
    */
   formatAmountCompact: (value: number) => string;
-  /**
-   * Compact format whose threshold scales with the currency's smallest banknote
-   * (JPY does not truncate until ￥200,000). For the collapsed Settings row,
-   * which echoes a value the host chose.
-   */
-  formatAmountCompactScaled: (value: number) => string;
 }
 
 /** Settings row value, e.g. "$ USD", "kr NOK"; "AED" once when the symbol is the code. */
@@ -116,18 +108,11 @@ export function createCurrencyFormatters(code: CurrencyCode): CurrencyFormatters
     return `${meta.symbol}${parseFloat(scaled.toFixed(1))}`;
   };
 
-  // Threshold depends only on the currency code, so it is computed once here
-  // rather than per call. This feeds formatAmountCompactScaled specifically;
-  // formatAmountCompact uses the flat FLAT_COMPACT_THRESHOLD and never reads it.
-  const scaledThreshold = compactThreshold(getDefaultCashUnit(code));
-
   return {
     meta,
     formatAmount,
     formatAmountCompact: (value: number): string =>
       compactAmountFrom(value, FLAT_COMPACT_THRESHOLD, formatAmount, formatScaled),
-    formatAmountCompactScaled: (value: number): string =>
-      compactAmountFrom(value, scaledThreshold, formatAmount, formatScaled),
   };
 }
 

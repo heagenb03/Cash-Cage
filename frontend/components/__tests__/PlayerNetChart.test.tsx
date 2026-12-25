@@ -55,7 +55,6 @@ jest.mock('@/contexts/CurrencyContext', () => ({
   useCurrency: () => ({
     formatAmount: (n: number) => '$' + n,
     formatAmountCompact: (n: number) => 'k' + n,
-    formatAmountCompactScaled: (n: number) => 'SCALED' + n,
     meta: { locale: mockLocale },
   }),
 }));
