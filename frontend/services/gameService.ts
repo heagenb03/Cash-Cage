@@ -11,6 +11,7 @@ import {
 import { calculateOptimalSettlements, validateSettlements } from './settlementService';
 import { hashTransactions } from '@/utils/hashUtils';
 import { appendActivity } from '@/utils/activityLog';
+import { defaultGameName } from '@/utils/gameName';
 
 export class GameService {
   static calculateBalances(game: Game): PlayerBalance[] {
@@ -341,7 +342,7 @@ export class GameService {
   }
 
   static createGame(
-    name: string,
+    name: string | undefined,
     defaults?: {
       cashUnit?: number;
       settlementMode?: 'optimal' | 'banker';
@@ -350,10 +351,12 @@ export class GameService {
       currency?: string;
     },
   ): Game {
+    const date = new Date();
     const game: Game = {
       id: `game_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      name,
-      date: new Date(),
+      // An omitted name is the game's own date, same instant the game is stamped with.
+      name: name ?? defaultGameName(date),
+      date,
       status: 'active',
       players: [],
       transactions: [],

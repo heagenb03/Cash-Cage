@@ -211,7 +211,7 @@ export default function HomeScreen() {
     try {
       // Lock first: a tap during createGame would otherwise drop the push and orphan the game.
       await nav.withNavLockAsync(async (router) => {
-        await createGame('Untitled Game');
+        await createGame();
         track('game_created', { source: 'home' });
         router.push('/game/active' as any);
       });

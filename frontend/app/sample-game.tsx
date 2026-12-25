@@ -127,7 +127,7 @@ export default function SampleGameScreen() {
       // Pop the sample first so Home is the screen under the new game: back from
       // the game returns to Home, not to the sample.
       const ran = await nav.withNavLockAsync(async (r) => {
-        await createGame('Untitled Game');
+        await createGame();
         track('game_created', { source: 'sample' });
         track('sample_game_started');
         r.back();

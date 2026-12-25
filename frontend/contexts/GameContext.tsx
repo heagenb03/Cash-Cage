@@ -29,7 +29,7 @@ interface GameContextType {
    * the previous account's games from the current account's.
    */
   loadedUid: string | null;
-  createGame: (name: string) => Promise<Game>;
+  createGame: (name?: string) => Promise<Game>;
   setActiveGame: (gameId: string | null) => void;
   updateGame: (game: Game) => Promise<void>;
   /** Applies an account currency change to stored games (see SyncService.stampCurrencyForChange). */
@@ -379,7 +379,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   // SyncService (AsyncStorage + fire-and-forget Firestore when signed in).
   // ---------------------------------------------------------------------------
 
-  const createGame = useCallback(async (name: string): Promise<Game> => {
+  const createGame = useCallback(async (name?: string): Promise<Game> => {
     const newGame = GameService.createGame(name, {
       cashUnit: defaultCashUnit,
       settlementMode: defaultSettlementMode,

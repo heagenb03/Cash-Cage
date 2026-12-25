@@ -23,6 +23,7 @@ import { getSettlements, calculateBankerSettlements } from '@/services/settlemen
 import { Player, PlayerBalance, Validation, PaymentCarrier } from '@/types/game';
 import { isValidNumericInput } from '@/utils/validationUtils';
 import { stepBuyInTotal } from '@/utils/buyInStep';
+import { defaultGameName, isPlaceholderName } from '@/utils/gameName';
 import { SavedPlayer, savedCapFor, canAddMoreSavedPlayers, getSavedPlayersByName, getSavedPlayerById, createSavedPlayer, updateSavedPlayer, renameSavedPlayer } from '@/services/savedPlayersService';
 import { resolveRenameBinding, confirmWhenRenamed } from '@/utils/renameBinding';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -166,7 +167,6 @@ function SolvingOverlay() {
 }
 
 const HELP_HINT_SEEN_KEY = 'help_hint_seen';
-const DEFAULT_GAME_NAME = 'Untitled Game';
 const SETTLEMENT_MODE_OPTIONS = [
   { value: 'direct', label: 'Direct' },
   { value: 'banker', label: 'Banker' },
@@ -483,7 +483,7 @@ function ActiveGameScreenBody() {
 
   const handleCreateNewGame = async () => {
     try {
-      await createGame(DEFAULT_GAME_NAME);
+      await createGame();
       track('game_created', { source: 'active' });
       // The useEffect or state update will automatically handle the active game change
     } catch (error) {
@@ -1502,22 +1502,22 @@ function ActiveGameScreenBody() {
   const handleTitlePress = () => {
     // Default-named games open with an empty field so the user types straight away;
     // named games pre-fill the real name for typo fixes.
-    setEditedTitle(activeGame.name === DEFAULT_GAME_NAME ? '' : activeGame.name);
+    setEditedTitle(isPlaceholderName(activeGame.name, activeGame.date) ? '' : activeGame.name);
     setIsEditingTitle(true);
   };
 
   const handleTitleBlur = async () => {
     const trimmedTitle = editedTitle.trim();
 
-    // Validation: empty title
+    // Empty title: fall back to the date default, no alert. Only write if it changed.
     if (!trimmedTitle) {
-      // A default-named game dismissed without typing is expected — keep the default
-      // silently. Only warn when the user cleared a real name.
-      if (activeGame.name !== DEFAULT_GAME_NAME) {
-        Alert.alert('Error', 'Game name cannot be empty');
-      }
-      setEditedTitle(activeGame.name);
+      const fallback = defaultGameName(activeGame.date);
       setIsEditingTitle(false);
+      if (activeGame.name !== fallback) {
+        activeGame.name = fallback;
+        await updateGame(activeGame);
+      }
+      setEditedTitle(fallback);
       return;
     }
 
