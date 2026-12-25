@@ -83,8 +83,8 @@ export const HELP_TOPICS: HelpTopic[] = [
     title: 'Activity log',
     icon: 'time-outline',
     paragraphs: [
-      'Every game keeps a log of what was entered and when: players added, removed and renamed, each buy-in and cash-out change, and when the game was completed or reopened.',
-      "Tap the clock at the top of a game to open it. Tap a player's name to see only their changes. People you share the game with see the log as it was when the link was last updated.",
+      'Every game keeps a log of what was entered and when: players added, removed and renamed, each buy-in and cash-out change, players marked done or back in play, and when the game was completed or reopened.',
+      "Tap the clock at the top of a game to open it. Tap player names to see only their changes; select several, or none for everyone. People you share the game with see the log as it was when the link was last updated.",
       'Games from before version 2.1.2 start a log from their next change.',
     ],
   },

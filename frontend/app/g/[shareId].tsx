@@ -122,7 +122,7 @@ export default function SharedGameScreen() {
     () => (snapshot ? chipNamesFromBalances(snapshot.balances) : []),
     [snapshot],
   );
-  // A refresh can drop or rename the selected player (bug-769): render unfiltered then.
+  // A refresh can drop or rename the selected player (bug-769): render unfiltered only when no selected names survive.
   const selectedNames = useMemo(
     () => resolveSelectedChips(storedSelectedNames, chipNames),
     [storedSelectedNames, chipNames],

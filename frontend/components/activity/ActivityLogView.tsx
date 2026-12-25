@@ -77,7 +77,7 @@ export default function ActivityLogView({
   );
 
   const header = (
-    <View style={styles.header}>
+    <View style={[styles.header, !stats && styles.headerNoStats]}>
       {stats ? (
         <View style={styles.statsWrap}>
           <GameStatsRow stats={stats} formatAmount={formatAmount} />
@@ -131,7 +131,11 @@ export default function ActivityLogView({
           ) : null}
           {item.detail ? <Text style={styles.detail}>{item.detail}</Text> : null}
         </View>
-        {item.amount !== '' ? <Text style={styles.amount}>{item.amount}</Text> : null}
+        {item.amount !== '' ? (
+          <Text style={styles.amount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+            {item.amount}
+          </Text>
+        ) : null}
       </View>
     );
   };
@@ -160,6 +164,8 @@ const { border, textMuted, textPrimary, textSecondary } = Colors.dark;
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 32 },
   header: { backgroundColor: 'transparent' },
+  // No stats row above (shared link): give the first section header its own air.
+  headerNoStats: { marginTop: 24 },
   statsWrap: { backgroundColor: 'transparent', marginBottom: 28 },
   row: {
     backgroundColor: 'transparent',
@@ -184,10 +190,11 @@ const styles = StyleSheet.create({
     color: textMuted,
     backgroundColor: 'transparent',
   },
-  middle: { flex: 1, backgroundColor: 'transparent' },
+  middle: { flex: 1, minWidth: 64, backgroundColor: 'transparent' },
   name: { fontSize: 15, fontWeight: '600', color: textPrimary, backgroundColor: 'transparent' },
   detail: { fontSize: 13, color: textSecondary, backgroundColor: 'transparent' },
   amount: {
+    flexShrink: 1,
     fontSize: 16,
     fontWeight: 'bold',
     fontFamily: 'SpaceMono',

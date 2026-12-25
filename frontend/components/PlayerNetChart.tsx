@@ -9,7 +9,7 @@ import ProTag from '@/components/ProTag';
 import { Text, View } from '@/components/Themed';
 import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
-import { formatMonthYear, formatShortDate } from '@/utils/formatUtils';
+import { formatMonthYear } from '@/utils/formatUtils';
 import {
   CHART_RANGES,
   ChartRange,
@@ -27,7 +27,7 @@ import {
 } from '@/utils/netChart';
 import type { StatAccess } from '@/utils/statGate';
 import { outcomeOf, PlayerGameRow } from '@/utils/tableStats';
-import { shouldHideRepeatedDate } from '@/utils/gameName';
+import { readoutDatePrefix } from '@/utils/gameName';
 
 const CHART_HEIGHT = 180;
 const MUTED = Colors.dark.textMuted;
@@ -193,8 +193,8 @@ export default function PlayerNetChart({ rows, width, now, access = 'open', onLo
       <View style={styles.readoutRow} testID="net-readout">
         {row ? (
           <>
-            {!shouldHideRepeatedDate(row.gameName, row.date) && (
-              <Text style={styles.readoutFixed}>{`${formatShortDate(row.date)} · `}</Text>
+            {readoutDatePrefix(row.gameName, row.date) !== '' && (
+              <Text style={styles.readoutFixed}>{readoutDatePrefix(row.gameName, row.date)}</Text>
             )}
             <Text style={styles.readoutName} numberOfLines={1}>
               {row.gameName}

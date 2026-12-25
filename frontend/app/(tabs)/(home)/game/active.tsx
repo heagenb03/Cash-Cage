@@ -1375,10 +1375,10 @@ function ActiveGameScreenBody() {
 
   const gameDefaultBuyIn = activeGame.defaultBuyIn ?? 0;
   const defaultBuyInLabel = gameDefaultBuyIn > 0 ? formatAmount(gameDefaultBuyIn) : 'Off';
-  // Collapsed-row a11y segment. Spoken as "Buy-in $1,500.00" while the row shows
-  // a bare "$1.5k" beside a cash icon — a screen reader has no icon to
-  // disambiguate it from the rounding value, and no way to expand the row for
-  // the precise figure. Derived from formatAmount directly, NOT from
+  // Buy-in segment of the settings bar's a11y label (settingsSummary). Spoken as
+  // "Buy-in $1,500.00" while the bar shows a bare "$1.5k" beside a cash icon — a
+  // screen reader has no icon to disambiguate it from the rounding value, and no
+  // way to open the settings for the precise figure. Derived from formatAmount directly, NOT from
   // a compacted amount, or the spoken figure would silently be compacted too.
   const buyInSummaryLabel =
     gameDefaultBuyIn > 0 ? `Buy-in ${formatAmount(gameDefaultBuyIn)}` : undefined;
@@ -1705,11 +1705,7 @@ function ActiveGameScreenBody() {
       {/* Game Info */}
       <View style={[styles.header, settingsExpanded && styles.headerFlush]}>
         {!isDefaultDateName(activeGame.name, activeGame.date) && (
-          <Text style={styles.dateLine}>
-            {new Date(activeGame.date)
-              .toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-              .toUpperCase()}
-          </Text>
+          <Text style={styles.dateLine}>{defaultGameName(activeGame.date).toUpperCase()}</Text>
         )}
         {isEditingTitle ? (
           <TextInput
@@ -2522,10 +2518,6 @@ const styles = StyleSheet.create({
   },
   statsRowSlot: { marginTop: 22, backgroundColor: 'transparent' },
   barSlot: { marginTop: 22, backgroundColor: 'transparent' },
-  section: {
-    marginBottom: 28,
-    backgroundColor: 'transparent',
-  },
 
   // Empty state
   emptyState: {

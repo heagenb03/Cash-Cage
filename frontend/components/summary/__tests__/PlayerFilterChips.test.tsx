@@ -7,19 +7,19 @@ import PlayerFilterChips from '@/components/summary/PlayerFilterChips';
 // A 3-row FlatList under jest-expo/node never returns and hangs the whole suite.
 
 function render(props: Partial<React.ComponentProps<typeof PlayerFilterChips>> = {}) {
-  const onSelect = jest.fn();
+  const onChange = jest.fn();
   let tree!: renderer.ReactTestRenderer;
   act(() => {
     tree = renderer.create(
       <PlayerFilterChips
         names={['Ada', 'Bob', 'Cal']}
         selectedNames={[]}
-        onChange={onSelect}
+        onChange={onChange}
         {...props}
       />,
     );
   });
-  return { tree, onSelect };
+  return { tree, onChange };
 }
 
 function chipFor(tree: renderer.ReactTestRenderer, name: string): ReactTestInstance {
@@ -49,21 +49,21 @@ describe('rendering', () => {
 
 describe('selection', () => {
   it('adds an unselected chip to the selection', () => {
-    const { tree, onSelect } = render();
+    const { tree, onChange } = render();
     act(() => { chipFor(tree, 'Bob').props.onPress(); });
-    expect(onSelect).toHaveBeenCalledWith(['Bob']);
+    expect(onChange).toHaveBeenCalledWith(['Bob']);
   });
 
   it('adds to an existing selection (multi-select)', () => {
-    const { tree, onSelect } = render({ selectedNames: ['Bob'] });
+    const { tree, onChange } = render({ selectedNames: ['Bob'] });
     act(() => { chipFor(tree, 'Cal').props.onPress(); });
-    expect(onSelect).toHaveBeenCalledWith(['Bob', 'Cal']);
+    expect(onChange).toHaveBeenCalledWith(['Bob', 'Cal']);
   });
 
   it('removes a selected chip when tapped again; none left = empty', () => {
-    const { tree, onSelect } = render({ selectedNames: ['Bob'] });
+    const { tree, onChange } = render({ selectedNames: ['Bob'] });
     act(() => { chipFor(tree, 'Bob').props.onPress(); });
-    expect(onSelect).toHaveBeenCalledWith([]);
+    expect(onChange).toHaveBeenCalledWith([]);
   });
 });
 

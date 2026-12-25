@@ -3,6 +3,7 @@ import {
   defaultGameName,
   isDefaultDateName,
   isPlaceholderName,
+  readoutDatePrefix,
   shouldHideRepeatedDate,
 } from '../gameName';
 
@@ -35,5 +36,23 @@ describe('gameName', () => {
     expect(shouldHideRepeatedDate('Thu, Dec 24', d, new Date(2026, 11, 30))).toBe(true);
     expect(shouldHideRepeatedDate('Thu, Dec 24', d, new Date(2027, 0, 2))).toBe(false);
     expect(shouldHideRepeatedDate('Thu, Dec 23', d, new Date(2026, 11, 30))).toBe(false);
+  });
+});
+
+describe('readoutDatePrefix (chart readouts)', () => {
+  const year = new Date().getFullYear();
+  const current = new Date(year, 2, 4, 12);
+  const previous = new Date(year - 1, 2, 4, 12);
+
+  it('drops the date for a date-named current-year game', () => {
+    expect(readoutDatePrefix(defaultGameName(current), current)).toBe('');
+  });
+
+  it('keeps the date for a custom name', () => {
+    expect(readoutDatePrefix('Friday Night', current)).toBe(`Mar 4, ${year} \u00B7 `);
+  });
+
+  it('keeps the date for a date-named game from a previous year', () => {
+    expect(readoutDatePrefix(defaultGameName(previous), previous)).toBe(`Mar 4, ${year - 1} \u00B7 `);
   });
 });

@@ -240,7 +240,7 @@ export class GameService {
 
     const player = game.players.find(p => p.id === playerId);
     if (player) {
-      const wasCompleted = player.completedAt !== undefined;
+      const wasCompleted = !!player.completedAt;
       player.completedAt = new Date();
       if (!wasCompleted) {
         appendActivity(game, { kind: 'player_done', playerId, playerName: player.name });
@@ -260,7 +260,7 @@ export class GameService {
 
     const player = game.players.find(p => p.id === playerId);
     if (player) {
-      const wasCompleted = player.completedAt !== undefined;
+      const wasCompleted = !!player.completedAt;
       delete player.completedAt;
       if (wasCompleted) {
         appendActivity(game, { kind: 'player_back_in', playerId, playerName: player.name });

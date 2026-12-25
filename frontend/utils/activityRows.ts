@@ -162,7 +162,7 @@ export function buildActivityRows(params: {
     if (entry.playerId !== undefined) {
       const name = resolveName(entry, players);
       if (name !== undefined) row.name = name;
-    } else {
+    } else if (entry.kind === 'game_completed' || entry.kind === 'game_reopened') {
       row.name = 'Game';
     }
     rows.push(row);

@@ -187,7 +187,7 @@ describe('filterSummaryInputs â€” immutability', () => {
   });
 });
 
-describe('filterSummaryInputs — several selected', () => {
+describe('filterSummaryInputs - several selected', () => {
   it('keeps cards involving ANY selected player, and all their balances', () => {
     const local: GroupedSettlement[] = [
       { recipient: 'Ada', totalAmount: 40, payments: [{ from: 'Bob', amount: 40 }] },

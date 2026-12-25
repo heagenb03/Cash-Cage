@@ -97,6 +97,18 @@ describe('buildActivityRows', () => {
     expect(rows[1]).toMatchObject({ type: 'entry', name: 'Zed' });
   });
 
+  it('game_reopened is named Game; other playerless entries get no name', () => {
+    const entries = [
+      entry({ kind: 'game_reopened' }),
+      entry({ kind: 'bogus_kind' as ActivityEntry['kind'] }),
+    ];
+    const rows = buildActivityRows({ ...base, entries, players: [], selectedPlayerIds: [] });
+    // Newest first: the unknown-kind entry is rows[0].
+    expect(rows[0]).toMatchObject({ type: 'entry', tag: 'CHANGE' });
+    expect(rows[0]).not.toHaveProperty('name');
+    expect(rows[1]).toMatchObject({ type: 'entry', tag: 'REOPENED', name: 'Game' });
+  });
+
   it('entry rows carry the formatted time and unique keys for duplicate ids', () => {
     const entries = [
       entry({ id: 'activity-0', kind: 'game_completed', at: new Date(2026, 11, 23, 9, 5) }),

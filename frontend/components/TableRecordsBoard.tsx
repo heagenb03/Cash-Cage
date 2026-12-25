@@ -17,7 +17,7 @@ interface Props {
   onLockedPress?: (trigger: PaywallTrigger) => void;
 }
 
-function recordDetail(r: TableRecord): string | undefined {
+export function recordDetail(r: TableRecord): string | undefined {
   switch (r.id) {
     case 'upMost':
     case 'downMost':

@@ -1,13 +1,12 @@
 /**
- * Player filter chips for the shared game route.
+ * Player filter chips, used by the shared game route and the activity log.
  *
- * Shared route only — the host does not get these. The summary is grouped BY
- * RECIPIENT ("Ada receives $30 from Bob, $40 from Cal"), which is the right
- * shape for a host reviewing the whole table and the wrong shape for one player
- * hunting for one number.
+ * On the shared route the summary is grouped BY RECIPIENT ("Ada receives $30
+ * from Bob, $40 from Cal"), which is the right shape for a host reviewing the
+ * whole table and the wrong shape for one player hunting for one number.
  *
- * Multi-select: tap toggles a chip. Starts UNSELECTED, full list visible, identical to what the host sees. No
- * inference, no pre-selection from the account display name, no prompt.
+ * Multi-select: tap toggles a chip. Starts UNSELECTED with the full list
+ * visible, identical to what the host sees. No inference, no pre-selection from the account display name, no prompt.
  * Pre-selecting would open the list already filtered BY A GUESS, and a wrong
  * guess shows the viewer someone else's obligations while they believe the
  * numbers are theirs. Ignoring the row costs nothing.

@@ -8,6 +8,7 @@ import Colors from '@/constants/Colors';
 import { useCurrency } from '@/contexts/CurrencyContext';
 import { track } from '@/services/usageEvents';
 import { formatShortDate } from '@/utils/formatUtils';
+import { readoutDatePrefix, shouldHideRepeatedDate } from '@/utils/gameName';
 import {
   CHART_RANGES,
   ChartRange,
@@ -126,7 +127,7 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
 
   // VoiceOver speaks accessibilityValue after a step, not a changed label, so the text lives there.
   const plotValue = row
-    ? `${formatShortDate(row.date)}, ${row.name}, pot ${formatAmount(row.pot)}, ${row.players} ${row.players === 1 ? 'player' : 'players'}, game ${selIndex + 1} of ${n}`
+    ? `${shouldHideRepeatedDate(row.name, row.date) ? '' : `${formatShortDate(row.date)}, `}${row.name}, pot ${formatAmount(row.pot)}, ${row.players} ${row.players === 1 ? 'player' : 'players'}, game ${selIndex + 1} of ${n}`
     : a11y;
 
   // Screen-reader stepping: idle increment starts at the oldest game, idle decrement at the newest.
@@ -158,7 +159,9 @@ export default function TablePotChart({ rows, width, onViewGame, now }: Props) {
       <View style={styles.captionRow} testID="pot-caption">
         {row ? (
           <>
-            <Text style={styles.readoutFixed}>{`${formatShortDate(row.date)} · `}</Text>
+            {readoutDatePrefix(row.name, row.date) !== '' && (
+              <Text style={styles.readoutFixed}>{readoutDatePrefix(row.name, row.date)}</Text>
+            )}
             <Text style={styles.readoutName} numberOfLines={1}>
               {row.name}
             </Text>

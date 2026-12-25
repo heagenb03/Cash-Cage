@@ -1,3 +1,5 @@
+import { formatShortDate } from '@/utils/formatUtils';
+
 export const LEGACY_DEFAULT_GAME_NAME = 'Untitled Game';
 
 type DateLike = Date | string | number;
@@ -26,4 +28,9 @@ export function shouldHideRepeatedDate(name: string, date: DateLike, now?: Date)
     isDefaultDateName(name, date) &&
     new Date(date).getFullYear() === (now ?? new Date()).getFullYear()
   );
+}
+
+/** "Mar 4, 2026 · " for a chart readout, or '' when the name already is that date (same rule as GameCard). */
+export function readoutDatePrefix(name: string, date: Date, now?: Date): string {
+  return shouldHideRepeatedDate(name, date, now) ? '' : `${formatShortDate(date)} \u00B7 `;
 }

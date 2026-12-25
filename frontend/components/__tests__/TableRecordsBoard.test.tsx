@@ -14,9 +14,10 @@ jest.mock('@/contexts/CurrencyContext', () => ({
   }),
 }));
 
-import TableRecordsBoard from '@/components/TableRecordsBoard';
+import TableRecordsBoard, { recordDetail } from '@/components/TableRecordsBoard';
 import { Text } from '@/components/Themed';
 import { formatDayRange, formatShortDate } from '@/utils/formatUtils';
+import { defaultGameName } from '@/utils/gameName';
 import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import type { TableRecord } from '@/utils/tableStats';
 
@@ -129,5 +130,33 @@ describe('TableRecordsBoard', () => {
     it('paid Pro: no PRO text', () => {
       expect(texts(render([night, streak]))).not.toContain('PRO');
     });
+  });
+});
+
+describe('recordDetail date hiding', () => {
+  const year = new Date().getFullYear();
+  const current = new Date(year, 2, 4, 12);
+  const previous = new Date(year - 1, 2, 4, 12);
+  const rec = (gameName: string, date: Date): TableRecord => ({
+    id: 'biggestNight',
+    savedPlayerId: 's1',
+    name: 'Ada',
+    value: 100,
+    date,
+    gameName,
+  });
+
+  it('date-named current-year game shows the name only', () => {
+    const name = defaultGameName(current);
+    expect(recordDetail(rec(name, current))).toBe(name);
+  });
+
+  it('custom name keeps the date', () => {
+    expect(recordDetail(rec('Friday Night', current))).toBe(`${formatShortDate(current)} \u00B7 Friday Night`);
+  });
+
+  it('date-named previous-year game keeps the date', () => {
+    const name = defaultGameName(previous);
+    expect(recordDetail(rec(name, previous))).toBe(`${formatShortDate(previous)} \u00B7 ${name}`);
   });
 });

@@ -318,6 +318,14 @@ describe('deserializeSharedGame — activity', () => {
     expect(out[0]).toMatchObject({ id: 'a1', kind: 'buyin_set', playerId: 'p1', playerName: 'Ada', from: 50, to: 100 });
   });
 
+  it('keeps player_done and player_back_in entries', () => {
+    const out = withActivity([
+      { id: 'a1', at: ts(at), kind: 'player_done', playerId: 'p1', playerName: 'Ada' },
+      { id: 'a2', at: ts(at), kind: 'player_back_in', playerId: 'p1', playerName: 'Ada' },
+    ]).snapshot.activity!;
+    expect(out.map((e) => e.kind)).toEqual(['player_done', 'player_back_in']);
+  });
+
   it('absent activity stays undefined (a pre-2.1.2 snapshot)', () => {
     expect(deserializeSharedGame({ ...base, snapshot: { ...snapshot, date: ts(NOW) } }).snapshot.activity).toBeUndefined();
   });
