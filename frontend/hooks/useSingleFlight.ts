@@ -41,10 +41,7 @@ export function useSingleFlight<A extends unknown[]>(
 
   return useCallback((...args: A): void => {
     const key = keyRef.current ? keyRef.current(...args) : SHARED_KEY;
-    if (inFlight.current.has(key)) {
-      console.log('[bug-811] single-flight drop', { key });
-      return;
-    }
+    if (inFlight.current.has(key)) return;
     if (navigatesRef.current && isNavLocked()) return;
     inFlight.current.add(key);
     const release = (): void => {
