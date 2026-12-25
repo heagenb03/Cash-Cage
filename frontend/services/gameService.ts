@@ -274,15 +274,16 @@ export class GameService {
    * does not affect settlement calculations (hash is transaction-based).
    */
   static renamePlayer(game: Game, playerId: string, newName: string): void {
+    const name = newName.trim();
     const index = game.players.findIndex(p => p.id === playerId);
     if (index !== -1) {
       const oldName = game.players[index].name;
-      game.players[index] = { ...game.players[index], name: newName };
-      if (newName.trim() !== oldName) {
+      game.players[index] = { ...game.players[index], name };
+      if (name !== oldName) {
         appendActivity(game, {
           kind: 'player_renamed',
           playerId,
-          playerName: newName,
+          playerName: name,
           previousName: oldName,
         });
       }

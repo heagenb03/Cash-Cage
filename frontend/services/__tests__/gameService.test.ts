@@ -534,6 +534,23 @@ describe('GameService.renamePlayer', () => {
     GameService.renamePlayer(game, 'nonexistent', 'Bob');
     expect(game.players[0].name).toBe('Alice');
   });
+
+  it('trims the stored name and the activity entry', () => {
+    const game = createTestGame();
+    const player = GameService.addPlayer(game, 'Alice');
+    GameService.renamePlayer(game, player.id, '  Bob  ');
+    expect(game.players[0].name).toBe('Bob');
+    expect(game.activity![game.activity!.length - 1]).toMatchObject({ kind: 'player_renamed', playerName: 'Bob' });
+  });
+
+  it('a rename to the same name padded with spaces records no activity', () => {
+    const game = createTestGame();
+    const player = GameService.addPlayer(game, 'Alice');
+    const before = game.activity?.length ?? 0;
+    GameService.renamePlayer(game, player.id, ' Alice ');
+    expect(game.activity?.length ?? 0).toBe(before);
+    expect(game.players[0].name).toBe('Alice');
+  });
 });
 
 // ---- validateGame ----
