@@ -1,3 +1,4 @@
+import { SERVER_REJECTED_SENTINEL } from '@/constants/settlementSentinels';
 import { fallbackBannerCopy, isRetryableFallback, netDifferenceOf } from '../fallbackBannerCopy';
 import type { PlayerBalance } from '@/types/game';
 
@@ -72,6 +73,9 @@ describe('isRetryableFallback', () => {
   });
   it('4xx error is not retryable', () => {
     expect(isRetryableFallback('Server responded with status 400', [bal(10, 10)], 2.5)).toBe(false);
+  });
+  it('a server rejection is not retryable even when totals are within tolerance', () => {
+    expect(isRetryableFallback(SERVER_REJECTED_SENTINEL, [bal(10, 10)], 2.5)).toBe(false);
   });
   it('no balances → retryable', () => {
     expect(isRetryableFallback(undefined, undefined, 2.5)).toBe(true);

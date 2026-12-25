@@ -346,7 +346,7 @@ function GameSummaryContentBody({ game, allowReopen, onOpenActivity }: GameSumma
           ),
         },
       });
-      console.log('[bug-811] getSettlements resolved', { source: result.source });
+      console.log('[bug-811] getSettlements resolved', { source: result.source, error: result.error, warnings: result.warnings });
       setSettlementResult(result);
 
       // Cache the new result

@@ -1,4 +1,5 @@
 import type { PlayerBalance } from '@/types/game';
+import { SERVER_REJECTED_SENTINEL } from '@/constants/settlementSentinels';
 import { roundCents } from '@/utils/roundCents';
 
 /** |Σ totalBuyins − Σ totalCashouts|, rounded to cents so float noise can't flip the tolerance test. */
@@ -10,7 +11,8 @@ export function netDifferenceOf(balances: PlayerBalance[] | undefined): number {
 }
 
 /**
- * Whether the fallback banner offers Retry. A 4xx means the backend rejected the
+ * Whether the fallback banner offers Retry. A server rejection (SERVER_REJECTED_SENTINEL)
+ * or a 4xx means the backend rejected the
  * request (e.g. imbalance too large), so a retry won't help. An imbalance beyond
  * tolerance is detected locally too: even if the server was unreachable, retrying
  * won't help when the data itself is the problem.
@@ -20,6 +22,7 @@ export function isRetryableFallback(
   balances: PlayerBalance[] | undefined,
   tolerance: number,
 ): boolean {
+  if (error === SERVER_REJECTED_SENTINEL) return false;
   if (error && /Server responded with status 4\d{2}/.test(error)) return false;
   if (balances && balances.length > 0 && netDifferenceOf(balances) > tolerance) return false;
   return true;

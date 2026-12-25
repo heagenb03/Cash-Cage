@@ -1,3 +1,4 @@
+import { SERVER_REJECTED_SENTINEL } from '@/constants/settlementSentinels';
 import {
   calculateOptimalSettlements,
   validateSettlements,
@@ -543,9 +544,43 @@ describe('getSettlements', () => {
 
     expect(result.source).toBe('client');
     expect(result.algorithm).toBe('client-greedy-v1');
-    expect(result.error).toBe(warning);
+    expect(result.error).toBe(SERVER_REJECTED_SENTINEL);
     expect(result.warnings).toEqual([warning]);
     expect(result.settlements).toHaveLength(1);
+  });
+
+  it('marks a rejection the server flags with rejected: true', async () => {
+    const warning = 'Game imbalance ($4.00) exceeds tolerance ($2.50)';
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ settlements: [], warnings: [warning], rejected: true }),
+    });
+
+    const result = await getSettlements(balances, {
+      endpoint: 'https://api.example.com/settlements/optimal',
+    });
+
+    expect(result.source).toBe('client');
+    expect(result.error).toBe(SERVER_REJECTED_SENTINEL);
+    expect(result.warnings).toEqual([warning]);
+  });
+
+  it('treats an empty list the server marks rejected: false as a server result with nothing to pay', async () => {
+    const warning = 'Balances adjusted by $2.50 to resolve imbalance (distributed proportionally)';
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ settlements: [], warnings: [warning], rejected: false, requestId: 'r1' }),
+    });
+
+    const result = await getSettlements(balances, {
+      endpoint: 'https://api.example.com/settlements/optimal',
+    });
+
+    expect(result.source).toBe('server');
+    expect(result.settlements).toEqual([]);
+    expect(result.error).toBeUndefined();
+    expect(result.warnings).toEqual([warning]);
+    expect(result.serverRequestId).toBe('r1');
   });
 
   it('uses EXPO_PUBLIC_API_BASE_URL when no custom endpoint provided', async () => {
@@ -830,7 +865,7 @@ describe('local fallback pre-solve parity with the server', () => {
       settings: { cashRoundingUnit: 5 },
     });
     expect(result.source).toBe('client');
-    expect(result.error).toBe(rejection);
+    expect(result.error).toBe(SERVER_REJECTED_SENTINEL);
     expect(result.warnings?.[0]).toBe(rejection);
     expect(result.warnings?.slice(1)).toEqual([SPREAD_WARNING, ROUND_WARNING]);
   });

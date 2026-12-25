@@ -8,6 +8,7 @@ import {
 } from '@/types/game';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { SERVER_REJECTED_SENTINEL } from '@/constants/settlementSentinels';
 import { getAppCheckTokenFor } from '@/services/appCheck';
 import { roundToUnit } from '@/utils/roundingUtils';
 import { roundCents } from '@/utils/roundCents';
@@ -49,6 +50,8 @@ interface SettlementApiResponse {
   generatedAt?: string;
   requestId?: string;
   warnings?: string[];
+  /** false: an empty list is a real answer (nothing to pay). true or absent (pre-2.1.2 server): an empty list is a rejection. */
+  rejected?: boolean;
 }
 
 export function calculateOptimalSettlements(balances: PlayerBalance[]): Settlement[] {
@@ -305,10 +308,23 @@ export async function getSettlements(
     // An empty settlements array WITH warnings is a deliberate server rejection
     // (e.g. imbalance over tolerance), not a malformed payload — fall back to
     // the local solver but keep the server's explanation.
+    // bug-811: the server says the table had nothing left to pay (e.g. the imbalance
+    // adjustment or cash rounding zeroed every balance). That is an answer, not a failure.
+    if (Array.isArray(payload.settlements) && payload.settlements.length === 0 && payload.rejected === false) {
+      return {
+        settlements: [],
+        algorithm: payload.algorithm ?? DEFAULT_SERVER_ALGORITHM_ID,
+        source: 'server',
+        generatedAt: payload.generatedAt ?? new Date().toISOString(),
+        serverRequestId: payload.requestId,
+        warnings: payload.warnings,
+      } satisfies SettlementResult;
+    }
+
     if (Array.isArray(payload.settlements) && payload.settlements.length === 0 && payload.warnings?.length) {
       return createLocalSettlementResult(
         balances,
-        payload.warnings[0],
+        SERVER_REJECTED_SENTINEL,
         options.settings?.cashRoundingUnit,
         payload.warnings,
       );
