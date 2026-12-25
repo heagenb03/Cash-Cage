@@ -33,6 +33,15 @@ export function nextDefaultGameName(date: DateLike, takenNames: Iterable<string>
   return `${base} (${n})`;
 }
 
+/**
+ * The name a game gets when its title is left empty. A date-named game keeps its name: its editor opens empty,
+ * so an empty blur is usually tap-and-dismiss, not a request to renumber. Anything else gets the next free
+ * date name among `otherNames` (the other games' names, never this game's own).
+ */
+export function emptyTitleName(currentName: string, date: DateLike, otherNames: Iterable<string>): string {
+  return isDefaultDateName(currentName, date) ? currentName : nextDefaultGameName(date, otherNames);
+}
+
 /** True for the legacy "Untitled Game" or the date default. */
 export function isPlaceholderName(name: string, date: DateLike): boolean {
   return name === LEGACY_DEFAULT_GAME_NAME || isDefaultDateName(name, date);

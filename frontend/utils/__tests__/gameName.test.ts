@@ -4,6 +4,7 @@ import {
   isDefaultDateName,
   isPlaceholderName,
   nextDefaultGameName,
+  emptyTitleName,
   readoutDatePrefix,
   shouldHideRepeatedDate,
 } from '../gameName';
@@ -62,6 +63,14 @@ describe('gameName', () => {
     ]) {
       expect(isDefaultDateName(n, d)).toBe(false);
     }
+  });
+
+  it('emptyTitleName keeps a date name as is and gives others the next free date name', () => {
+    // Tap-and-dismiss on a date-named game opens an empty field; it must not rename the game.
+    expect(emptyTitleName('Thu, Dec 24 (2)', d, ['Tournament'])).toBe('Thu, Dec 24 (2)');
+    expect(emptyTitleName('Thu, Dec 24', d, ['Thu, Dec 24'])).toBe('Thu, Dec 24');
+    expect(emptyTitleName('Tournament', d, ['Thu, Dec 24'])).toBe('Thu, Dec 24 (2)');
+    expect(emptyTitleName('Untitled Game', d, [])).toBe('Thu, Dec 24');
   });
 
   it('a suffixed default hides its date and is a placeholder', () => {
