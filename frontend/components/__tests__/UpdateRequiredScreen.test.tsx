@@ -39,3 +39,11 @@ it('centers the capped button instead of stretching it', () => {
   expect(style.width).toBe('100%');
   expect(style.maxWidth).toBe(420);
 });
+
+it('says only that the version is no longer supported', () => {
+  const texts = render()
+    .root.findAll((n: any) => typeof n.props.children === 'string')
+    .map((n: any) => n.props.children.replace(/\s+/g, ' ').trim());
+  expect(texts).toContain('This version of Cash Cage is no longer supported.');
+  expect(texts.some((t: string) => /Your games stay|Update to keep/.test(t))).toBe(false);
+});

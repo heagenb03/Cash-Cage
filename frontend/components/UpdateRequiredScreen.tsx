@@ -17,8 +17,7 @@ export default function UpdateRequiredScreen(): React.ReactElement {
         Update required
       </Text>
       <Text style={styles.body}>
-        This version of Cash Cage is no longer supported. Update to keep using it. Your games stay on
-        this device.
+        This version of Cash Cage is no longer supported.
       </Text>
       <Pressable
         style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
