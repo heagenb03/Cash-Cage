@@ -44,6 +44,7 @@ import SummaryHudHeader from '@/components/summary/SummaryHudHeader';
 import SummaryView from '@/components/summary/SummaryView';
 import ActivityIconButton from '@/components/activity/ActivityIconButton';
 import { hasActivity } from '@/utils/activityRows';
+import { shouldHideRepeatedDate } from '@/utils/gameName';
 
 /**
  * Ceiling on how long the share sheet may be delayed by the share-document
@@ -646,9 +647,11 @@ function GameSummaryContentBody({ game, allowReopen, onOpenActivity }: GameSumma
         <View style={styles.headerTitleRow}>
           <View style={styles.titleColumn}>
             <Text style={styles.gameTitle}>{game.name}</Text>
-            <Text style={styles.gameDate}>
-              {new Date(game.date).toLocaleDateString('en-US')}
-            </Text>
+            {!shouldHideRepeatedDate(game.name, game.date) && (
+              <Text style={styles.gameDate}>
+                {new Date(game.date).toLocaleDateString('en-US')}
+              </Text>
+            )}
           </View>
           <View style={styles.headerIcons}>
             {onOpenActivity && hasActivity(game.activity) && (

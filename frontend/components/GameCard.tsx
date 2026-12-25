@@ -10,6 +10,7 @@ import { useCurrency } from '@/contexts/CurrencyContext';
 import { calculateBuyinTotal } from '@/utils/gamePot';
 import { formattersFor, gameCurrencyCode } from '@/utils/gameCurrency';
 import Colors from '@/constants/Colors';
+import { shouldHideRepeatedDate } from '@/utils/gameName';
 
 interface GameCardProps {
   game: Game;
@@ -97,7 +98,8 @@ const GameCard: React.FC<GameCardProps> = ({ game, onPress, onDelete, isComplete
   const potText = formatAmount(totalPot);
   const playerCount = game.players.length;
   const playersText = `${playerCount} ${playerCount === 1 ? 'player' : 'players'}`;
-  const metaLine = `${playersText} · ${formatDate(game.date)}`;
+  const hideDate = shouldHideRepeatedDate(game.name, game.date);
+  const metaLine = hideDate ? playersText : `${playersText} · ${formatDate(game.date)}`;
 
   return (
     <Swipeable
@@ -125,7 +127,7 @@ const GameCard: React.FC<GameCardProps> = ({ game, onPress, onDelete, isComplete
         <Animated.View
           accessible={true}
           accessibilityRole="button"
-          accessibilityLabel={`${game.name}, ${formatDate(game.date)}, ${playersText}, pot ${potText}`}
+          accessibilityLabel={`${game.name}, ${hideDate ? '' : `${formatDate(game.date)}, `}${playersText}, pot ${potText}`}
           accessibilityHint={isCompleted ? "View game summary" : "Open active game"}
           style={[
             styles.gameCard,

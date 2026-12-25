@@ -24,6 +24,7 @@ import { formatStreakLabel } from '@/utils/recordFormat';
 import type { PaywallTrigger } from '@/utils/paywallTrigger';
 import { statAccess, StatId } from '@/utils/statGate';
 import { outcomeOf, PlayerGameRow, PlayerStats, round2, Streak } from '@/utils/tableStats';
+import { shouldHideRepeatedDate } from '@/utils/gameName';
 import {
   formatDayRange,
   formatShortDate,
@@ -254,7 +255,11 @@ export default function PlayerStatsSheet({
                           value={netBalanceDisplay(stats.biggestWin.net, formatAmount)}
                           valueColor={Colors.dark.statUp}
                           title={stats.biggestWin.gameName}
-                          detail={formatDate(stats.biggestWin.date)}
+                          detail={
+                            shouldHideRepeatedDate(stats.biggestWin.gameName, stats.biggestWin.date)
+                              ? undefined
+                              : formatDate(stats.biggestWin.date)
+                          }
                         />
                       ) : (
                         <StatCard label="BIGGEST NIGHT" value={DASH} />
@@ -265,7 +270,11 @@ export default function PlayerStatsSheet({
                           value={netBalanceDisplay(stats.biggestLoss.net, formatAmount)}
                           valueColor={Colors.dark.statDown}
                           title={stats.biggestLoss.gameName}
-                          detail={formatDate(stats.biggestLoss.date)}
+                          detail={
+                            shouldHideRepeatedDate(stats.biggestLoss.gameName, stats.biggestLoss.date)
+                              ? undefined
+                              : formatDate(stats.biggestLoss.date)
+                          }
                         />
                       ) : (
                         <StatCard label="WORST NIGHT" value={DASH} />

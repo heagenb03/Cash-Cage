@@ -9,6 +9,7 @@ import { statAccess } from '@/utils/statGate';
 import { formatDayRange, formatMonthYear, formatShortDate } from '@/utils/formatUtils';
 import { RECORD_LABELS, formatRecordValue, recordValueColor } from '@/utils/recordFormat';
 import type { TableRecord } from '@/utils/tableStats';
+import { shouldHideRepeatedDate } from '@/utils/gameName';
 
 interface Props {
   records: TableRecord[];
@@ -31,8 +32,10 @@ function recordDetail(r: TableRecord): string | undefined {
     default:
       break;
   }
-  const datePart =
-    r.startDate && r.date
+  const repeatsDate = !r.startDate && !!r.date && !!r.gameName && shouldHideRepeatedDate(r.gameName, r.date);
+  const datePart = repeatsDate
+    ? undefined
+    : r.startDate && r.date
       ? formatDayRange(r.startDate, r.date)
       : r.date
         ? formatShortDate(r.date)

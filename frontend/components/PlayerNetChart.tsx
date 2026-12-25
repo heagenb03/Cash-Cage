@@ -27,6 +27,7 @@ import {
 } from '@/utils/netChart';
 import type { StatAccess } from '@/utils/statGate';
 import { outcomeOf, PlayerGameRow } from '@/utils/tableStats';
+import { shouldHideRepeatedDate } from '@/utils/gameName';
 
 const CHART_HEIGHT = 180;
 const MUTED = Colors.dark.textMuted;
@@ -192,7 +193,9 @@ export default function PlayerNetChart({ rows, width, now, access = 'open', onLo
       <View style={styles.readoutRow} testID="net-readout">
         {row ? (
           <>
-            <Text style={styles.readoutFixed}>{`${formatShortDate(row.date)} · `}</Text>
+            {!shouldHideRepeatedDate(row.gameName, row.date) && (
+              <Text style={styles.readoutFixed}>{`${formatShortDate(row.date)} · `}</Text>
+            )}
             <Text style={styles.readoutName} numberOfLines={1}>
               {row.gameName}
             </Text>

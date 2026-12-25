@@ -37,6 +37,7 @@ jest.mock('@/contexts/CurrencyContext', () => ({
 import GameCard from '@/components/GameCard';
 import { Text } from '@/components/Themed';
 import { Game } from '@/types/game';
+import { defaultGameName } from '@/utils/gameName';
 
 const DATE = new Date(2026, 7, 6);
 
@@ -100,6 +101,24 @@ describe('GameCard (design C)', () => {
 
   it('muted line is "N players · date"', () => {
     expect(texts(render(POT_GAME))).toContain('12 players · Aug 6, 2026');
+  });
+
+  it('date-named current-year game hides the repeated date (text and a11y label)', () => {
+    const r = render(makeGame(2, [20, 30], defaultGameName(DATE)));
+    expect(texts(r)).toContain('2 players');
+    expect(texts(r).some((t) => t.includes('Aug 6, 2026'))).toBe(false);
+    const l = labels(r).find((x) => x.includes('pot'))!;
+    expect(l).toBe(`${defaultGameName(DATE)}, 2 players, pot $50.00`);
+  });
+
+  it('a named game keeps "N players · date"', () => {
+    expect(texts(render(makeGame(2, [20, 30], 'Friday Night Poker')))).toContain('2 players · Aug 6, 2026');
+  });
+
+  it('a date-named game from last year still shows its date', () => {
+    const old = new Date(new Date().getFullYear() - 1, 7, 6);
+    const g = { ...makeGame(2, [20, 30], defaultGameName(old)), date: old };
+    expect(texts(render(g))).toContain(`2 players · Aug 6, ${old.getFullYear()}`);
   });
 
   it('singular player', () => {

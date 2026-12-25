@@ -48,6 +48,7 @@ import SharedGameChrome from '@/components/summary/SharedGameChrome';
 import ActivityLogView from '@/components/activity/ActivityLogView';
 import ActivityIconButton from '@/components/activity/ActivityIconButton';
 import { hasActivity } from '@/utils/activityRows';
+import { shouldHideRepeatedDate } from '@/utils/gameName';
 
 export default function SharedGameScreen() {
   const params = useLocalSearchParams<{ shareId?: string }>();
@@ -253,7 +254,9 @@ export default function SharedGameScreen() {
             is one screen-reader announcement instead of two fragments. */}
         <Text style={styles.gameMeta}>
           {[
-            new Date(snapshot.date).toLocaleDateString('en-US'),
+            shouldHideRepeatedDate(snapshot.gameName, snapshot.date)
+              ? null
+              : new Date(snapshot.date).toLocaleDateString('en-US'),
             sharedAt && sharedAt.getTime() > 0 ? formatSharedAgo(sharedAt, new Date()) : null,
           ]
             .filter(Boolean)

@@ -24,6 +24,7 @@ import {
   type LinkGroup,
 } from '@/utils/linkPastGames';
 import { outcomeOf } from '@/utils/tableStats';
+import { shouldHideRepeatedDate } from '@/utils/gameName';
 
 const MUTED = Colors.dark.textMuted;
 const EVEN = 'rgba(255,255,255,0.6)';
@@ -213,14 +214,20 @@ export default function LinkPastGamesSheet({
                                 <Check
                                   state={rowState}
                                   onPress={() => toggle([e])}
-                                  label={`${e.gameName}, ${formatShortDate(e.date)}`}
+                                  label={
+                                    shouldHideRepeatedDate(e.gameName, e.date)
+                                      ? e.gameName
+                                      : `${e.gameName}, ${formatShortDate(e.date)}`
+                                  }
                                   testID={`link-entry-check-${refKey(e.ref)}`}
                                 />
                                 <View style={styles.entryLeft}>
                                   <Text style={styles.entryName} numberOfLines={1}>
                                     {e.gameName}
                                   </Text>
-                                  <Text style={styles.entryDate}>{formatShortDate(e.date)}</Text>
+                                  {!shouldHideRepeatedDate(e.gameName, e.date) && (
+                                    <Text style={styles.entryDate}>{formatShortDate(e.date)}</Text>
+                                  )}
                                 </View>
                                 <Text style={[styles.entryNet, { color: netColor(e.net) }]}>
                                   {netBalanceDisplay(e.net, formatters(e.currency ?? accountCurrency))}
