@@ -45,7 +45,7 @@ describe('buildAddPlayerPickerListData', () => {
   it('disables a row whose name is already in the game and flags it inGame', () => {
     const items = buildAddPlayerPickerListData(
       [row('s1', 'Ada'), row('s2', 'Bob')],
-      name => name === 'Ada',
+      r => r.name === 'Ada',
       false,
     );
     expect(items.map(i => [i.inGame, i.disabled])).toEqual([[true, true], [false, false]]);
@@ -60,5 +60,21 @@ describe('buildAddPlayerPickerListData', () => {
   it('preserves the caller-supplied order', () => {
     const items = buildAddPlayerPickerListData([row('s2', 'Zed'), row('s1', 'Ada')], noneInGame, false);
     expect(items.map(i => i.name)).toEqual(['Zed', 'Ada']);
+  });
+});
+
+describe('buildAddPlayerPickerListData isInGame', () => {
+  it('passes the whole row to isInGame and follows its answer', () => {
+    const seen: PickerRowSource[] = [];
+    const items = buildAddPlayerPickerListData(
+      [row('s1', 'Ada', 'Venmo · @ada'), row('s2', 'Bob')],
+      r => {
+        seen.push(r);
+        return r.id === 's2';
+      },
+      false,
+    );
+    expect(seen).toEqual([row('s1', 'Ada', 'Venmo · @ada'), row('s2', 'Bob')]);
+    expect(items.map(i => [i.inGame, i.disabled])).toEqual([[false, false], [true, true]]);
   });
 });

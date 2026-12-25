@@ -1,4 +1,4 @@
-import { isNameTakenInGame, findPlayerByName, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, isLastAddVisibleInList, shouldShowAddedConfirmation, sortSavedByName, isLosslessUndo, addedConfirmationPlacement, postAddFocusTarget, shouldOfferLinkAfterAdd } from '../addPlayer';
+import { isNameTakenInGame, findPlayerByName, findPlayerForSaved, isSavedInGame, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, isLastAddVisibleInList, shouldShowAddedConfirmation, sortSavedByName, isLosslessUndo, addedConfirmationPlacement, postAddFocusTarget, shouldOfferLinkAfterAdd } from '../addPlayer';
 import type { Player, Transaction } from '@/types/game';
 import type { SavedPlayer } from '@/services/savedPlayersService';
 
@@ -358,5 +358,31 @@ describe('shouldOfferLinkAfterAdd', () => {
   });
   it('is false for a forced-unlinked add', () => {
     expect(shouldOfferLinkAfterAdd({ createdSavedId: 'sp_1', bound: false, forceUnlinked: true })).toBe(false);
+  });
+});
+
+describe('findPlayerForSaved', () => {
+  const linked = (id: string, name: string, savedPlayerId?: string): Player => ({
+    id,
+    name,
+    ...(savedPlayerId ? { savedPlayerId } : {}),
+  });
+  const bob = { id: 's1', name: 'Bob' };
+
+  it('returns the linked slot after a rename for this game', () => {
+    expect(findPlayerForSaved([linked('p1', 'Robert', 's1')], bob)?.id).toBe('p1');
+  });
+  it('prefers the linked slot over an unlinked name match', () => {
+    expect(findPlayerForSaved([linked('p2', 'Bob'), linked('p1', 'Robert', 's1')], bob)?.id).toBe('p1');
+  });
+  it('falls back to an unlinked name match', () => {
+    expect(findPlayerForSaved([linked('p2', 'bob ')], bob)?.id).toBe('p2');
+  });
+  it('returns null when neither the link nor the name matches', () => {
+    expect(findPlayerForSaved([linked('p3', 'Cyd', 's9')], bob)).toBeNull();
+  });
+  it('isSavedInGame agrees with findPlayerForSaved', () => {
+    expect(isSavedInGame([linked('p1', 'Robert', 's1')], bob)).toBe(true);
+    expect(isSavedInGame([linked('p3', 'Cyd', 's9')], bob)).toBe(false);
   });
 });

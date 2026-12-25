@@ -22,7 +22,7 @@ export type AddPlayerPickerItem = {
   id: string;
   name: string;
   badge: string | null;
-  /** True when a player of this name is already in the game — renders "Added ✓". */
+  /** True when this saved player is already in the game (by link or name) — renders "Added ✓". */
   inGame: boolean;
   /** True when the row must not respond to taps (already in game, or player cap hit). */
   disabled: boolean;
@@ -35,16 +35,17 @@ export type AddPlayerPickerItem = {
 /**
  * Projects already-filtered, already-sorted saved rows into picker items.
  *
- * `isInGame` is matched by NAME, not id, because the add flow can create an
- * in-game player whose name matches a saved entry it was never linked to.
+ * `isInGame` gets the whole row: the caller matches by link (`savedPlayerId`) and then
+ * by name, because the add flow can create an in-game player whose name matches a saved
+ * entry it was never linked to, and a "Just this game" rename keeps the link but not the name.
  */
 export function buildAddPlayerPickerListData(
   rows: readonly PickerRowSource[],
-  isInGame: (name: string) => boolean,
+  isInGame: (row: PickerRowSource) => boolean,
   atPlayerCap: boolean,
 ): AddPlayerPickerItem[] {
   return rows.map((r, index) => {
-    const inGame = isInGame(r.name);
+    const inGame = isInGame(r);
     return {
       type: 'savedRow' as const,
       key: r.id,

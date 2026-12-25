@@ -18,15 +18,31 @@ export function isNameTakenInGame(players: Player[], name: string): boolean {
  * The in-game player whose name matches `name` (trimmed, case-insensitive), or null.
  * Searches active AND completed players, exactly like isNameTakenInGame.
  *
- * The find-one counterpart to isNameTakenInGame — they MUST agree, because a saved row's
- * "Added ✓" state comes from one and its undo target from the other. A divergence renders
- * an Undo control that does nothing when tapped, which is why they live side by side and
- * share `norm`.
+ * The find-one counterpart to isNameTakenInGame (same `norm`). Saved picker rows do not
+ * call it directly: their "Added ✓" state and Undo target come from isSavedInGame /
+ * findPlayerForSaved below, which fall back to this for the name match.
  */
 export function findPlayerByName(players: Player[], name: string): Player | null {
   const target = norm(name);
   if (!target) return null;
   return players.find(p => norm(p.name) === target) ?? null;
+}
+
+/**
+ * The in-game player a saved entry stands for: the slot linked to it (`savedPlayerId`),
+ * else an unlinked-or-linked player of the same name (findPlayerByName). A slot renamed
+ * with "Just this game" keeps its link, so it still counts (bug-791 follow-up).
+ *
+ * The picker's "Added ✓" state (isSavedInGame) and its Undo target (this) MUST agree:
+ * a divergence renders an Undo that does nothing, or one that adds a second player.
+ */
+export function findPlayerForSaved(players: Player[], saved: { id: string; name: string }): Player | null {
+  return players.find(p => p.savedPlayerId === saved.id) ?? findPlayerByName(players, saved.name);
+}
+
+/** True when the saved entry is already in the game; the predicate form of findPlayerForSaved. */
+export function isSavedInGame(players: Player[], saved: { id: string; name: string }): boolean {
+  return findPlayerForSaved(players, saved) !== null;
 }
 
 /**

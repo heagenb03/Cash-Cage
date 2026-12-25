@@ -57,7 +57,7 @@ import { computeRoundingDistortion, PlayerDistortion } from '@/utils/roundingUti
 import { getPaymentMethodMeta } from '@/constants/PaymentMethods';
 import { formatHandleForDisplay } from '@/utils/paymentLinks';
 import { resolvePayment, resolveDefaultMethod, paymentWriteBackAction, paymentWriteBackPatch } from '@/utils/paymentMethods';
-import { isNameTakenInGame, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, shouldShowAddedConfirmation, sortSavedByName, findPlayerByName, isLosslessUndo, postAddFocusTarget, addedConfirmationPlacement, shouldOfferLinkAfterAdd } from '@/utils/addPlayer';
+import { isNameTakenInGame, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, shouldShowAddedConfirmation, sortSavedByName, findPlayerForSaved, isSavedInGame, isLosslessUndo, postAddFocusTarget, addedConfirmationPlacement, shouldOfferLinkAfterAdd } from '@/utils/addPlayer';
 import { useLinkPastGames } from '@/hooks/useLinkPastGames';
 import { formatSettingsSummary, toleranceCaption } from '@/utils/settingsSummary';
 import { addPlayerCardMaxHeight } from '@/utils/modalCardHeight';
@@ -591,7 +591,7 @@ function ActiveGameScreenBody() {
     () =>
       buildAddPlayerPickerListData(
         filteredSaved.map(p => ({ id: p.id, name: p.name, badge: savedBadge(p) })),
-        name => isNameTakenInGame(activeGame?.players ?? [], name),
+        row => isSavedInGame(activeGame?.players ?? [], row),
         !canAddMorePlayers(activeGame?.players.length ?? 0, isPro),
       ),
     [filteredSaved, activeGame, isPro],
@@ -910,7 +910,7 @@ function ActiveGameScreenBody() {
   // A row whose player is already in the game arrives here from its Undo control
   // (the row itself is inert) and means "take that add back".
   const handleSelectSaved = (p: SavedPlayer) => {
-    const existing = findPlayerByName(activeGame.players, p.name);
+    const existing = findPlayerForSaved(activeGame.players, p);
     if (existing) {
       handleUndoAdd(existing);
       return;
@@ -1098,6 +1098,14 @@ function ActiveGameScreenBody() {
         Alert.alert('Which one?', `Tap the "${name}" you mean in the list above.`);
         return;
       }
+    }
+
+    // A saved player already in the game under another name (renamed with "Just this game")
+    // keeps its link: binding it again would put the same person in twice.
+    const linkedSlot = bound ? activeGame.players.find(p => p.savedPlayerId === bound!.id) : undefined;
+    if (bound && linkedSlot) {
+      Alert.alert('Already in this game', `${bound.name} is already in this game as "${linkedSlot.name}".`);
+      return;
     }
 
     addingPlayerRef.current = true;
