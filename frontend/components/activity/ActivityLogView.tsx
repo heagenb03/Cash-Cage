@@ -196,6 +196,9 @@ const styles = StyleSheet.create({
   amount: {
     flexShrink: 1,
     fontSize: 16,
+    // Pinned: on Android adjustsFontSizeToFit shrinks the box with the glyphs, so a
+    // shrunk amount sat a few px high against its row (22 = the unshrunk 16pt line).
+    lineHeight: 22,
     fontWeight: 'bold',
     fontFamily: 'SpaceMono',
     color: textPrimary,
