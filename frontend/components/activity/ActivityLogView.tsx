@@ -161,12 +161,16 @@ const toneColor: Record<ActivityTone, string> = {
 
 const { border, textMuted, textPrimary, textSecondary } = Colors.dark;
 
+// Air above the FILTER BY PLAYER header: under the stats row in a game, under the back row on a
+// shared link. One value, so both log pages space their first section the same.
+const FIRST_SECTION_GAP = 28;
+
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 20, paddingBottom: 32 },
   header: { backgroundColor: 'transparent' },
   // No stats row above (shared link): give the first section header its own air.
-  headerNoStats: { marginTop: 24 },
-  statsWrap: { backgroundColor: 'transparent', marginBottom: 28 },
+  headerNoStats: { marginTop: FIRST_SECTION_GAP },
+  statsWrap: { backgroundColor: 'transparent', marginBottom: FIRST_SECTION_GAP },
   row: {
     backgroundColor: 'transparent',
     flexDirection: 'row',
