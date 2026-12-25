@@ -40,6 +40,15 @@ export function findPlayerForSaved(players: Player[], saved: { id: string; name:
   return players.find(p => p.savedPlayerId === saved.id) ?? findPlayerByName(players, saved.name);
 }
 
+/**
+ * The in-game player linked to this saved entry, by savedPlayerId only (no name fallback).
+ * Finds a slot renamed with "Just this game", so the typed-name hint and the Add check
+ * can both say the saved player is already in the game under another name.
+ */
+export function findLinkedSlot(players: Player[], savedId: string): Player | null {
+  return players.find(p => p.savedPlayerId === savedId) ?? null;
+}
+
 /** True when the saved entry is already in the game; the predicate form of findPlayerForSaved. */
 export function isSavedInGame(players: Player[], saved: { id: string; name: string }): boolean {
   return findPlayerForSaved(players, saved) !== null;

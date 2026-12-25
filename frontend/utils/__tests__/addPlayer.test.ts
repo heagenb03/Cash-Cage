@@ -1,4 +1,4 @@
-import { isNameTakenInGame, findPlayerByName, findPlayerForSaved, isSavedInGame, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, isLastAddVisibleInList, shouldShowAddedConfirmation, sortSavedByName, isLosslessUndo, addedConfirmationPlacement, postAddFocusTarget, shouldOfferLinkAfterAdd } from '../addPlayer';
+import { isNameTakenInGame, findPlayerByName, findPlayerForSaved, isSavedInGame, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, isLastAddVisibleInList, shouldShowAddedConfirmation, sortSavedByName, isLosslessUndo, addedConfirmationPlacement, postAddFocusTarget, shouldOfferLinkAfterAdd, findLinkedSlot } from '../addPlayer';
 import type { Player, Transaction } from '@/types/game';
 import type { SavedPlayer } from '@/services/savedPlayersService';
 
@@ -384,5 +384,31 @@ describe('findPlayerForSaved', () => {
   it('isSavedInGame agrees with findPlayerForSaved', () => {
     expect(isSavedInGame([linked('p1', 'Robert', 's1')], bob)).toBe(true);
     expect(isSavedInGame([linked('p3', 'Cyd', 's9')], bob)).toBe(false);
+  });
+});
+
+// remaining-build-7: the typed-name hint must know a saved player is already in the game
+// under another name ("Just this game" rename) before the Add tap.
+describe('findLinkedSlot', () => {
+  const slot = (id: string, name: string, savedPlayerId?: string, completed = false): Player => ({
+    id,
+    name,
+    ...(savedPlayerId ? { savedPlayerId } : {}),
+    ...(completed ? { completedAt: new Date() } : {}),
+  });
+
+  it('returns the in-game slot that carries the saved id, whatever its name', () => {
+    const players = [slot('p1', 'Phil'), slot('p2', 'Doyle B', 's_Doyle')];
+    expect(findLinkedSlot(players, 's_Doyle')?.name).toBe('Doyle B');
+  });
+
+  it('matches by id only, never by name', () => {
+    const players = [slot('p1', 'Doyle')];
+    expect(findLinkedSlot(players, 's_Doyle')).toBeNull();
+  });
+
+  it('returns a completed linked slot too', () => {
+    const players = [slot('p2', 'Doyle B', 's_Doyle', true)];
+    expect(findLinkedSlot(players, 's_Doyle')?.id).toBe('p2');
   });
 });

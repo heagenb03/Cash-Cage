@@ -57,7 +57,7 @@ import { computeRoundingDistortion, PlayerDistortion } from '@/utils/roundingUti
 import { getPaymentMethodMeta } from '@/constants/PaymentMethods';
 import { formatHandleForDisplay } from '@/utils/paymentLinks';
 import { resolvePayment, resolveDefaultMethod, paymentWriteBackAction, paymentWriteBackPatch } from '@/utils/paymentMethods';
-import { isNameTakenInGame, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, shouldShowAddedConfirmation, sortSavedByName, findPlayerForSaved, isSavedInGame, isLosslessUndo, postAddFocusTarget, addedConfirmationPlacement, shouldOfferLinkAfterAdd } from '@/utils/addPlayer';
+import { isNameTakenInGame, matchSavedByExactName, filterSavedByQuery, formatAddedConfirmation, singleExactSavedMatch, shouldShowAddedConfirmation, sortSavedByName, findPlayerForSaved, isSavedInGame, isLosslessUndo, postAddFocusTarget, addedConfirmationPlacement, shouldOfferLinkAfterAdd, findLinkedSlot } from '@/utils/addPlayer';
 import { useLinkPastGames } from '@/hooks/useLinkPastGames';
 import { formatSettingsSummary, toleranceCaption } from '@/utils/settingsSummary';
 import { addPlayerCardMaxHeight } from '@/utils/modalCardHeight';
@@ -891,6 +891,8 @@ function ActiveGameScreenBody() {
   // The single saved player an untapped typed name exactly matches (else null).
   // Mutually exclusive with isTypedNew (which excludes exact matches).
   const typedExactMatch = selectedSavedId == null ? singleExactSavedMatch(savedPlayers, newPlayerName) : null;
+  // remaining-build-7: say so before Add when that saved player is already in the game under another name.
+  const typedLinkedSlot = typedExactMatch && activeGame ? findLinkedSlot(activeGame.players, typedExactMatch.id) : null;
   const committingTapped = selectedSavedId != null;            // decisive pick — list hidden
   const committingTyped = hasSubject && selectedSavedId == null; // still searching / brand-new
 
@@ -1103,7 +1105,7 @@ function ActiveGameScreenBody() {
 
     // A saved player already in the game under another name (renamed with "Just this game")
     // keeps its link: binding it again would put the same person in twice.
-    const linkedSlot = bound ? activeGame.players.find(p => p.savedPlayerId === bound!.id) : undefined;
+    const linkedSlot = bound ? findLinkedSlot(activeGame.players, bound.id) : null;
     if (bound && linkedSlot) {
       Alert.alert('Already in this game', `${bound.name} is already in this game as "${linkedSlot.name}".`);
       return;
@@ -1694,6 +1696,19 @@ function ActiveGameScreenBody() {
                 <Ionicons name="close-circle-outline" size={16} color="rgba(255,255,255,0.5)" />
                 <Text style={styles.identityUnlinkedText} numberOfLines={1}>Adding as new · not linked</Text>
                 <Text style={styles.identityAction}>Undo</Text>
+              </TouchableOpacity>
+            ) : typedLinkedSlot ? (
+              <TouchableOpacity
+                style={styles.identityRow}
+                onPress={() => setForceUnlinked(true)}
+                accessibilityRole="button"
+                accessibilityLabel={`Already in this game as ${typedLinkedSlot.name}. Add as new`}
+              >
+                <Ionicons name="information-circle-outline" size={16} color="rgba(255,255,255,0.5)" />
+                <Text style={styles.identityUnlinkedText} numberOfLines={1}>
+                  Already in this game as {typedLinkedSlot.name}
+                </Text>
+                <Text style={styles.identityAction}>Add as new</Text>
               </TouchableOpacity>
             ) : (
               <TouchableOpacity style={styles.identityRow} onPress={() => setForceUnlinked(true)}>
