@@ -16,7 +16,18 @@ describe('moneyCell', () => {
   it('maps short', () => {
     expect(moneyCell({ kind: 'short', amount: 15 }, F)).toEqual({ label: 'SHORT', value: '$15', tone: 'warn' });
   });
-  it('maps over', () => {
-    expect(moneyCell({ kind: 'over', amount: 5 }, F)).toEqual({ label: 'OVER', value: '$5', tone: 'warn' });
+  it('maps over within tolerance to normal tone', () => {
+    expect(moneyCell({ kind: 'over', amount: 1, withinTolerance: true }, F)).toEqual({
+      label: 'OVER',
+      value: '$1',
+      tone: 'normal',
+    });
+  });
+  it('maps over beyond tolerance to warn tone', () => {
+    expect(moneyCell({ kind: 'over', amount: 5, withinTolerance: false }, F)).toEqual({
+      label: 'OVER',
+      value: '$5',
+      tone: 'warn',
+    });
   });
 });

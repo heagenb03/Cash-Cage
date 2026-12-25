@@ -21,7 +21,11 @@ export function moneyCell(money: MoneyState, formatAmount: (n: number) => string
     case 'short':
       return { label: 'SHORT', value: formatAmount(money.amount), tone: 'warn' };
     case 'over':
-      return { label: 'OVER', value: formatAmount(money.amount), tone: 'warn' };
+      return {
+        label: 'OVER',
+        value: formatAmount(money.amount),
+        tone: money.withinTolerance ? 'normal' : 'warn',
+      };
   }
 }
 

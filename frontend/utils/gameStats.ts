@@ -6,7 +6,10 @@ export type MoneyState =
   | { kind: 'toCashOut'; amount: number } // amount >= 0
   | { kind: 'balanced' }
   | { kind: 'short'; amount: number } // buy-ins > cash-outs beyond tolerance, all done
-  | { kind: 'over'; amount: number }; // cash-outs > buy-ins (beyond tolerance when all done; any amount > 0 mid-game)
+  // cash-outs > buy-ins: any amount > 0 mid-game, beyond tolerance when all done.
+  // withinTolerance is true only mid-game, for an overage <= tolerance (shown without
+  // the warning colour; the tolerance is the solver's absorb limit, not "doesn't matter").
+  | { kind: 'over'; amount: number; withinTolerance: boolean };
 
 export interface GameStats {
   pot: number; // total buy-ins
@@ -42,13 +45,16 @@ export function computeGameStats(
 
   let money: MoneyState;
   if (!allDone) {
-    money = diff >= 0 ? { kind: 'toCashOut', amount: diff } : { kind: 'over', amount: -diff };
+    money =
+      diff >= 0
+        ? { kind: 'toCashOut', amount: diff }
+        : { kind: 'over', amount: -diff, withinTolerance: -diff <= tolerance };
   } else if (Math.abs(diff) <= tolerance) {
     money = { kind: 'balanced' };
   } else if (diff > 0) {
     money = { kind: 'short', amount: diff };
   } else {
-    money = { kind: 'over', amount: -diff };
+    money = { kind: 'over', amount: -diff, withinTolerance: false };
   }
 
   return { pot, playerCount, stillIn, isCompleted, allDone, money };

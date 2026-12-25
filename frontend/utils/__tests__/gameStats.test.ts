@@ -57,7 +57,39 @@ describe('computeGameStats', () => {
       game([player('a'), player('b'), player('c', true)], [['a', 'buyin', 2100], ['c', 'cashout', 2480]]),
       2.5,
     );
-    expect(s.money).toEqual({ kind: 'over', amount: 380 });
+    expect(s.money).toEqual({ kind: 'over', amount: 380, withinTolerance: false });
+  });
+
+  it('mid-game over within tolerance → withinTolerance true', () => {
+    const s = computeGameStats(
+      game([player('a'), player('b', true)], [['a', 'buyin', 100], ['b', 'cashout', 101]]),
+      2.5,
+    );
+    expect(s.money).toEqual({ kind: 'over', amount: 1, withinTolerance: true });
+  });
+
+  it('mid-game over exactly at tolerance → withinTolerance true', () => {
+    const s = computeGameStats(
+      game([player('a'), player('b', true)], [['a', 'buyin', 100], ['b', 'cashout', 102.5]]),
+      2.5,
+    );
+    expect(s.money).toEqual({ kind: 'over', amount: 2.5, withinTolerance: true });
+  });
+
+  it('mid-game over beyond tolerance → withinTolerance false', () => {
+    const s = computeGameStats(
+      game([player('a'), player('b', true)], [['a', 'buyin', 100], ['b', 'cashout', 105]]),
+      2.5,
+    );
+    expect(s.money).toEqual({ kind: 'over', amount: 5, withinTolerance: false });
+  });
+
+  it('Exact tolerance: one-cent mid-game over → withinTolerance false', () => {
+    const s = computeGameStats(
+      game([player('a'), player('b', true)], [['a', 'buyin', 100], ['b', 'cashout', 100.01]]),
+      0,
+    );
+    expect(s.money).toEqual({ kind: 'over', amount: 0.01, withinTolerance: false });
   });
 
   it('all done, |diff| 2 <= tolerance 2.5 → balanced', () => {
@@ -82,7 +114,7 @@ describe('computeGameStats', () => {
       game([player('a', true)], [['a', 'buyin', 100], ['a', 'cashout', 115]]),
       2.5,
     );
-    expect(s.money).toEqual({ kind: 'over', amount: 15 });
+    expect(s.money).toEqual({ kind: 'over', amount: 15, withinTolerance: false });
   });
 
   it('status completed with players lacking completedAt → allDone, isCompleted', () => {
