@@ -104,11 +104,13 @@ describe('GameCard (design C)', () => {
   });
 
   it('date-named current-year game hides the repeated date (text and a11y label)', () => {
-    const r = render(makeGame(2, [20, 30], defaultGameName(DATE)));
+    // Current year on purpose: the rule compares against the real clock.
+    const now = new Date(new Date().getFullYear(), 7, 6);
+    const r = render({ ...makeGame(2, [20, 30], defaultGameName(now)), date: now });
     expect(texts(r)).toContain('2 players');
-    expect(texts(r).some((t) => t.includes('Aug 6, 2026'))).toBe(false);
+    expect(texts(r).some((t) => t.includes(`Aug 6, ${now.getFullYear()}`))).toBe(false);
     const l = labels(r).find((x) => x.includes('pot'))!;
-    expect(l).toBe(`${defaultGameName(DATE)}, 2 players, pot $50.00`);
+    expect(l).toBe(`${defaultGameName(now)}, 2 players, pot $50.00`);
   });
 
   it('a named game keeps "N players · date"', () => {
