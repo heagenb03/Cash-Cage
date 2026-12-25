@@ -122,6 +122,7 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 11,
+    lineHeight: 14,
     fontWeight: 'bold',
     color: Colors.dark.purp,
     textTransform: 'uppercase',
