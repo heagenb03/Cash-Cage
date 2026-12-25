@@ -13,8 +13,8 @@ function render(props: Partial<React.ComponentProps<typeof PlayerFilterChips>> =
     tree = renderer.create(
       <PlayerFilterChips
         names={['Ada', 'Bob', 'Cal']}
-        selectedName={null}
-        onSelect={onSelect}
+        selectedNames={[]}
+        onChange={onSelect}
         {...props}
       />,
     );
@@ -48,32 +48,44 @@ describe('rendering', () => {
 });
 
 describe('selection', () => {
-  it('selects an unselected chip', () => {
+  it('adds an unselected chip to the selection', () => {
     const { tree, onSelect } = render();
     act(() => { chipFor(tree, 'Bob').props.onPress(); });
-    expect(onSelect).toHaveBeenCalledWith('Bob');
+    expect(onSelect).toHaveBeenCalledWith(['Bob']);
   });
 
-  it('CLEARS when the already-selected chip is tapped again', () => {
-    // Tapping again clears — the documented escape hatch. Without it a viewer
-    // who taps the wrong name has no way back to the full list.
-    const { tree, onSelect } = render({ selectedName: 'Bob' });
-    act(() => { chipFor(tree, 'Bob').props.onPress(); });
-    expect(onSelect).toHaveBeenCalledWith(null);
-  });
-
-  it('switches straight from one selection to another', () => {
-    const { tree, onSelect } = render({ selectedName: 'Bob' });
+  it('adds to an existing selection (multi-select)', () => {
+    const { tree, onSelect } = render({ selectedNames: ['Bob'] });
     act(() => { chipFor(tree, 'Cal').props.onPress(); });
-    expect(onSelect).toHaveBeenCalledWith('Cal');
+    expect(onSelect).toHaveBeenCalledWith(['Bob', 'Cal']);
+  });
+
+  it('removes a selected chip when tapped again; none left = empty', () => {
+    const { tree, onSelect } = render({ selectedNames: ['Bob'] });
+    act(() => { chipFor(tree, 'Bob').props.onPress(); });
+    expect(onSelect).toHaveBeenCalledWith([]);
   });
 });
 
 describe('accessibility', () => {
   it('reports selected state to assistive tech', () => {
-    const { tree } = render({ selectedName: 'Bob' });
+    const { tree } = render({ selectedNames: ['Bob'] });
     expect(chipFor(tree, 'Bob').props.accessibilityState).toEqual({ selected: true });
     expect(chipFor(tree, 'Ada').props.accessibilityState).toEqual({ selected: false });
+  });
+
+  it('hints add / remove', () => {
+    const { tree } = render({ selectedNames: ['Bob'] });
+    expect(chipFor(tree, 'Bob').props.accessibilityHint).toBe('Removes this player from the filter');
+    expect(chipFor(tree, 'Ada').props.accessibilityHint).toBe('Adds this player to the filter');
+  });
+
+  it('centres the row while still allowing it to scroll', () => {
+    const { tree } = render();
+    const sv = tree.root.findAll(n => n.props?.horizontal === true)[0];
+    const style = [sv.props.contentContainerStyle].flat(5).reduce((a: any, b: any) => ({ ...a, ...b }), {});
+    expect(style.flexGrow).toBe(1);
+    expect(style.justifyContent).toBe('center');
   });
 
   it('gives each chip a name-bearing label, per WCAG Label in Name', () => {

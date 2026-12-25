@@ -41,34 +41,41 @@ function involves(group: GroupedSettlement, name: string): boolean {
   return group.recipient === name || group.payments.some(p => p.from === name);
 }
 
+/** Add the name if absent, remove it if present; insertion order is kept. */
+export function toggleChip(selected: readonly string[], name: string): string[] {
+  return selected.includes(name) ? selected.filter(n => n !== name) : [...selected, name];
+}
+
 export function filterSummaryInputs(params: {
   grouped: readonly GroupedSettlement[];
   balances: readonly PlayerBalance[];
-  selectedName: string | null;
+  selectedNames: readonly string[];
 }): { grouped: GroupedSettlement[]; balances: PlayerBalance[] } {
-  const { grouped, balances, selectedName } = params;
+  const { grouped, balances, selectedNames } = params;
 
-  // Unselected is the default and is identical to what the host sees.
-  if (selectedName === null) {
+  // Nothing selected is the default and is identical to what the host sees.
+  if (selectedNames.length === 0) {
     return { grouped: [...grouped], balances: [...balances] };
   }
 
   return {
-    // Whole cards. No row removal, therefore no total to recompute.
-    grouped: grouped.filter(g => involves(g, selectedName)),
-    balances: balances.filter(b => b.playerName === selectedName),
+    // Whole cards, kept when they involve ANY selected player. No row removal,
+    // therefore no total to recompute.
+    grouped: grouped.filter(g => selectedNames.some(name => involves(g, name))),
+    balances: balances.filter(b => selectedNames.includes(b.playerName)),
   };
 }
 
 /**
- * The chip selection to render with: the stored one only while it still names a
- * chip. A refresh can replace the snapshot under the same shareId (bug-769), and
- * a player renamed or removed by the host would otherwise leave a filter on a
- * name with no chip to tap off, reading "<name> has nothing to settle".
+ * The chip selection to render with: the stored names that still name a chip.
+ * A refresh can replace the snapshot under the same shareId (bug-769), and a
+ * player renamed or removed by the host would otherwise leave a filter on a
+ * name with no chip to tap off. Stale names drop, the rest stay; none left
+ * means everyone.
  */
-export function resolveSelectedChip(
-  selected: string | null,
+export function resolveSelectedChips(
+  selected: readonly string[],
   chipNames: readonly string[],
-): string | null {
-  return selected !== null && chipNames.includes(selected) ? selected : null;
+): string[] {
+  return selected.filter(name => chipNames.includes(name));
 }

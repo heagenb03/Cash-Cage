@@ -34,7 +34,7 @@ import { createCurrencyFormatters } from '@/utils/currencyFormat';
 import { groupSettlementsByRecipient } from '@/utils/settlementUtils';
 import { buildSummaryListData } from '@/utils/summaryListData';
 import { parseShareId } from '@/utils/shareLink';
-import { chipNamesFromBalances, filterSummaryInputs, resolveSelectedChip } from '@/utils/shareFilter';
+import { chipNamesFromBalances, filterSummaryInputs, resolveSelectedChips } from '@/utils/shareFilter';
 import { paymentMapFromSnapshot } from '@/utils/sharedGameSnapshot';
 import { formatSharedAgo } from '@/utils/sharedAgo';
 import { clearPendingShare, setPendingShare } from '@/services/pendingShare';
@@ -63,7 +63,7 @@ export default function SharedGameScreen() {
   // Initial load, plus refetch on return to the app and on pull (bug-769).
   const { isOnline } = useNetwork();
   const { state, refreshing, refresh } = useSharedGameDoc(shareId, canView, isOnline);
-  const [storedSelectedName, setSelectedName] = useState<string | null>(null);
+  const [storedSelectedNames, setSelectedNames] = useState<string[]>([]);
   const [showActivity, setShowActivity] = useState(false);
 
   // If the navigator ever reuses this instance across a /g/A -> /g/B transition,
@@ -71,7 +71,7 @@ export default function SharedGameScreen() {
   // Ruling-2 override would then name a player who isn't in the game being
   // viewed, over an empty balances section.
   useEffect(() => {
-    setSelectedName(null);
+    setSelectedNames([]);
     setShowActivity(false);
   }, [shareId]);
 
@@ -123,7 +123,10 @@ export default function SharedGameScreen() {
     [snapshot],
   );
   // A refresh can drop or rename the selected player (bug-769): render unfiltered then.
-  const selectedName = resolveSelectedChip(storedSelectedName, chipNames);
+  const selectedNames = useMemo(
+    () => resolveSelectedChips(storedSelectedNames, chipNames),
+    [storedSelectedNames, chipNames],
+  );
 
   // Filtered inputs are kept separate from the built list data so Ruling 2
   // (below) can tell "the table is empty" apart from "this filter has nothing
@@ -135,9 +138,9 @@ export default function SharedGameScreen() {
     return filterSummaryInputs({
       grouped: groupSettlementsByRecipient(snapshot.settlements),
       balances: snapshot.balances,
-      selectedName,
+      selectedNames,
     });
-  }, [snapshot, selectedName]);
+  }, [snapshot, selectedNames]);
 
   const listData = useMemo(() => {
     if (!snapshot || !filtered) return [];
@@ -157,15 +160,18 @@ export default function SharedGameScreen() {
     // back to the chip row (the escape hatch: tapping the selected chip again
     // clears it). Narrowed on `item.type === 'empty'`, not the key string, so
     // TS keeps the discriminated-union spread sound.
-    if (selectedName && filtered.grouped.length === 0) {
+    if (selectedNames.length > 0 && filtered.grouped.length === 0) {
+      const emptyLabel = selectedNames.length === 1
+        ? `${selectedNames[0]} has nothing to settle`
+        : 'Selected players have nothing to settle';
       return built.map(item =>
         item.type === 'empty'
-          ? { ...item, label: `${selectedName} has nothing to settle` }
+          ? { ...item, label: emptyLabel }
           : item,
       );
     }
     return built;
-  }, [snapshot, filtered, selectedName]);
+  }, [snapshot, filtered, selectedNames]);
 
   // The log swaps in for the summary inside the same chrome; there is no route to push, so
   // Android back has to return to the summary itself instead of leaving the shared game.
@@ -277,8 +283,8 @@ export default function SharedGameScreen() {
       {chipNames.length > 0 && <SummaryHudHeader label="FILTER BY PLAYER" />}
       <PlayerFilterChips
         names={chipNames}
-        selectedName={selectedName}
-        onSelect={setSelectedName}
+        selectedNames={selectedNames}
+        onChange={setSelectedNames}
       />
 
       <SummaryHudHeader label={snapshot.settlementMode === 'banker' ? 'PAYOUTS' : 'SETTLEMENTS'} />

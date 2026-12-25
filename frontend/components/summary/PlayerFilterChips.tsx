@@ -6,7 +6,7 @@
  * shape for a host reviewing the whole table and the wrong shape for one player
  * hunting for one number.
  *
- * Starts UNSELECTED, full list visible, identical to what the host sees. No
+ * Multi-select: tap toggles a chip. Starts UNSELECTED, full list visible, identical to what the host sees. No
  * inference, no pre-selection from the account display name, no prompt.
  * Pre-selecting would open the list already filtered BY A GUESS, and a wrong
  * guess shows the viewer someone else's obligations while they believe the
@@ -20,17 +20,18 @@
 import React from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 import { Text } from '@/components/Themed';
+import { toggleChip } from '@/utils/shareFilter';
 
 export interface PlayerFilterChipsProps {
   names: string[];
-  selectedName: string | null;
-  onSelect: (name: string | null) => void;
+  selectedNames: readonly string[];
+  onChange: (names: string[]) => void;
 }
 
 export default function PlayerFilterChips({
   names,
-  selectedName,
-  onSelect,
+  selectedNames,
+  onChange,
 }: PlayerFilterChipsProps) {
   if (names.length === 0) return null;
 
@@ -42,21 +43,21 @@ export default function PlayerFilterChips({
       style={styles.scroll}
     >
       {names.map(name => {
-        const isSelected = name === selectedName;
+        const isSelected = selectedNames.includes(name);
         return (
           <TouchableOpacity
             key={name}
             style={[styles.chip, isSelected && styles.chipSelected]}
-            // Tapping the selected chip clears it — the escape hatch for a
-            // viewer who taps the wrong name.
-            onPress={() => onSelect(isSelected ? null : name)}
+            // Tap toggles; none selected = everyone, so un-tapping the last
+            // chip is the escape hatch.
+            onPress={() => onChange(toggleChip(selectedNames, name))}
             activeOpacity={0.7}
             accessibilityRole="button"
             // Contains the visible text: role="button" means WCAG 2.5.3 Label in
             // Name wants the accessible name to include what is drawn.
             accessibilityLabel={`Filter by ${name}`}
             accessibilityHint={
-              isSelected ? 'Shows everyone again' : 'Shows only this player'
+              isSelected ? 'Removes this player from the filter' : 'Adds this player to the filter'
             }
             accessibilityState={{ selected: isSelected }}
           >
@@ -81,6 +82,9 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   row: {
+    // Centred when the chips fit, still scrolls when they overflow.
+    flexGrow: 1,
+    justifyContent: 'center',
     gap: 8,
   },
   chip: {

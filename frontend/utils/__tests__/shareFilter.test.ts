@@ -1,4 +1,4 @@
-import { chipNamesFromBalances, filterSummaryInputs, resolveSelectedChip } from '@/utils/shareFilter';
+import { chipNamesFromBalances, filterSummaryInputs, resolveSelectedChips, toggleChip } from '@/utils/shareFilter';
 import { GroupedSettlement } from '@/utils/settlementUtils';
 import { PlayerBalance } from '@/types/game';
 
@@ -51,14 +51,14 @@ describe('chipNamesFromBalances', () => {
 
 describe('filterSummaryInputs — no selection', () => {
   it('returns everything unchanged when nothing is selected', () => {
-    const out = filterSummaryInputs({ grouped, balances, selectedName: null });
+    const out = filterSummaryInputs({ grouped, balances, selectedNames: [] });
     expect(out.grouped).toEqual(grouped);
     expect(out.balances).toEqual(balances);
   });
 });
 
 describe('filterSummaryInputs — selecting a payer', () => {
-  const out = () => filterSummaryInputs({ grouped, balances, selectedName: 'Cal' });
+  const out = () => filterSummaryInputs({ grouped, balances, selectedNames: ['Cal'] });
 
   it('keeps every card Cal appears in', () => {
     // Cal pays Ada 40 and Bob 5, so both cards survive.
@@ -83,7 +83,7 @@ describe('filterSummaryInputs — selecting a payer', () => {
 
 describe('filterSummaryInputs — selecting a recipient', () => {
   it("keeps the selected player's own card and any card they pay into", () => {
-    const out = filterSummaryInputs({ grouped, balances, selectedName: 'Bob' });
+    const out = filterSummaryInputs({ grouped, balances, selectedNames: ['Bob'] });
     // Bob receives on his own card, and pays 30 into Ada's.
     expect(out.grouped.map(g => g.recipient)).toEqual(['Ada', 'Bob']);
     expect(out.balances).toEqual([bal('Bob', -30)]);
@@ -93,7 +93,7 @@ describe('filterSummaryInputs — selecting a recipient', () => {
 describe('filterSummaryInputs — a player with no obligations', () => {
   it('keeps their balance card and shows no settlements', () => {
     const evenBalances = [...balances, bal('Dee', 0)];
-    const out = filterSummaryInputs({ grouped, balances: evenBalances, selectedName: 'Dee' });
+    const out = filterSummaryInputs({ grouped, balances: evenBalances, selectedNames: ['Dee'] });
     expect(out.grouped).toEqual([]);
     expect(out.balances).toEqual([bal('Dee', 0)]);
   });
@@ -101,7 +101,7 @@ describe('filterSummaryInputs — a player with no obligations', () => {
 
 describe('filterSummaryInputs — unknown selection', () => {
   it('yields an empty view rather than throwing', () => {
-    const out = filterSummaryInputs({ grouped, balances, selectedName: 'Nobody' });
+    const out = filterSummaryInputs({ grouped, balances, selectedNames: ['Nobody'] });
     expect(out.grouped).toEqual([]);
     expect(out.balances).toEqual([]);
   });
@@ -119,7 +119,7 @@ describe('filterSummaryInputs — banker mode', () => {
     const out = filterSummaryInputs({
       grouped: bankerGrouped,
       balances: bankerBalances,
-      selectedName: 'Ada',
+      selectedNames: ['Ada'],
     });
     expect(out.grouped.map(g => g.recipient)).toEqual(['Ada']);
   });
@@ -128,7 +128,7 @@ describe('filterSummaryInputs — banker mode', () => {
     const out = filterSummaryInputs({
       grouped: bankerGrouped,
       balances: bankerBalances,
-      selectedName: 'Zoe',
+      selectedNames: ['Zoe'],
     });
     expect(out.grouped.map(g => g.recipient)).toEqual(['Ada', 'Bob']);
     expect(out.balances).toEqual([bal('Zoe', -65)]);
@@ -151,7 +151,7 @@ describe('filterSummaryInputs — drops a card the selected player is not part o
     const out = filterSummaryInputs({
       grouped: localGrouped,
       balances: localBalances,
-      selectedName: 'Bob',
+      selectedNames: ['Bob'],
     });
     expect(out.grouped.map(g => g.recipient)).toEqual(['Ada']);
   });
@@ -173,7 +173,7 @@ describe('filterSummaryInputs — immutability', () => {
     const groupedCopy = JSON.parse(JSON.stringify(grouped));
     const balancesCopy = JSON.parse(JSON.stringify(balances));
 
-    const out = filterSummaryInputs({ grouped, balances, selectedName: 'Cal' });
+    const out = filterSummaryInputs({ grouped, balances, selectedNames: ['Cal'] });
 
     // Proves real filtering happened, so this can't pass on a no-op.
     expect(out.balances).toEqual([bal('Cal', -40)]);
@@ -187,18 +187,46 @@ describe('filterSummaryInputs — immutability', () => {
   });
 });
 
-describe('resolveSelectedChip', () => {
-  it('keeps a selection that is still a chip', () => {
-    expect(resolveSelectedChip('Dan', ['Ada', 'Dan'])).toBe('Dan');
+describe('filterSummaryInputs � several selected', () => {
+  it('keeps cards involving ANY selected player, and all their balances', () => {
+    const local: GroupedSettlement[] = [
+      { recipient: 'Ada', totalAmount: 40, payments: [{ from: 'Bob', amount: 40 }] },
+      { recipient: 'Eve', totalAmount: 15, payments: [{ from: 'Dee', amount: 15 }] },
+      { recipient: 'Fay', totalAmount: 9, payments: [{ from: 'Gus', amount: 9 }] },
+    ];
+    const lb = [bal('Ada', 40), bal('Bob', -40), bal('Cal', 0), bal('Dee', -15), bal('Eve', 15)];
+    const out = filterSummaryInputs({ grouped: local, balances: lb, selectedNames: ['Ada', 'Cal'] });
+    expect(out.grouped.map(g => g.recipient)).toEqual(['Ada']);
+    expect(out.balances).toEqual([bal('Ada', 40), bal('Cal', 0)]);
+    const out2 = filterSummaryInputs({ grouped: local, balances: lb, selectedNames: ['Bob', 'Dee'] });
+    expect(out2.grouped.map(g => g.recipient)).toEqual(['Ada', 'Eve']);
   });
+});
 
-  it('drops a selection whose player left the refreshed snapshot (bug-769 refresh)', () => {
-    // Host renamed Dan to Daniel and re-completed; the page refetched under the
-    // same shareId. Keeping 'Dan' would read "Dan has nothing to settle".
-    expect(resolveSelectedChip('Dan', ['Ada', 'Daniel'])).toBeNull();
+describe('toggleChip', () => {
+  it('adds a name that is absent', () => {
+    expect(toggleChip([], 'Ann')).toEqual(['Ann']);
+    expect(toggleChip(['Ann'], 'Bob')).toEqual(['Ann', 'Bob']);
   });
+  it('removes a name that is present, keeping the rest in order', () => {
+    expect(toggleChip(['Ann', 'Bob'], 'Ann')).toEqual(['Bob']);
+  });
+  it('does not mutate its input', () => {
+    const sel = ['Ann'];
+    toggleChip(sel, 'Bob');
+    expect(sel).toEqual(['Ann']);
+  });
+});
 
-  it('null stays null', () => {
-    expect(resolveSelectedChip(null, ['Ada'])).toBeNull();
+describe('resolveSelectedChips', () => {
+  it('keeps names that are still chips', () => {
+    expect(resolveSelectedChips(['Dan'], ['Ada', 'Dan'])).toEqual(['Dan']);
+  });
+  it('drops names whose player left the refreshed snapshot, keeps the rest (bug-769)', () => {
+    expect(resolveSelectedChips(['Ann', 'Zed'], ['Ann', 'Bob'])).toEqual(['Ann']);
+  });
+  it('none left means everyone', () => {
+    expect(resolveSelectedChips(['Dan'], ['Ada', 'Daniel'])).toEqual([]);
+    expect(resolveSelectedChips([], ['Ada'])).toEqual([]);
   });
 });

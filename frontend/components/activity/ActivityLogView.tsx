@@ -79,8 +79,13 @@ export default function ActivityLogView({
       </Text>
       <PlayerFilterChips
         names={chips.names}
-        selectedName={selectedName}
-        onSelect={(name) => setSelectedPlayerId(name === null ? null : chips.idByName.get(name) ?? null)}
+        selectedNames={selectedName === null ? [] : [selectedName]}
+        // Single-select for now; Task 7 rebuilds this view as multi-select. A tap
+        // that adds a second name replaces the first.
+        onChange={(names) => {
+          const last = names[names.length - 1];
+          setSelectedPlayerId(last === undefined ? null : chips.idByName.get(last) ?? null);
+        }}
       />
       {rows.length > 0 ? <View style={styles.capTop} /> : null}
     </View>
