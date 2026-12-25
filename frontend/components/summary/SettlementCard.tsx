@@ -25,6 +25,7 @@ import { buildPaymentUri, formatHandleForDisplay } from '@/utils/paymentLinks';
 import { GroupedSettlement, sortPaymentsByAmount } from '@/utils/settlementUtils';
 import { buildPaymentGridRows } from '@/utils/paymentGridRows';
 import { track } from '@/services/usageEvents';
+import { endSentence } from '@/utils/currencyFormat';
 import { summaryStyles as styles } from './summaryStyles';
 
 export interface SettlementCardProps {
@@ -174,7 +175,7 @@ export default function SettlementCard({
               <View
                 accessible={true}
                 accessibilityRole="button"
-                accessibilityLabel={`${groupedSettlement.recipient} receives ${formatAmount(groupedSettlement.totalAmount)}. ${isExpanded ? 'Collapse' : 'Expand'} payment details.`}
+                accessibilityLabel={`${groupedSettlement.recipient} receives ${endSentence(formatAmount(groupedSettlement.totalAmount))} ${isExpanded ? 'Collapse' : 'Expand'} payment details.`}
                 accessibilityHint={isExpanded ? 'Double tap to collapse payment details' : 'Double tap to expand payment details'}
                 accessibilityState={{ expanded: isExpanded }}
                 style={styles.toggleA11yRegion}

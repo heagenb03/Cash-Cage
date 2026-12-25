@@ -130,3 +130,11 @@ export function createCurrencyFormatters(code: CurrencyCode): CurrencyFormatters
       compactAmountFrom(value, scaledThreshold, formatAmount, formatScaled),
   };
 }
+
+/**
+ * Ends a sentence whose last word is a formatted amount. Some locales already end the
+ * amount in a full stop (da-DK "50,00 kr."), so a second one is not added (bug-813).
+ */
+export function endSentence(text: string): string {
+  return text.endsWith('.') ? text : `${text}.`;
+}

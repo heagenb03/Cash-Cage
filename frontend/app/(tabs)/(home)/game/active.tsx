@@ -65,6 +65,7 @@ import { useKeyboardVisible } from '@/hooks/useKeyboardVisible';
 import { useSavedPlayersLoad } from '@/hooks/useSavedPlayersLoad';
 import { canAddMorePlayers } from '@/utils/tierLimits';
 import { buildAddPlayerPickerListData, AddPlayerPickerItem } from '@/utils/addPlayerPickerListData';
+import { endSentence } from '@/utils/currencyFormat';
 import SortControl from '@/components/SortControl';
 import {
   buildActiveGameListData,
@@ -2323,7 +2324,7 @@ function ActiveGameScreenBody() {
               {distortions.map((d, i) => (
                 <Text key={`${d.playerName}-${i}`} style={styles.completionModalConfirmText}>
                   {d.tier === 'zeroOut'
-                    ? `${d.playerName}'s ${formatAmount(Math.abs(d.original))} balance rounds to ${formatAmount(0)}. Settles nothing`
+                    ? `${d.playerName}'s ${formatAmount(Math.abs(d.original))} balance rounds to ${endSentence(formatAmount(0))} Settles nothing`
                     : `${d.playerName}'s ${formatAmount(Math.abs(d.original))} balance rounds to ${formatAmount(Math.abs(d.rounded))}`}
                 </Text>
               ))}

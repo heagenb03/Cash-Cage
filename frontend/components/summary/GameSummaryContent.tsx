@@ -46,6 +46,7 @@ import SummaryView from '@/components/summary/SummaryView';
 import ActivityIconButton from '@/components/activity/ActivityIconButton';
 import { hasActivity } from '@/utils/activityRows';
 import { shouldHideRepeatedDate } from '@/utils/gameName';
+import { endSentence } from '@/utils/currencyFormat';
 
 /**
  * Ceiling on how long the share sheet may be delayed by the share-document
@@ -682,7 +683,7 @@ function GameSummaryContentBody({ game, allowReopen, onOpenActivity }: GameSumma
           cash-out payouts; suppressed in banker mode. */}
       {!isBanker && distortion.maxDelta > 0 && (
         <Text style={styles.roundingNote}>
-          Rounded to {formatAmount(resolveCashUnit(summary.game.cashUnit, currency))}. The largest change is {formatAmount(distortion.maxDelta)}.
+          Rounded to {endSentence(formatAmount(resolveCashUnit(summary.game.cashUnit, currency)))} The largest change is {endSentence(formatAmount(distortion.maxDelta))}
         </Text>
       )}
     </>

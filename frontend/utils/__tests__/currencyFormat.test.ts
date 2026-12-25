@@ -8,7 +8,7 @@
  * versus the constructed object's `.format()` throws), and every one of the six
  * cells is asserted below.
  */
-import { createCurrencyFormatters } from '@/utils/currencyFormat';
+import { createCurrencyFormatters, endSentence } from '@/utils/currencyFormat';
 
 const RealNumberFormat = Intl.NumberFormat;
 
@@ -146,5 +146,26 @@ describe('createCurrencyFormatters — construction cost', () => {
       f.formatAmountCompactScaled(i * 100);
     }
     expect(constructions).toBe(2);
+  });
+});
+
+// bug-813: da-DK amounts end in "kr.", so a sentence that ends on one must not add a second stop.
+describe('endSentence', () => {
+  const dkk = createCurrencyFormatters('DKK');
+  const usd = createCurrencyFormatters('USD');
+
+  it('keeps the single stop of a kr. amount', () => {
+    expect(endSentence(dkk.formatAmount(50))).toBe('50,00\u00a0kr.');
+  });
+
+  it('adds a stop after an amount that has none', () => {
+    expect(endSentence(usd.formatAmount(50))).toBe('$50.00.');
+    expect(endSentence('')).toBe('.');
+  });
+
+  it('builds the rounding note with one stop per sentence', () => {
+    expect(
+      `Rounded to ${endSentence(dkk.formatAmount(50))} The largest change is ${endSentence(dkk.formatAmount(15.5))}`,
+    ).toBe('Rounded to 50,00\u00a0kr. The largest change is 15,50\u00a0kr.');
   });
 });
