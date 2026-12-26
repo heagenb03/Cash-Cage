@@ -978,7 +978,7 @@ test('every iPad capture exists, is 1640x2360 and comes from the iPad set', asyn
   const files = captureFiles(SLIDES, 'ipad');
   assert.ok(files.length >= 7, `expected at least 7 captures, got ${files.length}`);
   for (const rel of files) {
-    assert.ok(rel.includes('2.1.0-ipad'), `${rel} is not an iPad capture`);
+    assert.ok(/2\.1\.\d-ipad\//.test(rel), `${rel} is not an iPad capture`);
     const buf = await readFile(path.join(here, '..', 'templates', rel));
     assert.deepEqual(pngSize(buf), { width: 1640, height: 2360 }, rel);
   }
@@ -1040,4 +1040,30 @@ test('iPad chat timestamp is a clock time', async () => {
   const { SLIDES } = await import('../slides.config.mjs');
   const slide = SLIDES.find((s) => s.template === 'chat-slide.html');
   assert.match(slide.perDevice?.ipad?.timestamp ?? '', /^\d{1,2}:\d{2} [AP]M$/);
+});
+
+test('slide 1 says fewest payments, with no number or comparison', async () => {
+  const { SLIDES } = await import('../slides.config.mjs');
+  const text = SLIDES[0].headline.join(' ');
+  assert.match(text, /fewest payments/i);
+  assert.doesNotMatch(text, /\d|%|than|other apps/i);
+});
+
+test('slide 4 is a duo of the active screen and the activity log', async () => {
+  const { SLIDES } = await import('../slides.config.mjs');
+  const s4 = SLIDES.find((s) => s.n === 4);
+  assert.equal(s4.layout, 'duo');
+  assert.match(s4.capture, /2\.1\.2\/active\.png$/);
+  assert.match(s4.capture2, /2\.1\.2\/activity\.png$/);
+  assert.match(s4.perDevice.ipad.capture, /2\.1\.2-ipad\/active\.png$/);
+  assert.match(s4.perDevice.ipad.capture2, /2\.1\.2-ipad\/activity\.png$/);
+});
+
+test('slides 1, 3 and 5 use the 2.1.2 captures', async () => {
+  const { SLIDES } = await import('../slides.config.mjs');
+  const [s1, s3, s5] = [1, 3, 5].map((n) => SLIDES.find((s) => s.n === n));
+  assert.match(s1.capture, /2\.1\.2\/summary\.png$/);
+  assert.match(s3.phone.capture, /2\.1\.2\/friend-shared\.png$/);
+  assert.match(s5.capture, /2\.1\.2\/settings-banker\.png$/);
+  assert.match(s3.shareText, /\$200\.00 from Daniel/);
 });

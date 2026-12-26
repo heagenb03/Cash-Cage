@@ -10,18 +10,23 @@ export const DEVICES = {
 const CAP = '../captures/2.1.0';
 // 2.1.0 iPad set (item E2, 2026-12-06): Heagen's iPad 10th gen (1640x2360), same account state.
 const CAP_IPAD = '../captures/2.1.0-ipad';
+// 2.1.2 set (Dec 2026): slides 1, 3, 4 and 5 recaptured on the same devices after the active
+// screen revamp and the activity log; store-demo re-seeded (Poker Night, $400 still to cash out).
+// Status bars pasted from the 2.1.0 summary captures with statusbar.mjs. Slides 2 and 6 keep 2.1.0.
+const CAP_212 = '../captures/2.1.2';
+const CAP_212_IPAD = '../captures/2.1.2-ipad';
 
-// The app's real Share output for the completed Friday Night Poker, pasted by Heagen
-// 2026-12-05, with its final URL line removed: slide 3 shows the link as the chat
-// client's preview card instead (no raw share URL on any slide). The solver's
-// settlements differ from July's but are equally optimal (four transfers).
+// The app's real Share output for the completed Friday Night Poker (Daniel and Wolfgang
+// cash out $200 each), pasted by Heagen 2026-12-26, with its final URL line removed:
+// slide 3 shows the link as the chat client's preview card instead (no raw share URL on
+// any slide). Four transfers.
 const SHARE_TEXT = `Friday Night Poker
 
 Total Pot: $2,100.00
 
 Settlements:
-• Doyle (Venmo @doylethewhale): $400.00 from Daniel
-• Maria (Venmo @mariahluvpoker): $300.00 from Wolfgang, $80.00 from Johnny
+• Doyle (Venmo @doylethewhale): $200.00 from Daniel
+• Maria (Venmo @mariahluvpoker): $100.00 from Wolfgang, $80.00 from Johnny
 • Phil (Zelle (123)456-7890): $220.00 from Johnny
 
 
@@ -29,12 +34,14 @@ View the game and pay with a tap:`;
 
 export const SLIDES = [
   {
-    // Completed summary: total pot, Doyle's card expanded with Pay.
+    // Poker Night's summary: 7 players settled in 4 payments (greedy needs 6), round amounts,
+    // Doyle's card expanded. No number or comparison in the copy (2.1.2 spec). Headline is a
+    // placeholder until Heagen picks the words on the render.
     n: 1, template: 'device-slide.html', layout: 'hero',
-    kicker: 'Settle Up', headline: ['Who Pays Who', 'And How'],
-    capture: `${CAP}/summary.png`,
+    kicker: 'Settle Up', headline: ['Fewest Payments,', 'No Loose Change'],
+    capture: `${CAP_212}/summary.png`,
     deviceWidth: '88%', deviceY: '-8%',
-    perDevice: { ipad: { capture: `${CAP_IPAD}/summary.png`, deviceWidth: '80%', deviceY: '-11%' } },
+    perDevice: { ipad: { capture: `${CAP_212_IPAD}/summary.png`, deviceWidth: '80%', deviceY: '-11%' } },
     cards: [],
   },
   {
@@ -74,27 +81,31 @@ export const SLIDES = [
     // Heagen's pick (R of three angles, 2026-12-05): bottom-right, tilted right, so the
     // card's icon and title start stay visible to its left and Pay is in view.
     // Round 2 (3C): phone 60% -> 54% so the preview card's title shows beside it.
-    phone: { capture: `${CAP}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' },
+    phone: { capture: `${CAP_212}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' },
     // timestamp matches the pasted iPad status bar (set from the touched-up captures).
-    perDevice: { ipad: { timestamp: '6:52 PM', phone: { capture: `${CAP_IPAD}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' } } },
+    perDevice: { ipad: { timestamp: '6:52 PM', phone: { capture: `${CAP_212_IPAD}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' } } },
     cards: [],
   },
   {
-    // Active game: two players still in, three cashed out under COMPLETED.
-    n: 4, template: 'device-slide.html', layout: 'top',
+    // Two phones: the revamped active game (Pot, Still in, To cash out; Activity | Settings)
+    // behind, its activity log page in front. Heagen: back to 'top' with active.png alone if
+    // it reads too crowded.
+    n: 4, template: 'device-slide.html', layout: 'duo',
     kicker: 'Game Night', headline: ['Track Every', 'Buy-In & Cashout'],
-    capture: `${CAP}/active.png`,
-    deviceWidth: '96%', deviceY: '-14%',
-    perDevice: { ipad: { capture: `${CAP_IPAD}/active.png`, deviceWidth: '90%', deviceY: '-5%' } },
+    capture: `${CAP_212}/active.png`,
+    capture2: `${CAP_212}/activity.png`,
+    deviceWidth: '64%', deviceY: '-3%',
+    deviceWidth2: '64%', deviceY2: '11%',
+    perDevice: { ipad: { capture: `${CAP_212_IPAD}/active.png`, capture2: `${CAP_212_IPAD}/activity.png`, deviceWidth: '52%', deviceY: '-8%', deviceWidth2: '66%', deviceY2: '18%' } },
     cards: [],
   },
   {
-    // Settings panel expanded: Direct | Banker toggle with Banker selected.
+    // Settings panel opened from the Activity | Settings bar, Banker selected.
     n: 5, template: 'device-slide.html', layout: 'left',
     kicker: 'Two Ways to Settle', headline: ['Direct Or Banker', 'Your Call'],
-    capture: `${CAP}/settings-banker.png`,
+    capture: `${CAP_212}/settings-banker.png`,
     deviceWidth: '94%', deviceY: '-6%', deviceX: '1%',
-    perDevice: { ipad: { capture: `${CAP_IPAD}/settings-banker.png`, deviceWidth: '90%', deviceY: '-8%', deviceX: '7%' } },
+    perDevice: { ipad: { capture: `${CAP_212_IPAD}/settings-banker.png`, deviceWidth: '90%', deviceY: '-8%', deviceX: '7%' } },
     cards: [],
   },
   {
