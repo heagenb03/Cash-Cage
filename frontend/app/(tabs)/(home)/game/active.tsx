@@ -1705,7 +1705,8 @@ function ActiveGameScreenBody() {
                 accessibilityLabel={`Already in this game as ${typedLinkedSlot.name}. Add as new`}
               >
                 <Ionicons name="information-circle-outline" size={16} color="rgba(255,255,255,0.5)" />
-                <Text style={styles.identityUnlinkedText} numberOfLines={1}>
+                {/* Cut from the front: the name is the point of this hint (SE width cut it, 2026-12-26). */}
+                <Text style={styles.identityUnlinkedText} numberOfLines={1} ellipsizeMode="head">
                   Already in this game as {typedLinkedSlot.name}
                 </Text>
                 <Text style={styles.identityAction}>Add as new</Text>
