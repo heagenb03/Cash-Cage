@@ -1049,14 +1049,15 @@ test('slide 1 says fewest payments, with no number or comparison', async () => {
   assert.doesNotMatch(text, /\d|%|than|other apps/i);
 });
 
-test('slide 4 is a duo of the active screen and the activity log', async () => {
+test('slide 4 is a duo: activity log behind, active screen in front', async () => {
   const { SLIDES } = await import('../slides.config.mjs');
   const s4 = SLIDES.find((s) => s.n === 4);
   assert.equal(s4.layout, 'duo');
-  assert.match(s4.capture, /2\.1\.2\/active\.png$/);
-  assert.match(s4.capture2, /2\.1\.2\/activity\.png$/);
-  assert.match(s4.perDevice.ipad.capture, /2\.1\.2-ipad\/active\.png$/);
-  assert.match(s4.perDevice.ipad.capture2, /2\.1\.2-ipad\/activity\.png$/);
+  // capture is the back phone, capture2 the front one (device-slide.html).
+  assert.match(s4.capture, /2\.1\.2\/activity\.png$/);
+  assert.match(s4.capture2, /2\.1\.2\/active\.png$/);
+  assert.match(s4.perDevice.ipad.capture, /2\.1\.2-ipad\/activity\.png$/);
+  assert.match(s4.perDevice.ipad.capture2, /2\.1\.2-ipad\/active\.png$/);
 });
 
 test('slides 1, 3 and 5 use the 2.1.2 captures', async () => {

@@ -12,7 +12,9 @@ const CAP = '../captures/2.1.0';
 const CAP_IPAD = '../captures/2.1.0-ipad';
 // 2.1.2 set (Dec 2026): slides 1, 3, 4 and 5 recaptured on the same devices after the active
 // screen revamp and the activity log; store-demo re-seeded (Poker Night, $400 still to cash out).
-// Status bars pasted from the 2.1.0 summary captures with statusbar.mjs. Slides 2 and 6 keep 2.1.0.
+// Status bars pasted with statusbar.mjs: iPhone from the 2.1.0 summary (5:15), iPad from the 2.1.2
+// iPad summary (11:15 AM Sat Dec 26; the 2.1.0 bar's Sun Dec 6 clashed with the game's date).
+// Slides 2 and 6 keep 2.1.0.
 const CAP_212 = '../captures/2.1.2';
 const CAP_212_IPAD = '../captures/2.1.2-ipad';
 
@@ -35,8 +37,8 @@ View the game and pay with a tap:`;
 export const SLIDES = [
   {
     // Poker Night's summary: 7 players settled in 4 payments (greedy needs 6), round amounts,
-    // Doyle's card expanded. No number or comparison in the copy (2.1.2 spec). Headline is a
-    // placeholder until Heagen picks the words on the render.
+    // Doyle's card expanded. No number or comparison in the copy (2.1.2 spec). Headline
+    // picked by Heagen on the render (2026-12-26).
     n: 1, template: 'device-slide.html', layout: 'hero',
     kicker: 'Settle Up', headline: ['Fewest Payments,', 'No Loose Change'],
     capture: `${CAP_212}/summary.png`,
@@ -82,21 +84,21 @@ export const SLIDES = [
     // card's icon and title start stay visible to its left and Pay is in view.
     // Round 2 (3C): phone 60% -> 54% so the preview card's title shows beside it.
     phone: { capture: `${CAP_212}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' },
-    // timestamp matches the pasted iPad status bar (set from the touched-up captures).
-    perDevice: { ipad: { timestamp: '6:52 PM', phone: { capture: `${CAP_212_IPAD}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' } } },
+    // timestamp matches the iPad status bar (2.1.2: the iPad Poker Night capture's own bar,
+    // 11:15 AM Sat Dec 26, so the bar's date matches the game's).
+    perDevice: { ipad: { timestamp: '11:15 AM', phone: { capture: `${CAP_212_IPAD}/friend-shared.png`, x: '50%', deviceY: '57%', deviceWidth: '54%', tilt: '6deg' } } },
     cards: [],
   },
   {
-    // Two phones: the revamped active game (Pot, Still in, To cash out; Activity | Settings)
-    // behind, its activity log page in front. Heagen: back to 'top' with active.png alone if
-    // it reads too crowded.
+    // Two phones: the activity log page behind, the revamped active game (Pot, Still in,
+    // To cash out; Activity | Settings) in front (Heagen, 2026-12-26: active in front).
     n: 4, template: 'device-slide.html', layout: 'duo',
     kicker: 'Game Night', headline: ['Track Every', 'Buy-In & Cashout'],
-    capture: `${CAP_212}/active.png`,
-    capture2: `${CAP_212}/activity.png`,
+    capture: `${CAP_212}/activity.png`,
+    capture2: `${CAP_212}/active.png`,
     deviceWidth: '64%', deviceY: '-3%',
     deviceWidth2: '64%', deviceY2: '11%',
-    perDevice: { ipad: { capture: `${CAP_212_IPAD}/active.png`, capture2: `${CAP_212_IPAD}/activity.png`, deviceWidth: '52%', deviceY: '-8%', deviceWidth2: '66%', deviceY2: '18%' } },
+    perDevice: { ipad: { capture: `${CAP_212_IPAD}/activity.png`, capture2: `${CAP_212_IPAD}/active.png`, deviceWidth: '52%', deviceY: '-8%', deviceWidth2: '66%', deviceY2: '18%' } },
     cards: [],
   },
   {
