@@ -95,7 +95,7 @@
           },
           "defaultMethod": "venmo",
           "buyin": 500,
-          "cashout": 900,
+          "cashout": 700,
           "done": true,
           "buyinSteps": [
             300,
@@ -110,7 +110,7 @@
           },
           "defaultMethod": "venmo",
           "buyin": 400,
-          "cashout": 780,
+          "cashout": 580,
           "done": true,
           "buyinSteps": [
             200,

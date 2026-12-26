@@ -470,12 +470,14 @@ const netsOf = (g) => {
   return out;
 };
 
-test('store-demo: every game balances and uses $5 units', () => {
+test('store-demo: completed games balance, the active game has money on the table, all in $5 units', () => {
   const spec = readFixtureSpec('store-demo');
   for (const g of spec.games) {
     const b = g.players.reduce((s, p) => s + p.buyin, 0);
     const c = g.players.reduce((s, p) => s + (p.cashout ?? 0), 0);
-    assert.equal(b, c, `${g.name} ${g.date} balances`);
+    if (g.status === 'completed') assert.equal(b, c, `${g.name} ${g.date} balances`);
+    // Slide 4's "To cash out" reads pot minus cash-outs: $400 still on the table.
+    else assert.equal(b - c, 400, `${g.name} active: to cash out`);
     for (const p of g.players) {
       assert.equal(p.buyin % 5, 0);
       assert.equal((p.cashout ?? 0) % 5, 0);
@@ -509,7 +511,7 @@ test('store-demo: pot sizes vary', () => {
   assert.ok(Math.max(...pots) - Math.min(...pots) >= 1400);
 });
 
-test('store-demo: active game matches the July settlements', () => {
+test('store-demo: active game for slides 4 and 5', () => {
   const active = readFixtureSpec('store-demo').games.filter((g) => g.status === 'active');
   assert.equal(active.length, 1);
   const [g] = active;
@@ -521,8 +523,8 @@ test('store-demo: active game matches the July settlements', () => {
       ['Daniel', 400, null, false, true],
       ['Wolfgang', 300, null, false, true],
       ['Phil', 200, 420, true, true],
-      ['Doyle', 500, 900, true, true],
-      ['Maria', 400, 780, true, true],
+      ['Doyle', 500, 700, true, true],
+      ['Maria', 400, 580, true, true],
       ['Johnny', 300, 0, true, true],
     ],
   );
