@@ -11,7 +11,7 @@ export const FIXTURE_NAMES = [
 export const GAME_FIELDS = [
   'id', 'name', 'date', 'status', 'players', 'transactions', 'createdAt', 'syncedAt', 'cashUnit',
   'imbalanceTolerance', 'currency', 'settlementMode', 'bankerPlayerId', 'statsCounted', 'defaultBuyIn',
-  'shareId', 'shareAcked',
+  'shareId', 'shareAcked', 'activity',
 ];
 export const PLAYER_FIELDS = [
   'id', 'name', 'completedAt', 'preferredPayment', 'methods', 'defaultMethod', 'savedPlayerId',
@@ -31,7 +31,9 @@ const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^
 const savedId = (name) => `sp_qa_${slug(name)}`;
 
 // Mirrors CURRENCY_CODES in frontend/constants/Currencies.ts (a test pins them equal).
-export const ACCOUNT_CURRENCIES = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY', 'INR', 'BRL', 'MXN', 'CHF'];
+export const ACCOUNT_CURRENCIES = [
+  'USD', 'EUR', 'GBP', 'CAD', 'AUD', 'JPY', 'INR', 'BRL', 'MXN', 'CHF', 'ILS', 'NOK', 'SEK', 'DKK', 'PLN', 'TRY', 'AED',
+];
 
 /** The user doc's currency if the app would accept it, else USD (what the app falls back to). */
 export function accountCurrencyFrom(docCurrency) {
@@ -113,6 +115,7 @@ export function buildFixtureFromSpec(name, spec, now, accountCurrency = 'USD') {
     const completed = g.status === 'completed';
     const players = [];
     const transactions = [];
+    const activity = [];
     g.players.forEach((p, pi) => {
       const playerId = `${gameId}_p${pi + 1}`;
       let savedPlayerId;
@@ -150,7 +153,12 @@ export function buildFixtureFromSpec(name, spec, now, accountCurrency = 'USD') {
           timestamp: new Date(date.getTime() + 3 * UNIT_MS.h + pi * 60000),
         });
       }
+      if (g.activity === true) activity.push(...playerActivity(name, g, p, pi, playerId, date, completed));
     });
+    if (g.activity === true && completed) {
+      activity.push({ at: new Date(date.getTime() + 4 * UNIT_MS.h), kind: 'game_completed' });
+    }
+    activity.sort((a, b) => a.at - b.at);
     return {
       id: gameId,
       name: g.name,
@@ -167,9 +175,33 @@ export function buildFixtureFromSpec(name, spec, now, accountCurrency = 'USD') {
       // false: seeding never raises the user-doc counters, so reopening a seeded game must not
       // subtract it. Re-completing it then counts it once, like any uncounted game.
       statsCounted: completed ? false : undefined,
+      activity: g.activity === true ? activity.map((e, i) => ({ id: `${gameId}_a${i + 1}`, ...e })) : undefined,
     };
   });
   return { games, savedPlayers, account };
+}
+
+/**
+ * One player's activity-log entries (ActivityEntry in frontend/types/game.ts, minus id). buyinSteps are
+ * cumulative buy-in totals ending at buyin; a $0 cash-out logs nothing; player_done only on active games.
+ */
+function playerActivity(fixtureName, g, p, pi, playerId, date, completed) {
+  const steps = p.buyinSteps ?? [p.buyin];
+  const ascending = steps.every((v, i) => i === 0 || v > steps[i - 1]);
+  if (!ascending || steps.at(-1) !== p.buyin) {
+    throw new UsageError(`fixture ${fixtureName}: ${g.name} ${p.name} buyinSteps must ascend and end at buyin ${p.buyin}`);
+  }
+  const who = { playerId, playerName: p.name };
+  const at = (ms) => new Date(date.getTime() + ms + pi * 60000);
+  const entries = [{ at: at(0), kind: 'player_added', ...who, to: steps[0] }];
+  for (let k = 1; k < steps.length; k++) {
+    entries.push({ at: at(k * 45 * 60000), kind: 'buyin_set', ...who, from: steps[k - 1], to: steps[k] });
+  }
+  if (p.cashout !== undefined && p.cashout > 0) {
+    entries.push({ at: at(3 * UNIT_MS.h), kind: 'cashout_set', ...who, to: p.cashout });
+  }
+  if (!completed && p.done === true) entries.push({ at: at(3 * UNIT_MS.h + 30000), kind: 'player_done', ...who });
+  return entries;
 }
 
 const pick = (obj, keys) => {

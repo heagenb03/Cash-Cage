@@ -179,7 +179,7 @@ test('mixed-currency keeps its own currencies: 2 USD and 2 EUR', () => {
 test('ACCOUNT_CURRENCIES matches the app catalog in frontend/constants/Currencies.ts', () => {
   const src = readFileSync(new URL('../../../frontend/constants/Currencies.ts', import.meta.url), 'utf8');
   const appCodes = [...src.matchAll(/^\s+([A-Z]{3}): \{ code: '([A-Z]{3})'/gm)].map((m) => m[2]);
-  assert.equal(appCodes.length, 10);
+  assert.equal(appCodes.length, 17);
   assert.deepEqual([...ACCOUNT_CURRENCIES].sort(), appCodes.sort());
 });
 
@@ -483,9 +483,9 @@ test('store-demo: every game balances and uses $5 units', () => {
   }
 });
 
-test('store-demo: 14 completed games, one active, six saved players with handles', () => {
+test('store-demo: 15 completed games, one active, six saved players with handles', () => {
   const { games, savedPlayers } = buildFixture('store-demo', now);
-  assert.equal(games.filter((g) => g.status === 'completed').length, 14);
+  assert.equal(games.filter((g) => g.status === 'completed').length, 15);
   assert.equal(games.filter((g) => g.status === 'active').length, 1);
   assert.deepEqual(savedPlayers.map((p) => p.name).sort(), [...STORE_SIX].sort());
   assert.ok(savedPlayers.every((p) => p.defaultMethod !== undefined));
@@ -542,4 +542,88 @@ test('store-demo: active game matches the July settlements', () => {
     assert.deepEqual(gp.methods, methods, `${n} game player`);
     assert.equal(gp.defaultMethod, def, `${n} game player`);
   }
+});
+
+// Exact minimum payments: non-zero players minus the most disjoint zero-sum groups (subset DP over cents).
+function exactMinPayments(nets) {
+  const v = nets.map((x) => Math.round(x * 100)).filter((x) => x !== 0);
+  const full = (1 << v.length) - 1;
+  const total = new Array(full + 1).fill(0);
+  const groups = new Array(full + 1).fill(0);
+  for (let m = 1; m <= full; m++) {
+    const low = m & -m;
+    total[m] = total[m ^ low] + v[31 - Math.clz32(low)];
+    let best = 0;
+    for (let t = m; t; t &= t - 1) best = Math.max(best, groups[m ^ (t & -t)]);
+    groups[m] = best + (total[m] === 0 ? 1 : 0);
+  }
+  return v.length - groups[full];
+}
+
+// The greedy fallback (port of tools/milp-probe/greedy-vs-milp.mjs): largest debtor pays largest creditor.
+function greedyPayments(nets) {
+  const cents = nets.map((x) => Math.round(x * 100));
+  const debts = cents.filter((x) => x < 0).map((x) => -x).sort((a, b) => b - a);
+  const credits = cents.filter((x) => x > 0).sort((a, b) => b - a);
+  let d = 0;
+  let c = 0;
+  let count = 0;
+  while (d < debts.length && c < credits.length) {
+    const amount = Math.min(debts[d], credits[c]);
+    debts[d] -= amount;
+    credits[c] -= amount;
+    count++;
+    if (debts[d] === 0) d++;
+    if (credits[c] === 0) c++;
+  }
+  return count;
+}
+
+test('store-demo: Poker Night settles in 4 payments where greedy needs 6', () => {
+  const g = buildFixture('store-demo', now).games.find((x) => x.name === 'Poker Night');
+  assert.ok(g, 'Poker Night exists');
+  assert.equal(g.players.length, 7);
+  const nets = Object.values(netsOf(g));
+  assert.ok(nets.every((n) => n !== 0));
+  assert.equal(exactMinPayments(nets), 4);
+  assert.equal(greedyPayments(nets), 6);
+});
+
+test('store-demo: only the active game and Poker Night carry an activity log', () => {
+  const { games } = buildFixture('store-demo', now);
+  assert.deepEqual(games.filter((g) => g.activity).map((g) => g.name).sort(), ['Friday Night Poker', 'Poker Night']);
+  assert.ok(games.find((g) => g.status === 'active').activity);
+});
+
+test('activity log follows the spec: added, rebuys, cash-outs, done, completed', () => {
+  const { games } = buildFixture('store-demo', now);
+  const active = games.find((g) => g.status === 'active');
+  const wolf = active.activity.filter((e) => e.playerName === 'Wolfgang').map((e) => [e.kind, e.from, e.to]);
+  assert.deepEqual(wolf, [['player_added', undefined, 100], ['buyin_set', 100, 200], ['buyin_set', 200, 300]]);
+  const phil = active.activity.filter((e) => e.playerName === 'Phil').map((e) => e.kind);
+  assert.deepEqual(phil, ['player_added', 'cashout_set', 'player_done']);
+  const johnny = active.activity.filter((e) => e.playerName === 'Johnny').map((e) => e.kind);
+  assert.ok(!johnny.includes('cashout_set'), 'a $0 cash-out logs no cashout_set');
+  assert.ok(johnny.includes('player_done'));
+  assert.ok(active.activity.every((e, i, a) => i === 0 || a[i - 1].at <= e.at), 'entries in time order');
+  assert.ok(active.activity.every((e) => e.playerId && active.players.some((p) => p.id === e.playerId)));
+  assert.equal(new Set(active.activity.map((e) => e.id)).size, active.activity.length, 'ids unique');
+  const night = games.find((g) => g.name === 'Poker Night');
+  assert.equal(night.activity.at(-1).kind, 'game_completed');
+  assert.equal(night.activity.at(-1).playerId, undefined);
+  assert.ok(!night.activity.some((e) => e.kind === 'player_done'), 'completed games log no player_done');
+});
+
+test('buyinSteps must end at buyin', () => {
+  const spec = {
+    savedPlayers: [],
+    games: [{ name: 'x', date: '-1d', status: 'completed', activity: true,
+      players: [{ name: 'A', buyin: 100, buyinSteps: [50, 90], cashout: 100 }] }],
+  };
+  assert.throws(() => buildFixtureFromSpec('t', spec, now), /buyinSteps/);
+});
+
+test('toFirestoreGame keeps activity', () => {
+  const g = buildFixture('store-demo', now).games.find((x) => x.status === 'active');
+  assert.equal(toFirestoreGame(g).activity.length, g.activity.length);
 });
