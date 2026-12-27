@@ -1,0 +1,59 @@
+# EAS Build upload rules. EAS archives the git root and reads only this file;
+# while it exists, every .gitignore is ignored. (eas-cli also cannot apply
+# nested .gitignore files on Windows: it matches "frontend/" against
+# "frontend\android", so frontend/.gitignore never took effect.)
+#
+# Allow-list: upload frontend/ only. Directory rules carry no trailing slash
+# on purpose: eas-cli tests directory paths without one, so "foo/" would not
+# stop it from walking into foo.
+
+/*
+!/frontend
+# keep the shallow clone's .git (the default without this file)
+!/.git
+
+# Native folders (EAS runs expo prebuild). Anchored: an unanchored ios rule
+# would also drop frontend/modules/app-attest/ios, the App Attest module.
+/frontend/android
+/frontend/ios
+
+# Expo / build caches
+/frontend/.expo
+/frontend/dist
+/frontend/web-build
+/frontend/expo-env.d.ts
+/frontend/.kotlin
+
+# Test / coverage / reports
+/frontend/coverage
+/frontend/.reports
+
+# Env files: EAS supplies every EXPO_PUBLIC_ variable from its production
+# environment. .env.local holds the App Check debug token, which Expo would
+# inline into the release bundle.
+/frontend/.env*
+
+# Credentials and keys (never upload)
+/frontend/*.jks
+/frontend/*.p8
+/frontend/*.p12
+/frontend/*.key
+/frontend/*.pem
+/frontend/*.mobileprovision
+/frontend/*.plist
+/frontend/google-services.json
+/frontend/google-play-service-account.json
+/frontend/dealr-*.json
+
+# Editor / notes
+/frontend/.vscode
+/frontend/.idea
+/frontend/CLAUDE.md
+
+# Metro / logs / TypeScript
+/frontend/.metro-health-check*
+/frontend/npm-debug.*
+/frontend/yarn-debug.*
+/frontend/yarn-error.*
+/frontend/*.tsbuildinfo
+/frontend/nul
